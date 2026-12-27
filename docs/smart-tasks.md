@@ -93,30 +93,36 @@ While a task is active, a period outside its plotted plan can mean two different
 
 | Device setup | The task defers this period | The task keeps this period without planned energy | The task planned this period |
 | --- | --- | --- | --- |
-| **Power-limit control on** | PELS normally holds the device off. An EV can [charge to its everyday level](#everyday-charging-between-task-periods). | The device runs when power turns out to be available, within enabled house power limits. | PELS gives the task an opportunity to run within enabled house power limits and normal admission rules. |
+| **Power-limit control on** | PELS normally holds the device off. A device can still follow its [everyday target](#everyday-targets-between-task-periods). | The device runs when power turns out to be available, within enabled house power limits. | PELS gives the task an opportunity to run within enabled house power limits and normal admission rules. |
 | **Power-limit control off** | PELS limits it as set under **Power**, for example by turning it off. | The task makes the device available; it runs when power turns out to be available. | PELS makes the device available for the planned task period. |
 
 In a period kept without planned energy the task does not limit or pause lower-priority devices to make room. It uses only power that is actually free.
 
 For EV charging, a common setup is to keep the charger managed by PELS but turn power-limit control off. This prevents ordinary run-when-power-is-available behavior when no active task controls the charger. An active task can still charge in a period it keeps without planned energy when power is available; turning power-limit control off does not restrict charging to only the periods shown in the plotted plan. A deferred period is different: PELS keeps the device off during that period.
 
-### Everyday charging between task periods
+### Everyday targets between task periods
 
-With a whole-home meter and **Power-limit control** on, you can set [**Charge to a battery level**](/ev-charger#step-5-optional-charge-to-a-battery-level) to 50% and ask a Smart task for 80% by 07:00. Once the task has a plan, the car can charge to 50% in periods the task left open. Your usual power limits, priority and solar settings apply. The car may be ready for everyday use sooner, but charging in an expensive period can cost more. The car might still be below 50% when the first planned period starts.
+With a whole-home meter and **Power-limit control** on, a device can follow its usual setting while a Smart task waits for a more demanding goal. This applies once the task has a plan, in periods it left open.
 
-The task plans from the car’s current level to its target. If the car goes from 40% to 50% early, the next plan has 30 percentage points left to reach 80%. Overview shows what the charger is doing, even while the task waits for cheaper power. The task chart shows only the charging the task planned.
+- **Heating** can follow the current mode at 20°C while a task waits to heat the room to 22°C. A water heater can also follow its mode between bookings.
+- **Cooling** works in the other direction. The mode can keep the room at 24°C until the task starts cooling it to 21°C.
+- **EV charging** can follow [**Charge to a battery level**](/ev-charger#step-5-optional-charge-to-a-battery-level) at 50% while a task waits to charge to 80% by 07:00. With this setting off or at 100%, the car decides when to stop during ordinary charging. Neither setting starts charging between bookings.
 
-This applies only to a battery-level task with a higher target. Leaving the everyday level off or setting it to 100% lets the car decide when to stop during ordinary charging. Neither setting starts everyday charging between task periods.
+The usual power limits, priority, price and solar settings apply. Running earlier can cost more, and the device might still be short of its everyday target when a booking starts. The task plans from the latest reading. If the car goes from 40% to 50% early, the next plan has 30 percentage points left to reach 80%. Overview shows what the device is doing. The task chart shows only what the task planned.
+
+When you create or edit a task, PELS points out if the goal matches the everyday target or asks for less. You can still save it. In that case the task keeps its usual pauses. Tasks in kWh also keep their usual pauses.
 
 ### Room heating keeps going
 
 A room loses heat when its heater stops, so a heating task with a target below 35 °C runs in one stretch. PELS still picks the cheapest periods to start in. Once heating has started, the task keeps the target until the ready-by time, also after the room has reached it. In periods without planned energy the heater uses only power that is actually free, and never limits or pauses other devices. When power is short, device priority decides which heater runs first.
 
-The task pauses only when a later planned period is at least 15 % cheaper and the planned periods that are left can still finish the job. Mode schedules with **Have devices ready by then** follow the same rule. Water heaters, with targets of 35 °C or more, heat in the cheapest periods and are held off between them.
+The task pauses only when a later planned period is at least 15 % cheaper and the planned periods that are left can still finish the job. Mode schedules with **Have devices ready by then** follow the same rule. Water heaters, with targets of 35 °C or more, heat in the cheapest periods and can return to their mode target between them.
 
 ### When the task is done
 
-A task is done at its ready-by time. Until then the task decides what the device does, also once it has reached its goal: it holds the device back in the periods it does not plan to use (room heating that has started keeps its target instead), and a mode change never sets a less demanding target than the task's, while a more demanding mode target still applies. If the device moves away from the target again, the task plans to top it up in its cheapest remaining periods. A device with a solar-surplus setting, such as **Run on solar surplus** or **Charge on solar surplus**, is not held back in those periods: it still runs on your solar surplus, never on grid electricity, and what it takes counts toward the task, which then plans less. A Flow's **Start temperature override for device** is the exception: while it lasts, the task leaves a temperature device alone, then carries on with the time left.
+A task stays active until its ready-by time. Once the device reaches the goal, the task holds it back outside its bookings. Room heating keeps its target once it starts. During a booking, a more demanding mode target still applies. If the device moves away from the goal, the task plans a top-up in its cheapest remaining periods.
+
+A device set to **Run on solar surplus** or **Charge on solar surplus** can still use surplus power during a pause. What it takes counts toward the task. While a Flow’s **Start temperature override for device** is in effect, the task leaves the device alone. It then carries on with the time left.
 
 For a charging task with a percentage target, PELS pauses the charger when the battery level is unknown or has reached the target, even when solar power is available. Once the car has reached the target, the task stays done until the level drops more than 3 percentage points below it: with 80%, it charges again at 76%. A parked car loses a little charge, and this keeps the charger from restarting for every point. Unplugging starts afresh. If the level is missing, the charger card explains how to confirm the car, check its reading in Homey, or send the level with the **Report battery level for charger** Flow card when no car is selected.
 
@@ -336,7 +342,7 @@ This is useful for rooms or water heaters where the exact ready time matters mor
 | --- | --- |
 | The task stays pending | Check that **Respond to prices** is on under **Price-aware devices** and that your price source has published a price for the current period. |
 | The EV task does not change charger current | Confirm the charger's **Control model** is **Automatic**, EV 1-phase or EV 3-phase. Check the control method selected for the charger: built-in device control, or a current-control Flow using **EV charger current (A)**. See [Configure an EV Charger](/ev-charger). |
-| The device starts in a period outside the plotted task plan | The task keeps that period without planned energy, because it is cheaper than the planned periods, the task cannot finish otherwise, or room heating has already started. It runs there when power is available. A deferred period is held off. With no active task controlling the device, **Power-limit control** on allows normal run-when-power-is-available behavior. |
+| The device starts in a period outside the plotted task plan | The task keeps that period without planned energy, because it is cheaper than the planned periods, the task cannot finish otherwise, or room heating has already started. It runs there when power is available. In a deferred period the device can follow its [everyday target](#everyday-targets-between-task-periods). With no active task controlling the device, **Power-limit control** on allows normal run-when-power-is-available behavior. |
 | The task cannot meet the target | Check target size, ready-by time, planning power/current, daily budget, and device priority. |
 | A completed task starts tracking again | This is expected if a fresh reading drops below the target before the ready-by time. |
 | A thermostat cannot be chosen for a Smart task | Check **When the temperature changes outside PELS** on the device's page. With **Keep the new temperature**, the device cannot take a Smart task. |

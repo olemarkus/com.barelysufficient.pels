@@ -47,12 +47,14 @@ import {
   type PriceOptimizationSettings,
 } from '../price/priceOptimizer';
 import {
+  demandShortfallC, everydayTemperatureTarget, taskAddsDemand,
+} from '../../packages/shared-domain/src/everydayTarget';
+import {
   getPrimaryTargetCapability,
   normalizeTargetCapabilityValue,
 } from '../../packages/shared-domain/src/targetCapabilities';
 import { applyPriceShift } from './priceShift';
 import {
-  demandShortfallC,
   moreDemandingSetpoint,
   quantizeDemandTarget,
   setpointAddsDemand,
@@ -109,6 +111,7 @@ export function createTemperatureSetpointResolver(reads: TemperatureIntentReads)
     if (temperatureDevices.length === 0) {
       return {
         holds: new Map(),
+        taskAddsModeDemand: () => false,
         resolveSetpoints: () => {
           reads.reportActivePreparation?.([]);
           return new Map();
@@ -124,6 +127,9 @@ export function createTemperatureSetpointResolver(reads: TemperatureIntentReads)
     }));
     return {
       holds,
+      taskAddsModeDemand: (device, targetC) => taskAddsDemand(everydayTemperatureTarget(
+        intent.modeTargets[device.id], reads.getThermalDirection(device.id), getPrimaryTargetCapability(device.targets),
+      ), targetC),
       resolveSetpoints: (admittedDevices) => resolveTemperatureSetpoints(reads, intent, admittedDevices, holds),
     };
   };

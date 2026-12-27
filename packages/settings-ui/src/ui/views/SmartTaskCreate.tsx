@@ -1,3 +1,4 @@
+import type { EverydayTarget } from '../../../../shared-domain/src/everydayTarget.ts';
 import { render } from 'preact';
 import type { EvDepartureMode } from '../../../../contracts/src/deferredObjectiveSettings.ts';
 import { EvDepartureModeField } from './EvDepartureModeField.tsx';
@@ -8,13 +9,12 @@ import {
   SMART_TASK_CREATE_PAGE_COPY,
 } from '../../../../shared-domain/src/smartTaskCopy/createEditCopy.ts';
 import { deadlineLabels } from '../../../../shared-domain/src/smartTaskCopy/deadlineLabels.ts';
-import { formatSmartTaskCarLimitGoalNote } from '../../../../shared-domain/src/smartTaskCopy/shortfallCauses.ts';
+import { SmartTaskGoalNotes } from './SmartTaskGoalNotes.tsx';
 import {
   SMART_TASK_EXTRA_PERMISSION_HINTS,
   SMART_TASK_EXTRA_PERMISSION_LABELS,
   SMART_TASK_EXTRA_PERMISSIONS_TITLE,
 } from '../../../../shared-domain/src/smartTaskCopy/permissionsCopy.ts';
-import { parseSmartTaskGoal } from '../smartTaskDraft.ts';
 import {
   resolveSmartTaskCreateBack,
   type SmartTaskCreateSnapshot,
@@ -51,6 +51,7 @@ export type SmartTaskCreateViewProps = {
   overrideNote: string | null;
   // How long the device runs for the energy asked for; null for any other goal or an unknown power.
   runTimeNote: string | null;
+  everydayTarget: EverydayTarget;
   actions: SmartTaskCreateActions;
 };
 
@@ -95,7 +96,6 @@ const ComposeFields = ({ step, view }: {
   const { device, draft } = step;
   const { actions } = view;
   const disabled = view.snapshot.busy !== 'idle';
-  const carLimitNote = formatSmartTaskCarLimitGoalNote(device, parseSmartTaskGoal(draft.goal));
   return (
     <>
       {view.simulationNote && <p class="pels-notice-warning" data-simulation-note>{view.simulationNote}</p>}
@@ -117,7 +117,7 @@ const ComposeFields = ({ step, view }: {
           {formatSmartTaskGoalRangeHint(device.goalMin, device.goalMax, device.unitSymbol)}
         </small>
         {view.runTimeNote && <small class="field__hint" data-run-time-note>{view.runTimeNote}</small>}
-        {carLimitNote && <small class="field__hint" data-car-limit-note>{carLimitNote}</small>}
+        <SmartTaskGoalNotes goal={device} raw={draft.goal} everyday={view.everydayTarget} />
       </label>
       <label class="field">
         <span class="field__label pels-text-settings-label">{CREATE_SMART_TASK_WIDGET_COPY.readyByLabel}</span>

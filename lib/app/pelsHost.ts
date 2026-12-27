@@ -99,6 +99,7 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   readonly controlContests: ControlContestReading;
   readonly deyeDischargeHold: Pick<DeyeDischargeHold,
     'status' | 'save' | 'disable' | 'acknowledge'>;
+  createModeTargetReadForUi(): (deviceId: string) => number | null;
   getModePrioritiesForUi(deviceIds: readonly string[]): ModePriorityOrder;
   readGoverningModeTargetC(deviceId: string): number | null;
   getSettingsUiManagedDevices(): DecoratedDeviceSnapshot[];

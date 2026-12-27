@@ -1,3 +1,4 @@
+import type { EverydayTarget } from '../../shared-domain/src/everydayTarget.ts';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -245,7 +246,9 @@ describe('DeadlinePlan pending branch', () => {
     };
   };
 
-  const renderEditor = (snapshot: SmartTaskEditSnapshot, onPermissionToggle = vi.fn()) => {
+  const renderEditor = (
+    snapshot: SmartTaskEditSnapshot, onPermissionToggle = vi.fn(), everydayTarget?: EverydayTarget,
+  ) => {
     const mount = mountIntoBody();
     renderDeadlinePlan(mount, {
       status: 'pending',
@@ -253,6 +256,7 @@ describe('DeadlinePlan pending branch', () => {
       edit: {
         mode: 'edit_and_clear',
         snapshot,
+        everydayTarget,
         onOpen: vi.fn(),
         onClose: vi.fn(),
         onReadyByInput: vi.fn(),
@@ -280,6 +284,21 @@ describe('DeadlinePlan pending branch', () => {
     pauseSwitch.selected = true;
     pauseSwitch.dispatchEvent(new Event('change', { bubbles: true }));
     expect(onPermissionToggle).toHaveBeenCalledWith('pauseLowerPriorityDevices', true);
+  });
+
+  it('warns when an edited temperature matches the mode target or asks for less heating or cooling', () => {
+    const warning = (direction: 'heating' | 'cooling', target: string) => {
+      const snapshot = buildEditSnapshot({}, { min: 16, max: 30 });
+      snapshot.draft.target = target;
+      return renderEditor(snapshot, vi.fn(), { kind: 'temperature', direction, targetC: 21.5 })
+        .querySelector('[data-everyday-target-note]')?.textContent;
+    };
+    expect(warning('heating', '21.5')).toBe('This goal matches the current mode target of 21.5 °C.');
+    expect(warning('heating', '20')).toBe('This goal is below the current mode target of 21.5 °C.');
+    expect(warning('heating', '22')).toBeUndefined();
+    expect(warning('cooling', '22')).toBe('This goal is above the current mode target of 21.5 °C.');
+    expect(warning('cooling', '20')).toBeUndefined();
+    expect(warning('cooling', '31')).toBeUndefined();
   });
 
   it('says the task stops at the car’s own limit while the edited goal sits above it', () => {

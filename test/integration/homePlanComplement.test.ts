@@ -1,3 +1,4 @@
+import { noModeTargets } from '../helpers/temperatureSetpointsFixture';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import type { AppContext } from '../../lib/app/appContext';
 import { partialDouble } from '../helpers/partialDouble';
@@ -333,7 +334,7 @@ describe('main plan input (buildMainHomeScope.getPlanDevices)', () => {
       const scope = buildMainHomeScopeForTest(ctx, () => false);
       expect(scope.getPlanDevices()).toEqual([]);
       return scope.decorateDeferredObjectives({
-        devices: [battery], temperatureHolds: new Map(), storageDischargeObservations: new Map(), dailyBudgetSnapshot: null, nowTs: 1,
+        devices: [battery], temperature: noModeTargets, storageDischargeObservations: new Map(), dailyBudgetSnapshot: null, nowTs: 1,
       }, true).admittedDevices;
     };
     expect(decisions()).toEqual([battery]);

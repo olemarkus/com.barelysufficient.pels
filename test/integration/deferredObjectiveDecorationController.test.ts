@@ -1,3 +1,4 @@
+import { noModeTargets } from '../helpers/temperatureSetpointsFixture';
 import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { ContinuousBatteryEvHold } from '../../lib/battery/continuousBatteryEvHold';
@@ -79,7 +80,7 @@ describe('DeferredObjectiveDecorationController', () => {
     }, () => settings, () => false, resolveGoalSetpointC);
 
     const bundle = controller.decorate({
-      temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+      temperature: noModeTargets, storageDischargeObservations: new Map(),
       devices: [device], dailyBudgetSnapshot: null, nowTs: deadlineAtMs + delayMs,
     }, noBatteryEvStrategy);
 
@@ -120,7 +121,7 @@ describe('DeferredObjectiveDecorationController', () => {
     }, getDeferredObjectiveSettings, () => false, resolveGoalSetpointC);
 
     controller.decorate({
-      temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+      temperature: noModeTargets, storageDischargeObservations: new Map(),
       devices: [buildDevice()], dailyBudgetSnapshot: null, nowTs: Date.now(),
     }, noBatteryEvStrategy);
 
@@ -171,7 +172,7 @@ describe('DeferredObjectiveDecorationController', () => {
     }), () => false, resolveGoalSetpointC);
 
     controller.decorate({
-      temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+      temperature: noModeTargets, storageDischargeObservations: new Map(),
       devices: [buildDevice()], dailyBudgetSnapshot: null, nowTs: Date.now(),
     }, noBatteryEvStrategy);
 
@@ -207,7 +208,7 @@ describe('DeferredObjectiveDecorationController', () => {
     const devices = [buildDevice()];
 
     const bundle = controller.decorate({
-      temperatureHolds: new Map(), storageDischargeObservations: new Map(), devices, dailyBudgetSnapshot: null, nowTs: Date.now(),
+      temperature: noModeTargets, storageDischargeObservations: new Map(), devices, dailyBudgetSnapshot: null, nowTs: Date.now(),
     }, noBatteryEvStrategy);
 
     expect(bundle.admittedDevices).toHaveLength(1);
@@ -254,7 +255,7 @@ describe('DeferredObjectiveDecorationController latest cycle', () => {
     const controller = buildController();
     const nowTs = deadlineAtMs - 6 * 60 * 60 * 1000;
     controller.decorate({
-      temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+      temperature: noModeTargets, storageDischargeObservations: new Map(),
       devices: [device()], dailyBudgetSnapshot: null, nowTs,
     }, noBatteryEvStrategy);
 
@@ -267,13 +268,13 @@ describe('DeferredObjectiveDecorationController latest cycle', () => {
   it('drops the record once the task no longer governs the device', () => {
     const controller = buildController();
     controller.decorate({
-      temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+      temperature: noModeTargets, storageDischargeObservations: new Map(),
       devices: [device()], dailyBudgetSnapshot: null, nowTs: deadlineAtMs - 60_000,
     }, noBatteryEvStrategy);
     expect(controller.readLatestCycle('dev')).toBeDefined();
 
     controller.decorate({
-      temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+      temperature: noModeTargets, storageDischargeObservations: new Map(),
       devices: [device()], dailyBudgetSnapshot: null, nowTs: deadlineAtMs,
     }, noBatteryEvStrategy);
     expect(controller.readLatestCycle('dev')).toBeUndefined();
@@ -349,7 +350,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
 
   it('does not pause an identical replacement for the previous goal’s battery discharge', () => {
     const { controller, settings, device, planning } = buildExemptController(true);
-    const input = { devices: [device], dailyBudgetSnapshot: null, temperatureHolds: new Map() };
+    const input = { devices: [device], dailyBudgetSnapshot: null, temperature: noModeTargets };
     const replace = (id: string, nowTs: number) => {
       const replacement = {
         ...settings.objectivesByDeviceId.dev!,
@@ -399,7 +400,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     const input = { devices: [device], dailyBudgetSnapshot: null, nowTs: startMs };
     planning.settle(input, settings);
     const result = controller.decorate({
-      ...input, temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+      ...input, temperature: noModeTargets, storageDischargeObservations: new Map(),
     }, noBatteryEvStrategy);
     expect(result.authorityValidUntilMs).toBe(startMs + quarterMs);
     expect(controller.readTaskTemperatureC(id, startMs)).toBe(22);
@@ -452,14 +453,14 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     const input = { devices: [device], dailyBudgetSnapshot: null, nowTs: startMs };
     planning.settle(input, settings);
     controller.decorate({
-      ...input, temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+      ...input, temperature: noModeTargets, storageDischargeObservations: new Map(),
     }, noBatteryEvStrategy);
     if (origin === 'user goal') expect(controller.readLatestCycle('room')).toMatchObject({ decision: 'idle' });
     expect(controller.readTaskTemperatureC('room', startMs)).toBe(expected);
     // Both are planned: in the cheaper quarter that follows, each claims its target.
     const cheapMs = startMs + quarterMs;
     controller.decorate({
-      ...input, nowTs: cheapMs, temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+      ...input, nowTs: cheapMs, temperature: noModeTargets, storageDischargeObservations: new Map(),
     }, noBatteryEvStrategy);
     expect(controller.readTaskTemperatureC('room', cheapMs)).toBe(22);
   });
@@ -482,7 +483,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     const input = { devices: [device], dailyBudgetSnapshot: null, nowTs: startMs };
     planning.settle(input, settings);
     controller.decorate({
-      ...input, temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+      ...input, temperature: noModeTargets, storageDischargeObservations: new Map(),
     }, noBatteryEvStrategy);
     expect(controller.readTaskTemperatureC('room', startMs)).toBe(22);
   });
@@ -491,7 +492,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     let dischargeW = 500;
     const { controller, device } = buildExemptController(true);
     const at = (nowTs: number) => controller.decorate({
-      temperatureHolds: new Map(), storageDischargeObservations: new Map([
+      temperature: noModeTargets, storageDischargeObservations: new Map([
         ['unmanaged-battery', { dischargeW, heldDischarge: 'releasable' }],
         ['unavailable-battery', { dischargeW: 2000, heldDischarge: 'reserved' }],
       ]),
@@ -520,7 +521,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
       const owner = new ContinuousBatteryEvHold(() => scheduledBatteryRead(holds));
       const { controller, device } = buildExemptController(true, [storage]);
       return controller.decorate({
-        temperatureHolds: new Map(), storageDischargeObservations: new Map([['battery', { dischargeW: 2000, heldDischarge: 'releasable' }]]),
+        temperature: noModeTargets, storageDischargeObservations: new Map([['battery', { dischargeW: 2000, heldDischarge: 'releasable' }]]),
         devices: [device, storage], dailyBudgetSnapshot: null, nowTs,
       }, (devices, booking) => owner.resolve(devices, booking, 'quiet', nowTs));
     };
@@ -542,7 +543,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     const owner = new ContinuousBatteryEvHold(() => scheduledBatteryRead(true));
     const { controller, device } = buildExemptController(true, [storage], true, laterDeadlineAtMs);
     const result = controller.decorate({
-      temperatureHolds: new Map(), storageDischargeObservations: new Map([['battery', { dischargeW: 2000, heldDischarge: 'releasable' }]]),
+      temperature: noModeTargets, storageDischargeObservations: new Map([['battery', { dischargeW: 2000, heldDischarge: 'releasable' }]]),
       devices: [device, storage], dailyBudgetSnapshot: null, nowTs: startMs,
     }, (devices, booking) => owner.resolve(devices, booking, 'quiet', startMs));
 
@@ -568,7 +569,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
       const decorate = (holds: boolean) => {
         const owner = new ContinuousBatteryEvHold(() => scheduledBatteryRead(holds));
         return controller.decorate({
-          temperatureHolds: new Map(), storageDischargeObservations: new Map([['battery', { dischargeW: 2000, heldDischarge: 'releasable' }]]),
+          temperature: noModeTargets, storageDischargeObservations: new Map([['battery', { dischargeW: 2000, heldDischarge: 'releasable' }]]),
           devices: [device, storage], dailyBudgetSnapshot: null, nowTs,
         }, (devices, booking) => owner.resolve(devices, booking, 'quiet', nowTs));
       };
@@ -611,7 +612,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
         true, [battery], released, released ? laterDeadlineAtMs : deadlineAtMs,
       );
       const result = controller.decorate({
-        temperatureHolds: new Map(), storageDischargeObservations: new Map([['battery', { dischargeW, heldDischarge: 'releasable' }]]),
+        temperature: noModeTargets, storageDischargeObservations: new Map([['battery', { dischargeW, heldDischarge: 'releasable' }]]),
         devices: [device, battery], dailyBudgetSnapshot: null, nowTs: startMs,
       }, (devices, booking) => owner.resolve(devices, booking, 'quiet', startMs));
       const outcome: Outcome = result.admittedDevices[0].deferredHold === 'battery_pause' ? 'paused' : 'not_paused';
@@ -641,7 +642,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     expect(controller.readBudgetExemptions(startMs)).toEqual(new Map());
     expect(readRoster).not.toHaveBeenCalled();
     const result = controller.decorate({
-      temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+      temperature: noModeTargets, storageDischargeObservations: new Map(),
       devices: [device], dailyBudgetSnapshot: null, nowTs: startMs,
     }, noBatteryEvStrategy);
     expect(result.admittedDevices[0].budgetExempt).toBe(true);
@@ -661,7 +662,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     'invalidates the cached exemption after a task %s before another decoration', (change) => {
       const { controller, settings, device } = buildExemptController();
       controller.decorate({
-        temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+        temperature: noModeTargets, storageDischargeObservations: new Map(),
         devices: [device], dailyBudgetSnapshot: null, nowTs: startMs,
       }, noBatteryEvStrategy);
       expect(controller.readBudgetExemptions(startMs + 1).has('dev')).toBe(true);
@@ -681,14 +682,14 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     // authority reaches the device, and the task itself is left as it was.
     const { controller, device, settings, hasTemperatureHold } = buildExemptController();
     controller.decorate({
-      temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+      temperature: noModeTargets, storageDischargeObservations: new Map(),
       devices: [device], dailyBudgetSnapshot: null, nowTs: startMs,
     }, noBatteryEvStrategy);
     expect(controller.readBudgetExemptions(startMs + 1).has(device.id)).toBe(true);
     hasTemperatureHold.mockReturnValue(true);
     expect(controller.readBudgetExemptions(startMs + 1)).toEqual(new Map());
     const result = controller.decorate({
-      temperatureHolds: new Map([[device.id, hold]]), storageDischargeObservations: new Map(),
+      temperature: { ...noModeTargets, holds: new Map([[device.id, hold]]) }, storageDischargeObservations: new Map(),
       devices: [device], dailyBudgetSnapshot: null, nowTs: startMs,
     }, noBatteryEvStrategy);
 
@@ -701,7 +702,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
   it('never carries the last interval claim beyond the task deadline', () => {
     const { controller, device } = buildExemptController();
     controller.decorate({
-      temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+      temperature: noModeTargets, storageDischargeObservations: new Map(),
       devices: [device], dailyBudgetSnapshot: null, nowTs: deadlineAtMs - 60_000,
     }, noBatteryEvStrategy);
     expect(controller.readBudgetExemptions(deadlineAtMs - 1).get('dev')?.endsAtMs).toBe(deadlineAtMs);

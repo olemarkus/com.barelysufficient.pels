@@ -1,3 +1,4 @@
+import type { EverydayTarget } from '../../../../shared-domain/src/everydayTarget.ts';
 import type { EvDepartureMode } from '../../../../contracts/src/deferredObjectiveSettings.ts';
 import { EvDepartureEditField } from './EvDepartureModeField.tsx';
 import { DeparturePlanNotices, DepartureScheduleCaption, DeparturePreviewNotice } from './DeparturePlanNotices.tsx';
@@ -13,14 +14,9 @@ import type {
   ActivePlanRevisionLogSummary,
 } from '../activePlanRevisionLog.ts';
 import {
-  CREATE_SMART_TASK_WIDGET_COPY,
-  SMART_TASK_AFTER_TASK_COPY,
-  SMART_TASK_EDIT_COPY,
+  CREATE_SMART_TASK_WIDGET_COPY, SMART_TASK_AFTER_TASK_COPY, SMART_TASK_EDIT_COPY,
 } from '../../../../shared-domain/src/smartTaskCopy/createEditCopy.ts';
-import {
-  deadlineLabels,
-  type DeadlineLabels,
-} from '../../../../shared-domain/src/smartTaskCopy/deadlineLabels.ts';
+import { deadlineLabels, type DeadlineLabels } from '../../../../shared-domain/src/smartTaskCopy/deadlineLabels.ts';
 import {
   formatLastSampleValue,
   type KwhPerUnitProvenanceRow,
@@ -315,6 +311,7 @@ export type DeadlinePlanPendingPayload = DepartureNoticeFields & {
 export type SmartTaskEditProps = {
   mode: DeadlinePlanPendingPayload['actionMode'];
   sourceSchedule?: { id: string; name: string };
+  everydayTarget?: EverydayTarget;
   snapshot: SmartTaskEditSnapshot | null;
   onOpen: () => void;
   onClose: () => void;
@@ -1455,7 +1452,8 @@ const SmartTaskEditSection = ({ edit, inputs }: {
           onToggle={edit.onPermissionToggle}
         />
       </>}
-      <SmartTaskEditGoalField snapshot={s} disabled={busySaving || busyClearing} onInput={edit.onTargetInput} />
+      <SmartTaskEditGoalField snapshot={s} everydayTarget={edit.everydayTarget}
+        disabled={busySaving || busyClearing} onInput={edit.onTargetInput} />
       <label class="field">
         <span class="field__label pels-text-settings-label">{CREATE_SMART_TASK_WIDGET_COPY.readyByLabel}</span>
         <input

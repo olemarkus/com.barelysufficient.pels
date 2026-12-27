@@ -40,6 +40,9 @@ export const fixtureTemperatureSetpoints = (
   ...reads,
 });
 
+/** Decoration with no temperature holds or configured mode targets. */
+export const noModeTargets = fixtureTemperatureSetpoints()([]);
+
 /** The same resolver, run over a spec's devices, for a stage the spec drives without the builder. */
 export const resolveFixtureTemperatureSetpoints = (
   devices: readonly PlanInputDevice[],

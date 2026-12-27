@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SmartTaskCandidateDevice } from '../../contracts/src/smartTaskEdit.ts';
+import type { EverydayTarget } from '../../shared-domain/src/everydayTarget.ts';
 import type { SmartTaskCreateSnapshot } from '../src/ui/smartTaskCreate.ts';
 import { renderSmartTaskCreate, type SmartTaskCreateActions } from '../src/ui/views/SmartTaskCreate.tsx';
 
@@ -28,10 +29,12 @@ const composing = (goal: string, device = CHARGER): SmartTaskCreateSnapshot => (
 });
 
 const root = document.createElement('div');
-const paint = (goal: string, device = CHARGER): Element | null => {
+const paint = (
+  goal: string, device = CHARGER, everydayTarget: EverydayTarget = { kind: 'none' },
+): Element | null => {
   act(() => renderSmartTaskCreate(root, {
     snapshot: composing(goal, device), afterTaskLine: null, solarNote: null, simulationNote: null, overrideNote: null,
-    runTimeNote: null, actions,
+    runTimeNote: null, everydayTarget, actions,
   }));
   return root.querySelector('[data-car-limit-note]');
 };
@@ -39,6 +42,23 @@ const paint = (goal: string, device = CHARGER): Element | null => {
 afterEach(() => { act(() => render(null, root)); });
 
 describe('New smart task goal field', () => {
+  it('compares valid battery goals with the everyday level independently of the car’s own limit', () => {
+    const everyday = { kind: 'ev_soc', targetPercent: 80 } as const;
+    const warning = () => root.querySelector('[data-everyday-target-note]')?.textContent;
+    expect(paint('80', CHARGER, everyday)).not.toBeNull();
+    expect(warning()).toBe('This goal matches your everyday charge target of 80%.');
+    expect(paint('60', CHARGER, everyday)).toBeNull();
+    expect(warning()).toBe('This goal is below your everyday charge target of 80%.');
+    for (const goal of ['85', '', '0']) {
+      paint(goal, CHARGER, everyday);
+      expect(warning()).toBeUndefined();
+    }
+    paint('10', { ...CHARGER, kind: 'energy', unitSymbol: 'kWh' }, everyday);
+    expect(warning()).toBeUndefined();
+    paint('60');
+    expect(warning()).toBeUndefined();
+  });
+
   it('says the task stops at the car’s own limit while the goal sits above it', () => {
     expect(paint('80')?.textContent)
       .toBe('Your car is set to stop at 70%. PELS charges it to 70%. Raise the car’s charge limit to reach this target.');

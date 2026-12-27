@@ -1,3 +1,4 @@
+import { noModeTargets } from '../helpers/temperatureSetpointsFixture';
 import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
@@ -113,7 +114,7 @@ const buildHarness = (controllable: boolean, decisionDelayMs = 0, authorityEndsA
       }
       vi.setSystemTime(Date.now() + decisionDelayMs);
       controller.decorate({
-        temperatureHolds: new Map(), storageDischargeObservations: new Map(), devices: [device], dailyBudgetSnapshot: null, nowTs: Date.now(),
+        temperature: noModeTargets, storageDischargeObservations: new Map(), devices: [device], dailyBudgetSnapshot: null, nowTs: Date.now(),
       }, noBatteryEvStrategy);
       // The budget owner can update tracker state while deciding. Accounting
       // must patch the latest state, not overwrite that update with its old copy.

@@ -97,6 +97,7 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
     },
     getCurrentMonthCapacityPeak: () => ({ state: 'no_completed_quarter' }),
     getPvForecastSourceUiStatus: () => ({ kind: 'unknown' }),
+    createModeTargetReadForUi: () => () => null,
     getModePrioritiesForUi: createFixturePriorityQuery(),
     readDeviceDiagnosticConfiguration: notWired('readDeviceDiagnosticConfiguration'),
     readGoverningModeTargetC: () => null,

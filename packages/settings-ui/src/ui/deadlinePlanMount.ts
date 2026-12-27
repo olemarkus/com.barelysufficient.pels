@@ -1,3 +1,4 @@
+import { resolveSmartTaskEverydayTarget } from './smartTaskEverydayTarget.ts';
 import { SmartTaskReadRetry } from './smartTaskReadRetry.ts';
 import { callApi, getHomeyClient } from './homey.ts';
 import {
@@ -374,11 +375,12 @@ const buildSmartTaskEditProps = (
   mode: SmartTaskEditProps['mode'],
 ): SmartTaskEditProps | undefined => {
   const context = buildSmartTaskEditContext(m);
-  if (!context) return undefined;
+  if (!context || !m.lastBoot) return undefined;
   const snapshot = getSmartTaskEditSnapshot();
   const source = currentSmartTaskRoster()?.objectivesByDeviceId[context.deviceId]?.scheduleSource;
   return {
     mode,
+    everydayTarget: resolveSmartTaskEverydayTarget(context, m.lastBoot.devicesPayload.devices),
     ...(source ? { sourceSchedule: source } : {}),
     // An open editor for a DIFFERENT device (SPA navigation between tasks), or
     // for a task since replaced on this one, must not leak into this page — it

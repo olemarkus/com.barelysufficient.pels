@@ -1,7 +1,8 @@
+import { everydayChargeTarget, taskAddsDemand } from '../../../packages/shared-domain/src/everydayTarget';
 import type { HomeOperatingMode } from '../../../packages/contracts/src/homeOperatingMode';
 import type { HeldChargeTarget, PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
 import type {
-  DeferredDeviceDecision, DeferredHoldCause,
+  DeferredDecorationInput, DeferredDeviceDecision, DeferredHoldCause,
 } from '../../../packages/planner-types/src/deferredDecoration';
 import type {
   GoalTemperatureIntent, ModePreparationTemperaturePosture,
@@ -60,10 +61,8 @@ const usesBinaryReleaseControl = (device: PlanInputDevice | undefined): boolean 
   device?.controlModel === 'binary_power'
 );
 
-// During an active task the task's setpoint is the device's floor in every hour,
-// also once the task is satisfied: a mode change or the task finishing must not
-// write a lower mode target over it (owner ruling 2026-10-17). A released hour
-// still holds the device off through its shed posture, which carries its own limit.
+// Planned and idle decisions retain the floor through satisfaction. Ordinary
+// intervals leave the mode in charge, including edits to the mode target.
 const resolveTaskTargetFloor = (evaluation: TaskEvaluation): { deadlineFloorTargetC?: number } => (
   evaluation.targetControl.kind === 'temperature'
     ? { deadlineFloorTargetC: evaluation.targetControl.value } : {}
@@ -94,7 +93,7 @@ export const buildBatteryDischargePause = (device: PlanInputDevice): DeferredAdm
 const resolveDecision = (
   evaluation: TaskEvaluation,
   device: PlanInputDevice | undefined,
-  mode: HomeOperatingMode,
+  everyday: EverydayControl,
 ): DeferredAdmissionDecision => {
   // A charging-installation member with no work left (its target, or a limit
   // its car reports below it) is held off and gives up its share of the
@@ -130,12 +129,32 @@ const resolveDecision = (
       ...(usesBinaryReleaseControl(device) ? { releaseIntent: 'binary_restore' as const } : {}),
     };
   }
-  return resolveAllocatedDecision(evaluation, evaluation.planning.plan, device, mode);
+  return resolveAllocatedDecision(evaluation, evaluation.planning.plan, device, everyday);
 };
+
+export type EverydayControl = (evaluation: TaskEvaluation, device: PlanInputDevice) => boolean;
+
+/** Read the standing posture before a task can lend authority or set its own target. */
+export function createEverydayControl(
+  mode: HomeOperatingMode, temperature: DeferredDecorationInput['temperature'],
+): EverydayControl {
+  return ({ targetControl, requestedTarget }, device) => {
+    if (mode !== 'metered' || !device.control.managed || !device.control.commandAuthority
+      || device.startPolicyInForce !== 'unrestricted') return false;
+    if (targetControl.kind === 'temperature') return temperature.taskAddsModeDemand(device, requestedTarget);
+    const hold = device.chargeTargetHold;
+    return targetControl.kind === 'ev_soc' && (hold.kind === 'below_target' || hold.kind === 'target_reached')
+      && taskAddsDemand(everydayChargeTarget(hold), requestedTarget);
+  };
+}
 
 export function resolveReleasedDecision(
   evaluation: TaskEvaluation, horizonPlan: DeferredObjectiveHorizonPlan, device: PlanInputDevice | undefined,
+  everyday: EverydayControl | undefined,
 ): DeferredAdmissionDecision {
+  if (device && evaluation.completion.kind === 'unmet' && horizonPlan.currentHourClaim === 'released'
+    && horizonPlan.claimReason === 'unbooked' && horizonPlan.departureHold === undefined
+    && everyday?.(evaluation, device)) return ORDINARY_CONTROL;
   // A released period that still belongs to the task holds the device until
   // its next booking or deadline. A binary release agrees with that hold.
   // Stepped devices with standing authority follow the planner's hold directly.
@@ -155,28 +174,11 @@ const resolvePlanMaximumStep = (
   ...(maximumStepPowerW === undefined ? {} : { maximumStepPowerW }),
 });
 
-// The standing posture is read before any task can lend authority. In a metered
-// home only Power-limit control grants an unrestricted charger that authority.
-// A missing setting projects to no_target. A 100% setting cannot be lower
-// than the task. The standing hold owns the stop and session resume margin.
-function followsEverydayTarget(
-  evaluation: TaskEvaluation, plan: DeferredObjectiveHorizonPlan, device: PlanInputDevice | undefined,
-  mode: HomeOperatingMode,
-): boolean {
-  if (mode !== 'metered' || !device?.control.managed || !device.control.commandAuthority
-    || device.startPolicyInForce !== 'unrestricted') return false;
-  const hold = device.chargeTargetHold;
-  return evaluation.targetControl.kind === 'ev_soc' && evaluation.completion.kind === 'unmet'
-    && plan.claimReason === 'unbooked' && plan.departureHold === undefined
-    && (hold.kind === 'below_target' || hold.kind === 'target_reached')
-    && hold.targetPercent < evaluation.requestedTarget;
-}
-
 const resolveAllocatedDecision = (
   evaluation: TaskEvaluation,
   horizonPlan: DeferredObjectiveHorizonPlan,
   device: PlanInputDevice | undefined,
-  mode: HomeOperatingMode,
+  everyday: EverydayControl,
 ): DeferredAdmissionDecision => {
   const releasesViaBinary = usesBinaryReleaseControl(device);
   const floor = resolveTaskTargetFloor(evaluation);
@@ -196,9 +198,7 @@ const resolveAllocatedDecision = (
     };
   }
   if (horizonPlan.currentHourClaim === 'released') {
-    return followsEverydayTarget(evaluation, horizonPlan, device, mode)
-      ? ORDINARY_CONTROL
-      : resolveReleasedDecision(evaluation, horizonPlan, device);
+    return resolveReleasedDecision(evaluation, horizonPlan, device, everyday);
   }
   // A satisfied task keeps the hours it booked, as top-ups that promise nothing.
   // The evaluator strips rescue permission on acceptance, so nothing below escalates for it.
@@ -222,12 +222,12 @@ const resolveAllocatedDecision = (
 
 /** Admit one live user task against the device's standing posture. */
 export const resolveTaskAdmission = (
-  evaluation: TaskEvaluation, device: PlanInputDevice | undefined, mode: HomeOperatingMode,
+  evaluation: TaskEvaluation, device: PlanInputDevice | undefined, everyday: EverydayControl,
 ): DeferredAdmissionDecision | undefined => {
   if (device?.lastResort) return undefined;
   const decision: DeferredAdmissionDecision = evaluation.targetControl.kind === 'battery_hold'
     ? { kind: 'hold_charge_target', hold: evaluation.targetControl.hold, budgetExempt: false }
-    : resolveDecision(evaluation, device, mode);
+    : resolveDecision(evaluation, device, everyday);
   return evaluation.usesAvailablePower === true ? { ...decision, usesAvailablePower: true } : decision;
 };
 
@@ -298,12 +298,8 @@ export const followsSurplusWhileWaiting = (
  * A deferred hour holds a device that has command authority of its OWN (Power-limit
  * control on, or "Only PELS starts this device" in force) off, through the planner.
  *
- * During an active smart task the task decides whether the device runs, also with
- * power limiting on (owner ruling, 2026-09-25): the task may aim higher than the
- * mode would, so running as normal in an hour it skipped spends energy it has
- * scheduled for a cheaper one. This used to be left to "the planner's normal
- * lane", which had nothing to hold a stepped device with, so it ran on spare
- * capacity, and released a binary one by command while the plan kept it on.
+ * Only an idle decision asks for this hold. An unbooked period under
+ * ordinary control leaves the device with its existing settings.
  *
  * A device the task lends authority to keeps its configured release posture.
  * Both holds are task scheduling, not capacity pressure.

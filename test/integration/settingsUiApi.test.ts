@@ -760,6 +760,24 @@ describe('settingsUiApi', () => {
     ]);
   });
 
+  it('pairs each thermostat’s governing mode target with its observed demand direction', () => {
+    const homey = createHomey({
+      latestDevicesOverride: [
+        { id: 'heater', name: 'Heater', deviceType: 'temperature' },
+        { id: 'ac', name: 'AC', deviceType: 'temperature' },
+        { id: 'pump', name: 'Pump', deviceType: 'onoff' },
+      ],
+      observedStateById: { ac: { thermostatMode: 'cool' } },
+    });
+    homey.app.createModeTargetReadForUi = () => (id) => (id === 'ac' ? 23 : 19);
+
+    const { devices } = getSettingsUiDevicesPayload({ homey: homey as never });
+
+    expect(devices.map((device) => device.activeModeTemperature)).toEqual([
+      { direction: 'heating', targetC: 19 }, { direction: 'cooling', targetC: 23 }, undefined,
+    ]);
+  });
+
   it('builds dedicated read payloads for the remaining volatile UI models', () => {
     const homey = createHomey();
 
@@ -769,6 +787,7 @@ describe('settingsUiApi', () => {
           id: 'dev-1',
           name: 'Heater',
           deviceType: 'temperature',
+          activeModeTemperature: { direction: 'heating' },
           currentTemperature: 18.5,
           measuredPowerKw: 1.2,
           // Ranked over this payload's own device set, strictly: with nothing
@@ -1159,6 +1178,7 @@ describe('settingsUiApi', () => {
       id: 'heater-1',
       name: 'Heater',
       deviceType: 'temperature',
+      activeModeTemperature: { direction: 'heating' },
       capabilities: ['onoff', 'target_temperature'],
       available: false,
       measuredPowerKw: 2.7,

@@ -10,6 +10,7 @@ import type {
   HomeBatteryControlCapability,
   ObservedStateOfChargeProbe,
   TargetPowerSteppedLoadPreset,
+  ThermalDirection,
 } from '../types.js';
 
 /**
@@ -25,6 +26,8 @@ export type SettingsUiDeviceSnapshot = DecoratedDeviceSnapshot & ObservedStateOf
   // Present while the device keeps moving away from what PELS set.
   & ControlContestDecoration & { phaseFootprintRead?: SettingsUiPhaseFootprintRead }
   & {
+    /** The device's own active mode and demand direction. The mode may have no saved target. */
+    activeModeTemperature?: { targetC?: number; direction: ThermalDirection };
     chargingPhaseControl?: import('../chargingPhases.js').ChargingPhaseRead;
     /**
      * Present while PELS's level commands for this stepped device have drawn no

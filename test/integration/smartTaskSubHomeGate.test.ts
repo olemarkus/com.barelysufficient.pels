@@ -1,3 +1,4 @@
+import { noModeTargets } from '../helpers/temperatureSetpointsFixture';
 import { readStoredObjective } from '../helpers/storedObjectiveRead';
 import { buildDeferredObjectiveDebugPayload } from '../../lib/objectives/deferredObjectives/diagnosticDebugPayload';
 import { createInMemoryUserObjectives, type InMemoryUserObjectives } from '../helpers/inMemoryUserObjectives';
@@ -855,7 +856,7 @@ describe('decoration controller: resolveDeviceExclusion dep threading', () => {
       objectivesByDeviceId: { 'heater-sub': heaterEntry },
     }), () => false, resolveGoalSetpointC);
     const bundle = controller.decorate({
-      temperatureHolds: new Map(), storageDischargeObservations: new Map(), devices: [buildHeaterDevice()],
+      temperature: noModeTargets, storageDischargeObservations: new Map(), devices: [buildHeaterDevice()],
       dailyBudgetSnapshot: null,
       nowTs: NOW_MS,
     }, noBatteryEvStrategy);

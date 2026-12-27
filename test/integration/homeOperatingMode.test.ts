@@ -867,6 +867,29 @@ describe('per-home operating mode (device-scoped mode target)', () => {
     vi.restoreAllMocks();
   });
 
+  it('uses each home’s catalog once per device list and refreshes it for the next list', () => {
+    const catalog = getHomeModeCatalogForTest(ctx);
+    const read = catalog.createModeTargetReadForUi();
+    expect(read('main-device')).toBeNull();
+    expect(read('vt-1')).toBe(20);
+    const readSpy = vi.spyOn(mockHomeyInstance.settings, 'get');
+    expect(read('vt-1')).toBe(20);
+    expect(read('other-main-device')).toBeNull();
+    expect(readSpy).not.toHaveBeenCalled();
+
+    mockHomeyInstance.settings.set('mode_aliases:h_a', {});
+    mockHomeyInstance.settings.set('capacity_priorities:h_a', { Night: { 'vt-1': 1 } });
+    mockHomeyInstance.settings.set('mode_device_targets:h_a', { Night: { 'vt-1': 18 } });
+    mockHomeyInstance.settings.set(`${OPERATING_MODE_SETTING}:h_a`, 'Night');
+    mockHomeyInstance.settings.set('mode_catalog_initialized:h_a', true);
+    expect(catalog.readGoverningModeDeviceTargetC('vt-1')).toBe(18);
+    mockHomeyInstance.settings.set('mode_device_targets:h_a', { Night: { 'vt-1': 17 } });
+    expect(catalog.createModeTargetReadForUi()('vt-1')).toBe(17);
+    mockHomeyInstance.settings.set('mode_device_targets:h_a', null);
+    expect(catalog.createModeTargetReadForUi()('vt-1')).toBe(18);
+    expect(catalog.readGoverningModeDeviceTargetC('vt-1')).toBe(18);
+  });
+
   it('classifies a failed Main operating-mode read as unavailable', () => {
     const passthroughGet = mockHomeyInstance.settings.get.bind(mockHomeyInstance.settings);
     const readSpy = vi.spyOn(mockHomeyInstance.settings, 'get')
@@ -984,12 +1007,14 @@ describe('per-home operating mode (device-scoped mode target)', () => {
     expect(membership.isOwnershipReady()).toBe(false);
     expect(membership.getHomeIdForDevice('vt-1')).toBe('main');
     expect(readTargetC()).toBe('unavailable');
+    expect(getHomeModeCatalogForTest(ctx).createModeTargetReadForUi()('vt-1')).toBeNull();
 
     zoneTree = ZONES;
     membership.recompute();
     expect(membership.isOwnershipReady()).toBe(true);
     expect(membership.getHomeIdForDevice('vt-1')).toBe('h_a');
     expect(readTargetC()).toBe(20);
+    expect(getHomeModeCatalogForTest(ctx).createModeTargetReadForUi()('vt-1')).toBe(20);
   });
 
   it('answers unavailable between rename target and alias commits', () => {

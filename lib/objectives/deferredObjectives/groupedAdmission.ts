@@ -1,6 +1,6 @@
 import type { ModePreparationTemperaturePosture } from '../../../packages/planner-types/src/temperatureSetpoints';
 import type { PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
-import { resolveReleasedDecision, type DeferredAdmissionDecision } from './admission';
+import { resolveReleasedDecision, type DeferredAdmissionDecision, type EverydayControl } from './admission';
 import type { CurrentDeviceAction, GoalReport, TaskEvaluationReport } from './taskEvaluationReport';
 import { matchesGoalRevision } from './goalIdentity';
 import { keepsToBookedStep } from './deviceCommitment';
@@ -66,7 +66,7 @@ function resolveStepCeiling(
 }
 
 function resolveGroupWithoutAction(
-  group: TaskEvaluationReport, device: PlanInputDevice, active: readonly GoalReport[],
+  group: TaskEvaluationReport, device: PlanInputDevice, active: readonly GoalReport[], everyday: EverydayControl,
 ): DeferredAdmissionDecision {
   const user = active.find(({ objective }) => objective.preparation === undefined);
   if (!user) return INACTIVE;
@@ -75,7 +75,7 @@ function resolveGroupWithoutAction(
 
   // Joint actions have no departure or available-power fallback.
   // Absence of a proven action restricts live admission only.
-  return resolveReleasedDecision(evaluation, evaluation.planning.plan, device);
+  return resolveReleasedDecision(evaluation, evaluation.planning.plan, device, group.replan ? undefined : everyday);
 }
 
 function resolvePreparationPosture(
@@ -107,13 +107,14 @@ function resolveThermalAction(
 /** Use the current proof once. A missing proof leaves all of its grants with the goal. */
 export function resolveGroupedAdmission(
   group: TaskEvaluationReport, device: PlanInputDevice, nowMs: number, suppressed: ReadonlySet<string>,
+  everyday: EverydayControl,
 ): DeferredAdmissionDecision {
   if (device.lastResort) return INACTIVE;
   const active = group.goals.filter((goal) => withinGoal(goal, nowMs)
     && !suppressed.has(goal.objective.goalIdentity?.id ?? ''));
   if (active.length === 0) return INACTIVE;
   const { currentAction: action } = group;
-  if (!action) return resolveGroupWithoutAction(group, device, active);
+  if (!action) return resolveGroupWithoutAction(group, device, active, everyday);
   if (nowMs < action.startMs || nowMs >= action.endMs
     || !hasWorkForAction(action, active) || !reachedActionBound(action, device) || !verifiesWitness(action, active)) {
     return WAITING;

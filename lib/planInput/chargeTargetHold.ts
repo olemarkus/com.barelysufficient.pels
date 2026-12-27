@@ -29,7 +29,7 @@
  * the hold. A smart task's lift (`chargeTargetHoldLifted`) and the plug-out rule
  * are unchanged.
  */
-import type { EvChargeTargetConfig } from '../../packages/contracts/src/types';
+import { resolveChargerStopPercent } from '../../packages/shared-domain/src/everydayTarget';
 import type {
   ChargeTargetHold,
   DeviceControlPosture,
@@ -46,15 +46,6 @@ type ChargeTargetHoldSource = Pick<PlanInputProjectionSource, 'readStateOfCharge
 };
 
 const NO_HOLD: ChargeTargetHold = { kind: 'none' };
-const FULL_PERCENT = 100;
-
-/**
- * The level a charger's own charge target stops its car at, or `undefined` when
- * it sets none: no target, or a 100 % target, which is the car's own limit.
- */
-export const resolveChargerStopPercent = (config: EvChargeTargetConfig | undefined): number | undefined => (
-  config !== undefined && config.targetPercent < FULL_PERCENT ? config.targetPercent : undefined
-);
 
 /**
  * Resolve a charger's target battery level into the hold it asks of the planner

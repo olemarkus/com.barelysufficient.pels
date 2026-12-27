@@ -45,6 +45,7 @@ import type {
 import type {
   ChargerPhasePresets,
   SettingsUiBatteryState,
+  SettingsUiDeviceSnapshot,
 } from '../../../contracts/src/settingsUi/devices.ts';
 import { DEFAULT_MODE_NAME } from '../../../shared-domain/src/modeLabels.ts';
 import type { ConfiguredShedBehavior } from '../../../shared-domain/src/settings/shedBehaviors.ts';
@@ -69,10 +70,11 @@ export type { PriceOptimizationConfig } from '../../../contracts/src/priceOptimi
  * (measured-power-observed slice), which the device-control-profile and
  * target-power-config panes read.
  */
-export type SettingsUiDeviceView = DecoratedDeviceSnapshot & MeasuredPowerObservedProbe & SettingsUiBatteryState & {
-  temperatureBoost?: TemperatureBoostConfig;
-  evBoost?: EvBoostConfig;
-};
+export type SettingsUiDeviceView = DecoratedDeviceSnapshot & MeasuredPowerObservedProbe & SettingsUiBatteryState
+  & Pick<SettingsUiDeviceSnapshot, 'activeModeTemperature'> & {
+    temperatureBoost?: TemperatureBoostConfig;
+    evBoost?: EvBoostConfig;
+  };
 
 /** The battery Managed map as the UI read it; `unreadable` fails closed, as the runtime does. */
 export type BatteryControlUiRead =
