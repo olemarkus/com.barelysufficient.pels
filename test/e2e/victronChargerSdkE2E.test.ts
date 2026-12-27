@@ -125,7 +125,7 @@ it('lowers Victron charging current through the app action even when the standar
   await app.onInit();
   await vi.advanceTimersByTimeAsync(125_000);
   expect(charger.actions.length).toBeGreaterThan(0);
-  const chargerState = app.getPlanInputSnapshot('runtime_control').find((device) => device.id === ID);
+  const chargerState = app.getPlanInputSnapshot().find((device) => device.id === ID);
   expect(chargerState?.stepCommandStatus).toBe('success');
   expect(chargerState?.reportedStepId).toBeUndefined();
   expect(charger.currentA()).toBeLessThan(32);
@@ -145,7 +145,7 @@ it('reissues current when a later draw contradicts an accepted action', async ()
   await vi.advanceTimersByTimeAsync(250_000);
   expect(charger.actions.length).toBeGreaterThan(writes);
   expect(charger.currentA()).toBeLessThan(32);
-  const chargerState = app.getPlanInputSnapshot('runtime_control').find((device) => device.id === ID);
+  const chargerState = app.getPlanInputSnapshot().find((device) => device.id === ID);
   expect(chargerState).toBeDefined();
   expect(chargerState?.reportedStepId).toBeUndefined();
 });
@@ -197,7 +197,7 @@ it('keeps a charging Victron commandable while Homey Flows cannot be checked', a
   await vi.advanceTimersByTimeAsync(125_000);
   const planned = app.planService.getLatestPlanSnapshot()?.devices.find((device) => device.id === ID);
   expect(planned?.control.commandAuthority).toBe(true);
-  expect(app.getPlanInputSnapshot('runtime_control').find((device) => device.id === ID)?.controlAdapter?.unavailableStatus)
+  expect(app.getPlanInputSnapshot().find((device) => device.id === ID)?.controlAdapter?.unavailableStatus)
     .toBeUndefined();
   expect(charger.actions).toEqual([]);
 });
@@ -207,7 +207,7 @@ it.each(['Auto', 'UNKNOWN (2)'])('asks for Manual while the charger reports mode
   const app = createApp();
   await app.onInit();
   await vi.advanceTimersByTimeAsync(125_000);
-  expect(app.getPlanInputSnapshot('runtime_control').find((device) => device.id === ID)?.controlAdapter?.unavailableStatus)
+  expect(app.getPlanInputSnapshot().find((device) => device.id === ID)?.controlAdapter?.unavailableStatus)
     .toEqual({ kind: 'manual', factText: null, reasonText: 'Set the charger to Manual in the Victron app' });
 });
 
@@ -236,7 +236,7 @@ it.each([['Auto', false], ['Manual', true]] as const)(
     if (mode === 'Auto') {
       const planned = app.planService.getLatestPlanSnapshot()?.devices.find((device) => device.id === ID);
       expect(planned?.control.commandAuthority).toBe(false);
-      expect(app.getPlanInputSnapshot('runtime_control').find((device) => device.id === ID)?.measuredPowerKw).toBeCloseTo(7.36);
+      expect(app.getPlanInputSnapshot().find((device) => device.id === ID)?.measuredPowerKw).toBeCloseTo(7.36);
     }
   },
 );

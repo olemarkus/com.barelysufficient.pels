@@ -3693,8 +3693,13 @@ and planned target line. A power limit takes priority in the reason line and the
 hold is described separately. Include only the release events that can apply to
 this device.
 
-Temperature Smart tasks work with **Return to mode target** and **Keep until the
-next change**. Users can switch between those choices during an active task.
+Temperature Smart tasks work with every choice except **Keep the new
+temperature**. Users can switch between those choices during an active task; the
+selector then explains **While this device has an active Smart task, Keep the
+new temperature is not available.** Under **Save as current mode target** the
+selector hint ends **While a Smart task controls this device, a change made
+outside PELS is not saved.** Under **Keep the new temperature** it ends **With
+this choice the device cannot take a Smart task.**
 Existing task history stays visible under every choice.
 
 Leaving **Return to mode target** or **Keep until the next change** asks for

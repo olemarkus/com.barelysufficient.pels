@@ -21,6 +21,7 @@ import {
   DeferredObjectiveDecorationController,
   type DeferredObjectiveRoster,
 } from '../../lib/objectives/deferredObjectives';
+import { resolveGoalSetpointC } from '../../lib/thermostat/temperatureSetpoints';
 import { withBinaryDiscriminant, withTemperatureDiscriminant } from '../../lib/plan/planTypes';
 import { fixtureControlPosture, withFixtureResidualKw } from '../utils/planTestUtils';
 import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
@@ -236,7 +237,7 @@ const buildBuilder = (
     isReservationSuppressed: noReservationSuppression,
     getDeliveredEnergyKWh: noDeliveredEnergy,
   });
-  const deferredController = new DeferredObjectiveDecorationController(committedPlanning.source, buildSettings, () => false);
+  const deferredController = new DeferredObjectiveDecorationController(committedPlanning.source, buildSettings, () => false, resolveGoalSetpointC);
   return new PlanBuilder({
     ...planBuilderWiring(),
     capacityGuard: capacityGuard,
@@ -395,7 +396,7 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
       isReservationSuppressed: noReservationSuppression,
       getDeliveredEnergyKWh: noDeliveredEnergy,
     });
-    const deferredController = new DeferredObjectiveDecorationController(committedPlanning.source, buildSettings, () => false);
+    const deferredController = new DeferredObjectiveDecorationController(committedPlanning.source, buildSettings, () => false, resolveGoalSetpointC);
     const builder = new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
@@ -669,7 +670,7 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
           deadlineAtMs: DEADLINE_AT_MS,
         },
       },
-    }), () => false);
+    }), () => false, resolveGoalSetpointC);
     const builder = new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: capacityGuard,

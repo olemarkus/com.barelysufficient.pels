@@ -57,7 +57,7 @@ export function createPlanService(
     // documented at the closure in `setup/homeRuntime/homeScope.ts`.
     getPlanDevices: () => withRelayShedDelivery(scope.getPlanDevices(), (id) => planEngine.getRelayShedNoAck(id)),
     // The observer's per-device reads, passed as the observer itself. NB: do NOT
-    // read them off `ctx.getPlanInputSnapshot(purpose)` instead — that getter rebuilds
+    // read them off `ctx.getPlanInputSnapshot()` instead — that getter rebuilds
     // and re-decorates the full runtime projection on every access, so a
     // per-device lookup mid-serialization is O(n²) and re-entrant-unsafe (it
     // breaks the SDK-boundary shed e2es). The bootstrap refresh publishes the
@@ -72,7 +72,7 @@ export function createPlanService(
     getSettleDevices: () => deviceManager.getBinaryCommandConfirmationSnapshot(),
     // The decorated devices carry their own ladder, so the settle evidence is a
     // pure projection off them — no profile lookup at the consumer.
-    getSteppedSettleDevices: () => buildSteppedSettleSnapshot(ctx.getPlanInputSnapshot('runtime_control')),
+    getSteppedSettleDevices: () => buildSteppedSettleSnapshot(ctx.getPlanInputSnapshot()),
     // Read live from the transport, not off a snapshot: the association is
     // resolved per read and moves within seconds of a plug edge.
     getAssociatedCarChargingState: (deviceId) => deviceManager.getAssociatedCar(deviceId)?.chargingState,

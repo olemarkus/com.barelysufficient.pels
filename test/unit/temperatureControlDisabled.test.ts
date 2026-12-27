@@ -59,7 +59,7 @@ const thermostat = (): TargetDeviceSnapshot & TemperatureObservedProbe => ({
 });
 
 describe('temperature policy projection', () => {
-  it('skips adjustment reads for runtime control and keeps the smart-task policy on the full snapshot', () => {
+  it('keeps a temperature Smart task on every policy that lets PELS write a setpoint', () => {
     const thermal = thermostat();
     const relay = {
       ...thermal, id: 'relay', deviceClass: 'socket', deviceType: 'onoff' as const,
@@ -70,35 +70,30 @@ describe('temperature policy projection', () => {
       steppedLoadProfile: { steps: [{ id: 'off', planningPowerW: 0 }, { id: 'on', planningPowerW: 1000 }] },
     };
     const devices = [relay, thermal, steppedThermal];
-    const allowsAdjustments = vi.fn(() => false);
+    // "Save as current mode target" turns only the price and solar offsets off,
+    // so it leaves the setpoint writable: the projection reads no other policy.
+    const disabled = vi.fn((deviceId: string) => deviceId === 'stepped-thermostat');
     const projection = new DeviceControlProjection(
-      steppedStoresForTest().store, new DeviceConfigurationStore(), () => undefined, () => false, allowsAdjustments,
+      steppedStoresForTest().store, new DeviceConfigurationStore(), () => undefined, disabled,
     );
 
-    const runtime = projection.decorateTargetSnapshotList(devices, 'runtime_control');
-    expect(runtime.map((device) => device.controlModel)).toEqual(['binary_power', 'temperature_target', 'stepped_load']);
-    expect(runtime.map((device) => device.temperatureAdjustmentsDisabled)).toEqual([undefined, undefined, undefined]);
-    expect(allowsAdjustments).not.toHaveBeenCalled();
-
-    const full = projection.decorateTargetSnapshotList(devices, 'smart_task_eligibility');
-    expect(full.map(resolveDefaultSmartTaskKind)).toEqual([null, null, null]);
-    expect(allowsAdjustments.mock.calls).toEqual(devices.map(({ id }) => [id]));
+    const decorated = projection.decorateTargetSnapshotList(devices);
+    expect(decorated.map((device) => device.controlModel)).toEqual(['binary_power', 'temperature_target', 'stepped_load']);
+    expect(decorated.map(resolveDefaultSmartTaskKind)).toEqual(['energy', 'temperature', null]);
   });
 
-  it('resolves lifecycle fallback from the setpoint disable policy without reading adjustments', () => {
+  it('resolves lifecycle fallback from the setpoint disable policy', () => {
     const thermal = thermostat();
     const configuration = new DeviceConfigurationStore();
     configuration.replace([thermal]);
-    const allowsAdjustments = vi.fn(() => false);
     const disabled = vi.fn(() => false);
     const projection = new DeviceControlProjection(
-      steppedStoresForTest().store, configuration, () => projectObservedState(thermal), disabled, allowsAdjustments,
+      steppedStoresForTest().store, configuration, () => projectObservedState(thermal), disabled,
     );
 
     expect(projection.getLifecycleFallbackDevice(thermal.id)?.targetAxis).toEqual({ state: 'writable' });
     disabled.mockReturnValue(true);
     expect(projection.getLifecycleFallbackDevice(thermal.id)?.targetAxis).toEqual({ state: 'unavailable' });
-    expect(allowsAdjustments).not.toHaveBeenCalled();
   });
 });
 
@@ -202,7 +197,7 @@ describe('disabled temperature control', () => {
       deviceId: raw.id, stepId: 'high', planningPowerW: 2000, observedAtMs: 90,
     })).toBe('changed');
     const decorated = decorateSnapshotWithDeviceControl({ ...raw, steppedLoadProfile: profile,
-      controlModel: 'stepped_load', reportedStepId: 'high', reportedStepObservedAtMs: 90 }, store, true, false);
+      controlModel: 'stepped_load', reportedStepId: 'high', reportedStepObservedAtMs: 90 }, store, true);
 
     expect(decorated.deviceType).toBe('temperature');
     expect(decorated.targets).toEqual(raw.targets);
@@ -221,7 +216,7 @@ describe('disabled temperature control', () => {
   });
 
   it('falls the temperature model back to binary when there is no ladder to keep', () => {
-    const decorated = decorateSnapshotWithDeviceControl(thermostat(), steppedStoresForTest().store, true, false);
+    const decorated = decorateSnapshotWithDeviceControl(thermostat(), steppedStoresForTest().store, true);
 
     expect(decorated.controlModel).toBe('binary_power');
     expect(decorated.temperatureControlDisabled).toBe(true);

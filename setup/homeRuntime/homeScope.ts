@@ -41,6 +41,7 @@ import { projectStorageDischargeObservations }
   from '../../lib/planInput/storageObservation';
 import { bindBatteryEvHoldDecoration } from '../../lib/planInput/batteryEvHoldDecoration';
 import { createMainBatteryEvHold, mainStorageLane } from '../appInit/createBatteryControl';
+import { resolveGoalSetpointC } from '../appInit/temperatureSetpointsSeam';
 import type { HomeId } from '../../lib/power/capacitySettingsStore';
 import type { MeterSilenceMonitor } from '../../lib/power/meterSilence';
 import type { PendingTargetObservationSource, PlanInputDevice } from '../../lib/plan/planTypes';
@@ -236,7 +237,7 @@ export type HomeScope = {
  */
 export type MainHomeScope = HomeScope & {
   readSmartTaskCycle: (deviceId: string) => SmartTaskCycleRecord | undefined;
-  readPreparedTemperatureC: (deviceId: string, nowMs: number) => number | null;
+  readTaskTemperatureC: (deviceId: string, nowMs: number) => number | null;
   readTaskBudgetExemptions: ReadTaskBudgetExemptions;
 };
 
@@ -260,6 +261,7 @@ export function buildMainHomeScope(
     taskEvaluationSource,
     taskEvaluationSource.readTrustedObjectiveSettings,
     (deviceId) => ctx.observedTemperatureModeUpdates.hasTemperatureHold(deviceId),
+    resolveGoalSetpointC,
   );
   const readHomeDevices = () => requireHomeMembership(ctx).filterDevicesForHome(ctx.getDeviceSurfaces(), homeId);
   const batteryEvHold = createMainBatteryEvHold(ctx);
@@ -334,7 +336,7 @@ export function buildMainHomeScope(
       deferredObjectiveController, batteryEvHold, readHomeDevices,
     ),
     readSmartTaskCycle: (deviceId) => deferredObjectiveController.readLatestCycle(deviceId),
-    readPreparedTemperatureC: (id, nowMs) => deferredObjectiveController.readPreparedTemperatureC(id, nowMs),
+    readTaskTemperatureC: (id, nowMs) => deferredObjectiveController.readTaskTemperatureC(id, nowMs),
     readTaskBudgetExemptions: (nowMs) => deferredObjectiveController.readBudgetExemptions(nowMs),
     syncLivePlanStateAfterTargetActuation: (source) => ctx.syncLivePlanStateAfterTargetActuation(source),
     // UI / side-effect singletons — the EXACT ctx reads `createPlanService`

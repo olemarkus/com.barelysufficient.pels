@@ -55,7 +55,7 @@ export function createDeviceControlHelpersForTest(
     return admitFlowSteppedLoadReport(snapshotStore, configuration, () => {}, () => {}, deviceId, stepId, powerW);
   }, (deviceId, profile) => resolveLatestPlanDesiredStepId(readPlan(), deviceId, profile), structuredLog);
   const projection = new DeviceControlProjection(stores.store, { get: readConfiguration },
-    readObserved, () => false, () => true);
+    readObserved, () => false);
   return {
     getSteppedLoadProfile: control.getSteppedLoadProfile.bind(control),
     describeTargetPowerReachability: targetPowerOwner.describe.bind(targetPowerOwner),

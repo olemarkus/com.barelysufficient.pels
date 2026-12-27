@@ -66,7 +66,7 @@ export type CreateSmartTaskCandidateDevice = ObservedDeviceState
   & MeasuredPowerObservedProbe
   & SteppedLoadDescriptorProbe
   & Pick<DeviceDescriptor, 'isEvCharger' | 'binaryControllable' | 'controlModel' | 'controlAdapter'>
-  & Pick<SteppedLoadDecoration, 'temperatureControlDisabled' | 'temperatureAdjustmentsDisabled'>;
+  & Pick<SteppedLoadDecoration, 'temperatureControlDisabled'>;
 
 export type CreateSmartTaskCandidateDevicesRead =
   | { state: 'ready'; devices: CreateSmartTaskCandidateDevice[] }

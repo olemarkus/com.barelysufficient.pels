@@ -125,7 +125,7 @@ describe('device owner control resolution', () => {
     const [current] = await seedTransportDevices(transport, [heater()]);
     const [flow] = readFlowDevices([projectDeviceDescriptor(current)], () => previousObserved);
     const { store } = steppedStoresForTest();
-    const decorated = decorateSnapshotWithDeviceControl(flow, store, false, false);
+    const decorated = decorateSnapshotWithDeviceControl(flow, store, false);
 
     expect(decorated.steppedLoadProfile).toEqual(current.steppedLoadProfile);
     expect(decorated.steppedLoadProfile).not.toEqual(savedProfile);
@@ -140,7 +140,7 @@ describe('device owner control resolution', () => {
     const [current] = await seedTransportDevices(transport, [heater()]);
     const [flow] = readFlowDevices([projectDeviceDescriptor(current)], () => previousObserved);
     const { store } = steppedStoresForTest();
-    const decorated = decorateSnapshotWithDeviceControl(flow, store, false, false);
+    const decorated = decorateSnapshotWithDeviceControl(flow, store, false);
 
     expect(decorated.controlModel).toBe(current.controlModel);
     expect(decorated).not.toHaveProperty('steppedLoadProfile');
@@ -238,7 +238,7 @@ describe('device owner control resolution', () => {
     await emitCapability('heater', 'max_power_3000', '2');
     const runtime = readRuntimeDevice(transport.deviceConfigurationStore.get('heater'), observer.getObservedState('heater'));
     expect(runtime).toBeDefined();
-    const projected = decorateSnapshotWithDeviceControl(runtime!, store, false, false);
+    const projected = decorateSnapshotWithDeviceControl(runtime!, store, false);
     expect(projected).toMatchObject({ reportedStepId: 'medium', selectedStepId: 'medium' });
     expect(projected).not.toHaveProperty('suggestedSteppedLoadProfile');
     const devices = buildSteppedSettleSnapshot([projected]);
@@ -498,7 +498,7 @@ describe('device owner control resolution', () => {
       const runtime = readRuntimeDevice(
         transport.deviceConfigurationStore.get('futurehome'), observer.getObservedState('futurehome'),
       );
-      const devices = buildSteppedSettleSnapshot([decorateSnapshotWithDeviceControl(runtime!, store, false, false)]);
+      const devices = buildSteppedSettleSnapshot([decorateSnapshotWithDeviceControl(runtime!, store, false)]);
       syncSteppedCommands({ store, devices, nowMs: nowMs + 2000 });
       expect(store.getDesired('futurehome')).toMatchObject({ stepId: '10a', status: 'success' });
 

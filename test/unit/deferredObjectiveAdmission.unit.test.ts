@@ -10,6 +10,7 @@ import {
   applyDeferredObjectiveAdmission,
 } from '../../lib/objectives/deferredObjectives/admission';
 import { resolveModePreparationAdmission } from '../../lib/objectives/deferredObjectives/modePreparationAdmission';
+import { resolveEvaluationClaimEnd } from '../../lib/objectives/deferredObjectives/temperatureClaim';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives';
 import type { DeferredObjectiveHorizonPlan } from '../../lib/objectives/deferredObjectives';
 import type { PlanInputDevice, BinaryControlDiscriminantProbe } from '../../lib/plan/planTypes';
@@ -129,15 +130,19 @@ describe('mode preparation admission', () => {
           durationHours: 1, price: 10, reserve: false, current: true,
           usefulEnergyCapacityKWh: 1.5, plannedUsefulEnergyKWh: 1.5, keepCharging: false, booked: true,
         }],
+        currentBucket: {
+          bucketId: 'b0', sourceBucketId: 'b0', plannedUsefulEnergyKWh: 1.5,
+          keepCharging: false, booked: true, expectedStepId: 'low', authorityEndsAtMs: atMs,
+        },
       }),
       permissions: { budgetExempt: true, limitLowerPriority: true, pauseLowerPriority: true },
     });
-    const admission = resolveModePreparationAdmission(diagnostic, heater, nowMs);
-    expect(admission?.claimEndsAtMs).toBe(atMs);
+    const decision = resolveModePreparationAdmission(diagnostic, heater, nowMs);
+    expect(resolveEvaluationClaimEnd(diagnostic.evaluation, nowMs)).toBe(atMs);
 
     const temperature = { kind: 'claimed', target: { scheduleId: 'morning', atMs, mode: 'Home', at: '07:00', targetC: 65 } };
-    expect(admission?.decision).toEqual({ kind: 'mode_preparation', budgetExempt: false, temperature });
-    const result = applyDeferredAdmissionToInput([heater], new Map([[heater.id, admission!.decision]]));
+    expect(decision).toEqual({ kind: 'mode_preparation', budgetExempt: false, temperature });
+    const result = applyDeferredAdmissionToInput([heater], new Map([[heater.id, decision!]]));
     expect(result.admittedDevices[0]).toEqual({
       ...heater, modePreparationTemperature: temperature,
       goalTemperatureIntent: { source: 'mode_preparation', authority: 'standing', targetC: 65 },
@@ -154,9 +159,7 @@ describe('mode preparation admission', () => {
     expect(resolveModePreparationAdmission(diagnostic, heater, nowMs)).toBeUndefined();
 
     diagnostic.evaluation.planning = { kind: 'awaiting_plan', device: 'replanning' };
-    expect(resolveModePreparationAdmission(diagnostic, heater, nowMs)).toEqual({
-      decision: { kind: 'waiting', budgetExempt: false },
-    });
+    expect(resolveModePreparationAdmission(diagnostic, heater, nowMs)).toEqual({ kind: 'waiting', budgetExempt: false });
     expect(resolveModePreparationAdmission(diagnostic, { ...heater, externalOffHoldActive: true }, nowMs)).toBeUndefined();
   });
 

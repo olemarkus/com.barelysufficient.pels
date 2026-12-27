@@ -459,7 +459,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     getDeviceManager: () => this.deviceManager,
     getPlanEngine: () => this.planEngine,
     getPlanService: () => this.planService,
-    getRuntimeControlSnapshot: () => this.getPlanInputSnapshot('runtime_control'),
+    getRuntimeControlSnapshot: () => this.getPlanInputSnapshot(),
     getDeviceSurfaces: () => this.getDeviceSurfaces(),
     resolveManagedState: (deviceId) => this.resolveManagedState(deviceId),
     isCapacityControlEnabled: (deviceId) => this.isCapacityControlEnabled(deviceId),

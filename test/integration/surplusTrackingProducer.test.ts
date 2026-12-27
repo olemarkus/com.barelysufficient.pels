@@ -340,7 +340,7 @@ describe('SurplusOnlyLoadReader', () => {
     // The composition the forecast read before: every runtime-control device, projected.
     const wholeSnapshot = readSurplusOnlyLoads(
       createPlanInputProjectionSource(ctx),
-      ctx.getPlanInputSnapshot('runtime_control').filter(({ id }) => asked.has(id)),
+      ctx.getPlanInputSnapshot().filter(({ id }) => asked.has(id)),
       recordingSizing().sizing,
     );
     const deviceRead = vi.spyOn(ctx.deviceControlHelpers, 'getRuntimeControlDevice');

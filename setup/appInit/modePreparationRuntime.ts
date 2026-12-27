@@ -85,7 +85,8 @@ export const bindAppPreparationGoalProducer = (
   readHold,
 });
 
-export const bindPreparedTemperatureAuthorization = (
+/** The setpoint the device's task claims now, or the fixed-start preparation target in force. */
+export const bindTaskTemperatureAuthorization = (
   ctx: AppContext,
   readClaim: (deviceId: string, nowMs: number) => number | null,
   fixedStart: (deviceId: string) => number | null,

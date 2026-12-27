@@ -69,7 +69,12 @@ export class ObservedTemperatureModeUpdates {
     private readonly readLimitTemperatures: (deviceId: string) => readonly number[],
     /** A temperature override while it is in force, as stored, or `null`. */
     private readonly readTemporaryTemperatureC: (deviceId: string) => number | null,
-    private readonly readPreparedTemperatureC: (deviceId: string) => number | null,
+    /**
+     * The setpoint PELS writes for the device's Smart task now: the claim of a
+     * user goal or a mode preparation, else a fixed-start preparation target in
+     * force. `null` when neither holds.
+     */
+    private readonly readTaskTemperatureC: (deviceId: string) => number | null,
     private readonly readCommittedHomeId: (deviceId: string) => string | null,
   ) {}
 
@@ -119,7 +124,7 @@ export class ObservedTemperatureModeUpdates {
    * A queued adjustment cannot outlive a switch to manual target ownership.
    *
    * Under "Save as current mode target" these writes are legitimate: the saved
-   * mode target itself, active preparation or override targets, and
+   * mode target itself, the setpoint a Smart task holds, an override target, and
    * a limit — either direction's, because the fence
    * does not know which way the device is moving demand. The limits are the
    * shed-behaviour producer's, so a limit the planner derives is one the fence
@@ -139,8 +144,8 @@ export class ObservedTemperatureModeUpdates {
     if (this.readLimitTemperatures(deviceId).some((limit) => this.normalizeTarget(deviceId, limit) === value)) {
       return true;
     }
-    const preparedC = this.readPreparedTemperatureC(deviceId);
-    if (preparedC !== null && this.normalizeTarget(deviceId, preparedC) === value) return true;
+    const taskC = this.readTaskTemperatureC(deviceId);
+    if (taskC !== null && this.normalizeTarget(deviceId, taskC) === value) return true;
     try {
       const active = this.resolveDeviceMode(deviceId);
       if (active.state !== 'resolved' || active.mode === null) return false;
@@ -322,8 +327,8 @@ export class ObservedTemperatureModeUpdates {
     if (this.readTemporaryTemperatureC(deviceId) !== null) {
       return 'observed_temperature_mode_update_skipped_while_overridden';
     }
-    if (mode === 'update_mode' && this.readPreparedTemperatureC(deviceId) !== null) {
-      return 'observed_temperature_mode_update_skipped_while_preparing_mode';
+    if (mode === 'update_mode' && this.readTaskTemperatureC(deviceId) !== null) {
+      return 'observed_temperature_mode_update_skipped_while_task_holds_target';
     }
     return null;
   }

@@ -29,7 +29,6 @@ import { MAX_TARGET_ENERGY_KWH, MIN_TARGET_ENERGY_KWH } from './settings/deferre
 
 export type SmartTaskDeviceLike = {
   temperatureControlDisabled?: true;
-  temperatureAdjustmentsDisabled?: true;
   temperature?: {
     currentTemperature: number;
     target: { value: number; min?: number; max?: number; step?: number };
@@ -73,7 +72,10 @@ export const resolveDefaultSmartTaskKind = (
   device: SmartTaskDeviceLike,
 ): DeferredObjectiveSettingsKind | null => {
   if (device.isEvCharger) return 'ev_soc';
-  if (device.temperatureControlDisabled === true || device.temperatureAdjustmentsDisabled === true) return null;
+  // "Keep the new temperature" means PELS writes no setpoint, so no temperature
+  // task. Every other policy, "Save as current mode target" included, lets the
+  // task hold its setpoint while it claims the device.
+  if (device.temperatureControlDisabled === true) return null;
   if (supportsTemperatureGoal(device)) return 'temperature';
   if (isPureBinaryDevice(device)) return 'energy';
   return null;

@@ -46,7 +46,7 @@ const runSnapshotPrePass = (
   ctx: AppContext,
   options: BuildHomePlanDevicesOptions,
 ): ReturnType<AppContext['getPlanInputSnapshot']> => {
-  const snapshot = ctx.getPlanInputSnapshot('runtime_control');
+  const snapshot = ctx.getPlanInputSnapshot();
   releaseExternalOffHoldsForPlanInput(
     ctx.externalOffHold, snapshot, ctx.observer, options.clearRecentBinaryOffCommand,
   );

@@ -25,6 +25,7 @@ import {
   type DeferredObjectiveRoster,
   type DeferredObjectiveRescuePermissions,
 } from '../../lib/objectives/deferredObjectives';
+import { resolveGoalSetpointC } from '../../lib/thermostat/temperatureSetpoints';
 import { fixtureControlPosture, withFixtureResidualKw } from '../utils/planTestUtils';
 import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
 import { planBuilderWiring } from '../helpers/planBuilderWiring';
@@ -230,6 +231,7 @@ const buildBuilder = (rescue?: DeferredObjectiveRescuePermissions, hoursInDay = 
   });
   const deferredController = new DeferredObjectiveDecorationController(
     committedPlanning.source, () => buildSettings(rescue), () => false,
+    resolveGoalSetpointC,
   );
   return new PlanBuilder({
     ...planBuilderWiring(),

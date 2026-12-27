@@ -30,7 +30,7 @@ import type { DeviceConfigurationRead } from '../ports/deviceConfigurationRead';
  */
 type ControlPostureDevice = ObservedDeviceState & TemperatureObservedProbe & MeasuredPowerObservedProbe
   & SteppedLoadDescriptorProbe
-  & Pick<SteppedLoadDecoration, 'temperatureControlDisabled' | 'temperatureAdjustmentsDisabled'>;
+  & Pick<SteppedLoadDecoration, 'temperatureControlDisabled'>;
 
 /**
  * The owner's standing grants of command authority, OR'd: Power-limit control,
@@ -136,8 +136,7 @@ export function resolveStartPolicyInForce(
  * Whether the device has any axis PELS may limit on. The setpoint counts unless
  * the owner switched temperature control off ("Keep the new temperature") —
  * NOT when they chose "Save as current mode target": that policy switches off
- * the price and solar offsets (`temperatureAdjustmentsDisabled`), and limiting
- * by setpoint stays in force under it. One predicate, the same one
+ * the price and solar offsets, and limiting by setpoint stays in force under it. One predicate, the same one
  * `allowsLimiting` answers at the shed-behaviour seam.
  */
 export function hasTemperaturePolicyPowerControl(device: ControlPostureDevice): boolean {
@@ -344,8 +343,8 @@ export function resolveResidualShedBehavior(
     // temperature-disabled device before this runs. It is kept because fixture
     // callers reach this function directly, without that projection — so the
     // denial must hold here too rather than rely on a caller that may not exist.
-    // `temperatureAdjustmentsDisabled` is deliberately NOT a term here: it says
-    // the offsets are off, and limiting is not an offset.
+    // "Save as current mode target" is deliberately NOT a term here: it turns
+    // the offsets off, and limiting is not an offset.
     if (device.temperatureControlDisabled === true || device.temperature === undefined) {
       return resolveShedBehaviorWithoutTemperature(device);
     }

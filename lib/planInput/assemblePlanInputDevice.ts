@@ -36,7 +36,6 @@ const classified = <T extends object>(
 const withoutNonPlanInputFields = (device: ToPlanDeviceInput) => {
   const {
     temperatureControlDisabled: _temperatureControlDisabled,
-    temperatureAdjustmentsDisabled: _temperatureAdjustmentsDisabled,
     steppedLoadProfile: _confirmedSteppedLoadProfile,
     targetPowerConfig: _targetPowerConfig,
     // Flow feedback backoff is executor state.

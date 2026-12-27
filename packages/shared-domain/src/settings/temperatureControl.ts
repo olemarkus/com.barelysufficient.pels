@@ -4,17 +4,22 @@ import { isUnknownRecord } from '../recordGuards';
 export type TemperatureControlMode = 'mode' | 'external' | 'update_mode' | 'hold_until_change';
 export type TemperatureControlModes = Record<string, TemperatureControlMode>;
 
-/** These policies reserve the setpoint outside the normal temperature plan. */
-export const blocksTemperatureSmartTasks = (mode: TemperatureControlMode): boolean => (
-  mode === 'external' || mode === 'update_mode'
+/**
+ * "Keep the new temperature" leaves PELS no setpoint to write, so a temperature
+ * Smart task cannot run under it. Every other policy lets the task hold its
+ * setpoint while it claims the device.
+ */
+export const blocksTemperatureSmartTasks = (mode: TemperatureControlMode): boolean => mode === 'external';
+
+export const isTemperatureControlMode = (value: unknown): value is TemperatureControlMode => (
+  value === 'mode' || value === 'external' || value === 'update_mode' || value === 'hold_until_change'
 );
 
 export function readTemperatureControlModes(value: unknown): TemperatureControlModes | null {
   if (!isUnknownRecord(value)) return null;
   const entries = Object.entries(value);
   if (!entries.every((entry): entry is [string, TemperatureControlMode] => entry[0].length > 0
-    && (entry[1] === 'mode' || entry[1] === 'external'
-      || entry[1] === 'update_mode' || entry[1] === 'hold_until_change'))) return null;
+    && isTemperatureControlMode(entry[1]))) return null;
   return Object.fromEntries(entries);
 }
 

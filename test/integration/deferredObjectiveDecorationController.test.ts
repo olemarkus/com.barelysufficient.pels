@@ -9,6 +9,7 @@ import { noReservationSuppression } from '../helpers/deferredObjectiveWiringFixt
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
 import { noDeviceExclusion, noDeliveredEnergy, noStallEvidence } from '../helpers/deferredObjectiveWiringFixtures';
 import { DeferredObjectiveDecorationController } from '../../lib/objectives/deferredObjectives';
+import { resolveGoalSetpointC } from '../../lib/thermostat/temperatureSetpoints';
 import type { PlanInputDevice } from '../../lib/plan/planTypes';
 import { withBinaryDiscriminant } from '../../lib/plan/planTypes';
 import { buildPlanInputDevice, fixtureControlPosture, withFixtureResidualKw } from '../utils/planTestUtils';
@@ -75,7 +76,7 @@ describe('DeferredObjectiveDecorationController', () => {
       hasObservedTask: () => false,
       isReservationSuppressed: noReservationSuppression,
       getDeliveredEnergyKWh: noDeliveredEnergy,
-    }, () => settings, () => false);
+    }, () => settings, () => false, resolveGoalSetpointC);
 
     const bundle = controller.decorate({
       temperatureHolds: new Map(), storageDischargeObservations: new Map(),
@@ -116,7 +117,7 @@ describe('DeferredObjectiveDecorationController', () => {
       hasObservedTask: () => false,
       isReservationSuppressed: noReservationSuppression,
       getDeliveredEnergyKWh: noDeliveredEnergy,
-    }, getDeferredObjectiveSettings, () => false);
+    }, getDeferredObjectiveSettings, () => false, resolveGoalSetpointC);
 
     controller.decorate({
       temperatureHolds: new Map(), storageDischargeObservations: new Map(),
@@ -167,7 +168,7 @@ describe('DeferredObjectiveDecorationController', () => {
           deadlineAtMs: Date.now() + 4 * 60 * 60 * 1000,
         },
       },
-    }), () => false);
+    }), () => false, resolveGoalSetpointC);
 
     controller.decorate({
       temperatureHolds: new Map(), storageDischargeObservations: new Map(),
@@ -202,7 +203,7 @@ describe('DeferredObjectiveDecorationController', () => {
       hasObservedTask: () => false,
       isReservationSuppressed: noReservationSuppression,
       getDeliveredEnergyKWh: noDeliveredEnergy,
-    }, () => undefined, () => false);
+    }, () => undefined, () => false, resolveGoalSetpointC);
     const devices = [buildDevice()];
 
     const bundle = controller.decorate({
@@ -246,7 +247,7 @@ describe('DeferredObjectiveDecorationController latest cycle', () => {
     hasObservedTask: () => false,
     isReservationSuppressed: noReservationSuppression,
     getDeliveredEnergyKWh: noDeliveredEnergy,
-  }, () => settings, () => false);
+  }, () => settings, () => false, resolveGoalSetpointC);
   const device = () => ({ ...buildDevice(), controlModel: 'binary_power' as const });
 
   it('keeps the decision and its reason for a task that could not plan', () => {
@@ -342,7 +343,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     buildPriceHorizon.mockClear();
     const readRoster = vi.fn(() => settings);
     const hasTemperatureHold = vi.fn(() => false);
-    const controller = new DeferredObjectiveDecorationController(planning.source, readRoster, hasTemperatureHold);
+    const controller = new DeferredObjectiveDecorationController(planning.source, readRoster, hasTemperatureHold, resolveGoalSetpointC);
     return { controller, settings, device, buildPriceHorizon, readRoster, hasTemperatureHold, planning };
   };
 
@@ -373,30 +374,117 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     expect(controller.readBudgetExemptions(startMs + 3).has('dev')).toBe(false);
   });
 
-  it.each(['revision', 'hold'])('withdraws a preparation claim after a %s between builds', (change) => {
+  it.each([
+    ['preparation', 'revision'], ['preparation', 'hold'], ['user goal', 'revision'], ['user goal', 'hold'],
+  ] as const)('withdraws a %s claim after a %s between builds', (origin, change) => {
     const { controller, settings, hasTemperatureHold, planning } = buildExemptController();
+    // The fixture's energy goal keeps its own device, so the user goal starts on a fresh one.
+    const id = origin === 'preparation' ? 'dev' : 'room';
     const device = buildPlanInputDevice({
-      id: 'dev', deviceType: 'temperature', controlModel: 'binary_power', currentTemperature: 19, currentTarget: 19,
+      id, deviceType: 'temperature', controlModel: 'binary_power', currentTemperature: 19, currentTarget: 19,
       currentDrawKw: 0, expectedPowerKw: 1, controllable: true, currentOn: true,
     });
-    const preparation = {
+    const goal = {
       enabled: true, kind: 'temperature' as const, enforcement: 'soft' as const, targetTemperatureC: 22, deadlineAtMs,
-      goalIdentity: { version: 1 as const, id: 'prep', revision: 1, startsAtMs: startMs },
-      preparation: { scheduleId: 'schedule', occurrenceKey: '2026-10-02|01:00', atMs: deadlineAtMs, mode: 'Home' },
+      goalIdentity: { version: 1 as const, id: 'goal', revision: 1, startsAtMs: startMs },
     };
+    // A user goal and a mode preparation claim the setpoint through the same read.
     delete settings.objectivesByDeviceId.dev;
-    planning.source.readPreparationGoals = () => new Map([['dev', [preparation]]]);
+    if (origin === 'preparation') {
+      const preparation = { scheduleId: 'schedule', occurrenceKey: '2026-10-02|01:00', atMs: deadlineAtMs, mode: 'Home' };
+      planning.source.readPreparationGoals = () => new Map([[id, [{ ...goal, preparation }]]]);
+    } else {
+      settings.objectivesByDeviceId[id] = goal;
+    }
     const input = { devices: [device], dailyBudgetSnapshot: null, nowTs: startMs };
     planning.settle(input, settings);
     const result = controller.decorate({
       ...input, temperatureHolds: new Map(), storageDischargeObservations: new Map(),
     }, noBatteryEvStrategy);
     expect(result.authorityValidUntilMs).toBe(startMs + quarterMs);
-    expect(controller.readPreparedTemperatureC('dev', startMs)).toBe(22);
+    expect(controller.readTaskTemperatureC(id, startMs)).toBe(22);
     expect(controller.readBudgetExemptions(startMs).size).toBe(0);
-    if (change === 'revision') preparation.goalIdentity.revision += 1;
+    if (change === 'revision') goal.goalIdentity.revision += 1;
     else hasTemperatureHold.mockReturnValue(true);
-    expect(controller.readPreparedTemperatureC('dev', startMs + 1)).toBeNull();
+    expect(controller.readTaskTemperatureC(id, startMs + 1)).toBeNull();
+  });
+
+  // The rule, not the goal's origin, decides: a released user goal still hands its floor to the
+  // thermostat owner, while a paused preparation leaves the device at its mode target.
+  it.each([
+    ['user goal', 22], ['preparation', null],
+  ] as const)('claims the setpoint of a %s in a released interval only through its floor', (origin, expected) => {
+    const taskDeadlineAtMs = startMs + 16 * quarterMs;
+    const { controller, settings, planning, buildPriceHorizon } = buildExemptController(
+      false, [], false, taskDeadlineAtMs,
+    );
+    const device = buildPlanInputDevice({
+      id: 'room', deviceType: 'temperature', controlModel: 'binary_power', currentTemperature: 21, currentTarget: 21,
+      currentDrawKw: 0, expectedPowerKw: 1, controllable: true, currentOn: true,
+    });
+    const goal = {
+      enabled: true, kind: 'temperature' as const, enforcement: 'soft' as const, targetTemperatureC: 22,
+      deadlineAtMs: taskDeadlineAtMs,
+      goalIdentity: { version: 1 as const, id: 'goal', revision: 1, startsAtMs: startMs },
+    };
+    delete settings.objectivesByDeviceId.dev;
+    if (origin === 'preparation') {
+      const preparation = { scheduleId: 'schedule', occurrenceKey: '2026-10-02|04:00', atMs: taskDeadlineAtMs, mode: 'Home' };
+      planning.source.readPreparationGoals = () => new Map([['room', [{ ...goal, preparation }]]]);
+    } else {
+      settings.objectivesByDeviceId.room = goal;
+    }
+    // A learned rate and a dear first quarter: the rest fits the cheaper quarters, so this one is released.
+    planning.source.getPowerTracker = () => ({
+      lastTimestamp: Date.now(),
+      objectiveProfiles: {
+        room: {
+          updatedAtMs: startMs, lastSample: { observedAtMs: startMs, value: 21 },
+          kwhPerUnit: { sampleCount: 8, mean: 0.3, m2: 0, min: 0.3, max: 0.3, confidence: 'high', lastUpdatedMs: startMs },
+          acceptedSamples: 8, rejectedSamples: 0,
+        },
+      },
+    });
+    buildPriceHorizon.mockImplementation(() => Array.from({ length: 16 }, (_, index) => ({
+      startMs: startMs + index * quarterMs, endMs: startMs + (index + 1) * quarterMs,
+      price: index === 0 ? 10 : 1, moneyPrice: index === 0 ? 10 : 1,
+    })));
+    const input = { devices: [device], dailyBudgetSnapshot: null, nowTs: startMs };
+    planning.settle(input, settings);
+    controller.decorate({
+      ...input, temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+    }, noBatteryEvStrategy);
+    if (origin === 'user goal') expect(controller.readLatestCycle('room')).toMatchObject({ decision: 'idle' });
+    expect(controller.readTaskTemperatureC('room', startMs)).toBe(expected);
+    // Both are planned: in the cheaper quarter that follows, each claims its target.
+    const cheapMs = startMs + quarterMs;
+    controller.decorate({
+      ...input, nowTs: cheapMs, temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+    }, noBatteryEvStrategy);
+    expect(controller.readTaskTemperatureC('room', cheapMs)).toBe(22);
+  });
+
+  it('reads back a user goal claim in Main price-only mode while the goal stores rescue grants', () => {
+    const { controller, settings, planning } = buildExemptController();
+    const device = buildPlanInputDevice({
+      id: 'room', deviceType: 'temperature', controlModel: 'binary_power', currentTemperature: 19, currentTarget: 19,
+      currentDrawKw: 0, expectedPowerKw: 1, controllable: true, currentOn: true,
+    });
+    delete settings.objectivesByDeviceId.dev;
+    const goal = {
+      enabled: true, kind: 'temperature' as const, enforcement: 'soft' as const, targetTemperatureC: 22, deadlineAtMs,
+      goalIdentity: { version: 1 as const, id: 'goal', revision: 1, startsAtMs: startMs },
+      rescue: { exemptFromBudget: 'always' as const },
+    };
+    settings.objectivesByDeviceId.room = goal;
+    // Price-only planning evaluates the goal without its rescue grants.
+    planning.source.getOperatingMode = () => ({ mode: 'price_only', generation: 0 });
+    const input = { devices: [device], dailyBudgetSnapshot: null, nowTs: startMs };
+    planning.settle(input, settings);
+    controller.decorate({
+      ...input, temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+    }, noBatteryEvStrategy);
+    expect(controller.readTaskTemperatureC('room', startMs)).toBe(22);
   });
 
   it('pauses a charger through the booked quarter, then retries when discharge clears', () => {

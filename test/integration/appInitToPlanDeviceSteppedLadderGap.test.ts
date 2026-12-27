@@ -84,7 +84,7 @@ const resolveSavedFlowPlanDevice = async (profile: SteppedLoadProfile, observedA
   const runtime = readRuntimeDevice(transport.deviceConfigurationStore.get('tank'), projectObservedState(snapshot));
   if (!runtime) throw new Error('The accepted fixture must publish runtime configuration and observation.');
   const { store } = steppedStoresForTest();
-  const projected = decorateSnapshotWithDeviceControl(runtime, store, false, false);
+  const projected = decorateSnapshotWithDeviceControl(runtime, store, false);
   return ranked(toPlanDevice(createAppContextMock(), projected));
 };
 

@@ -71,9 +71,13 @@ could not be imported yet, mode preparation pauses with them, and its plan says
 so instead of listing no device; the schedules still change mode. Preparation
 starts once the import completes.
 
-Under **Save as current mode target**, preparation can write its temporary target. An
-external setpoint change during active preparation follows the existing save policy.
-Use a temperature override to set a different target for now.
+Under **Save as current mode target**, preparation writes its temporary target like
+any Smart task, by the same rule: while the task's temperature decides the heater's
+setpoint, an outside setpoint change is not saved as the mode target
+(`observed_temperature_mode_update_skipped_while_task_holds_target`), and PELS
+brings the heater back to the preparation target. A preparation in a pause hands
+the heater no temperature, so the mode target decides there and an outside change
+is saved. Use a temperature override to set a different target for now.
 
 The **Getting ready for Home** panel shows the next mode change and the available
 preparation plan. Preparation tasks stay out of the user Smart task list, history,

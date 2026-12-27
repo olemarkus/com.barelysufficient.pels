@@ -190,11 +190,20 @@ describe('writeTemperatureControlMode', () => {
     settings.set(TEMPERATURE_CONTROL_MODES, { heater: 'mode' });
 
     expect(writeTemperatureControlMode(settings, 'heater', 'external', 'in_progress')).toBe('blocked_by_smart_task');
-    expect(writeTemperatureControlMode(settings, 'heater', 'update_mode', 'unavailable')).toBe('unavailable');
+    expect(writeTemperatureControlMode(settings, 'heater', 'external', 'unavailable')).toBe('unavailable');
     expect(settings.get(TEMPERATURE_CONTROL_MODES)).toEqual({ heater: 'mode' });
 
     settings.set(TEMPERATURE_CONTROL_MODES, { heater: 'external' });
     expect(writeTemperatureControlMode(settings, 'heater', 'mode', 'in_progress')).toBe('written');
+  });
+
+  it('switches to Save as current mode target during a Smart task: the task keeps writing its setpoint', () => {
+    settings.set(TEMPERATURE_CONTROL_MODES, { heater: 'mode' });
+
+    expect(writeTemperatureControlMode(settings, 'heater', 'update_mode', 'in_progress')).toBe('written');
+    expect(settings.get(TEMPERATURE_CONTROL_MODES)).toEqual({ heater: 'update_mode' });
+    expect(writeTemperatureControlMode(settings, 'heater', 'hold_until_change', 'unavailable')).toBe('written');
+    expect(settings.get(TEMPERATURE_CONTROL_MODES)).toEqual({ heater: 'hold_until_change' });
   });
 
   it('refuses to write over a policy map it could not read', () => {

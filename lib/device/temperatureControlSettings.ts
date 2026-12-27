@@ -81,8 +81,8 @@ export type TemperatureControlModeWrite = 'written' | 'unchanged' | 'blocked_by_
  * disable toggle (`resolveTemperatureControlMode`), so the modes key is the
  * only one written, and every other device's entry is kept as read.
  *
- * A running temperature task needs temperature control between manual holds.
- * Switching to a policy that takes away that control requires no active task.
+ * A running temperature task needs PELS to write its setpoint. Switching to
+ * "Keep the new temperature", which takes that away, requires no active task.
  */
 export function writeTemperatureControlMode(
   settings: SettingsPort,
