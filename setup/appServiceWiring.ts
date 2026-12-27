@@ -121,6 +121,7 @@ type MainModeCatalog = MainHomeScope['modes'] & {
 export type AppServiceWiringDeps = {
   ctx: SmartTaskAppContext;
   homeModeCatalog: MainModeCatalog;
+  persistFilledModeTargets: () => void;
   reportActivePreparation: NonNullable<Parameters<typeof bindTemperatureSetpoints>[3]>;
   createHomeRuntimeRegistry: (
     membership: Pick<HomeMembershipService, 'isSubHomeExecutionReady'>,
@@ -628,10 +629,9 @@ export class AppServiceWiring {
     // Home-runtime hooks are lazy over the app's registry handle:
     // `initHomeRuntimeRegistry` runs after this step; until then a suffixed
     // write is dropped here and absorbed by the registry's boot-time reconcile.
-    const { handles } = this.deps;
-    this.deps.teardown.register(SETTINGS_HANDLER_TEARDOWN_KEY, registerSettingsHandler(
-      this.deps.ctx,
-      () => this.deps.homeModeCatalog.getOperatingMode(),
+    const { ctx, handles, homeModeCatalog, persistFilledModeTargets, teardown } = this.deps;
+    teardown.register(SETTINGS_HANDLER_TEARDOWN_KEY, registerSettingsHandler(
+      ctx, () => homeModeCatalog.getOperatingMode(), persistFilledModeTargets,
       () => handles.homeRuntimeRegistry,
       (timing) => handles.requestMainAuthorityRecovery?.(timing),
       () => handles.homeMembershipService?.observeOwnershipConfigurationChanged(),

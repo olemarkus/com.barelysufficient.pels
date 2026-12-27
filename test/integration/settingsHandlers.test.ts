@@ -168,15 +168,19 @@ describe('createSettingsHandler', () => {
     expect(deps.priceService.refreshSpotPrices).toHaveBeenCalledWith(true);
   });
 
-  it('handles mode target updates and rebuilds', async () => {
+  it.each(['mode_device_targets', 'operating_mode'])('replans %s once without refreshing devices', async (key) => {
     const deps = buildDeps();
+    vi.mocked(deps.homey.settings.get).mockReturnValue(key === 'operating_mode' ? 'Away' : { Away: { heater: 18 } });
     const handler = createSettingsHandler(deps);
 
-    await handler('mode_device_targets');
+    await handler(key);
+    await handler(key);
 
-    expect(deps.loadCapacitySettings).toHaveBeenCalled();
-    expect(deps.refreshTargetDevicesSnapshot).toHaveBeenCalled();
-    expect(deps.rebuildPlanFromCache).toHaveBeenCalled();
+    expect(deps.refreshTargetDevicesSnapshot).not.toHaveBeenCalled();
+    expect(deps.loadCapacitySettings).toHaveBeenCalledBefore(vi.mocked(deps.persistFilledModeTargets));
+    expect(deps.persistFilledModeTargets).toHaveBeenCalledBefore(vi.mocked(deps.rebuildPlanFromCache));
+    expect(deps.rebuildPlanFromCache).toHaveBeenCalledExactlyOnceWith('mode_targets');
+    expect(deps.rebuildHomeRuntimePlansForModeChange).toHaveBeenCalledTimes(1);
   });
 
   it('rebuilds every home\'s plan when any device\'s override key is written', async () => {
@@ -343,18 +347,17 @@ describe('createSettingsHandler', () => {
     await Promise.all([parkedWrite, temperatureToggle]);
   });
 
-  it('logs and still rebuilds if mode target refresh fails', async () => {
+  it('still replans when writing a missing mode target fails', async () => {
     const deps = buildDeps({
-      refreshTargetDevicesSnapshot: vi.fn().mockRejectedValue(new Error('fail')),
+      persistFilledModeTargets: () => { throw new Error('write failed'); },
     });
     const handler = createSettingsHandler(deps);
 
     await handler('mode_device_targets');
 
-    expect(settingsLoggerError).toHaveBeenCalledWith(expect.objectContaining({
-      event: 'mode_targets_snapshot_refresh_failed',
-    }));
-    expect(deps.rebuildPlanFromCache).toHaveBeenCalled();
+    expect(settingsLoggerError).toHaveBeenCalledWith(expect.objectContaining({ event: 'mode_target_fill_failed' }));
+    expect(deps.rebuildPlanFromCache).toHaveBeenCalledExactlyOnceWith('mode_targets');
+    expect(deps.rebuildHomeRuntimePlansForModeChange).toHaveBeenCalledTimes(1);
   });
 
   it('reloads capacity settings and updates the overhead token', async () => {

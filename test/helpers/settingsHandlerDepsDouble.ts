@@ -35,6 +35,7 @@ export const settingsHandlerDepsDouble = (
     onPvForecastSourceObserved: vi.fn(),
     onApplianceSettingsObserved: vi.fn(),
     loadCapacitySettings: vi.fn(),
+    persistFilledModeTargets: vi.fn(),
     syncGridTariffSelection: vi.fn(),
     noteCapacitySettingWritten: vi.fn(),
     recoverCapacitySettingsAfterSkippedWrite: vi.fn(),

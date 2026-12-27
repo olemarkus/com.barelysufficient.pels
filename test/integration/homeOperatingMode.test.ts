@@ -459,22 +459,21 @@ describe('per-home operating mode (settings → bundle seam)', () => {
     });
   };
 
+  const registerAreaSettings = () => registerSettingsHandler(
+    rig.ctx,
+    () => getHomeModeCatalogForTest(rig.ctx).getOperatingMode(),
+    () => {},
+    () => rig.registry,
+    () => {}, () => {}, () => {}, () => {}, () => {},
+  );
+
   it('routes a suffixed operating_mode write to ONE bundle; main\'s mode dispatch never runs', async () => {
     writeHomesConfig({ subHomes: [HOME_A, HOME_B] });
     rig.registry.reconcile();
     await drainPending();
     const rebuild = vi.spyOn(PlanService.prototype, 'rebuildPlanFromCache');
 
-    const stopSettingsHandler = registerSettingsHandler(
-      rig.ctx,
-      () => getHomeModeCatalogForTest(rig.ctx).getOperatingMode(),
-      () => rig.registry,
-      () => {},
-      () => {},
-      () => {},
-      () => {},
-      () => {},
-    );
+    const stopSettingsHandler = registerAreaSettings();
     try {
       mockHomeyInstance.settings.set(`${OPERATING_MODE_SETTING}:h_a`, 'Cooler');
       await drainPending();
@@ -516,16 +515,7 @@ describe('per-home operating mode (settings → bundle seam)', () => {
     expect(diagnosticsFor(rig.registry, 'h_a').operatingMode).toBe('Cooler');
     const rebuild = vi.spyOn(PlanService.prototype, 'rebuildPlanFromCache');
 
-    const stopSettingsHandler = registerSettingsHandler(
-      rig.ctx,
-      () => getHomeModeCatalogForTest(rig.ctx).getOperatingMode(),
-      () => rig.registry,
-      () => {},
-      () => {},
-      () => {},
-      () => {},
-      () => {},
-    );
+    const stopSettingsHandler = registerAreaSettings();
     try {
       mockHomeyInstance.settings.unset(`${OPERATING_MODE_SETTING}:h_a`);
       await drainPending();
@@ -568,16 +558,7 @@ describe('per-home operating mode (settings → bundle seam)', () => {
     vi.mocked(rig.ctx.loadCapacitySettings)
       .mockImplementation(reloadCapacitySettingsFromStore);
 
-    const stopSettingsHandler = registerSettingsHandler(
-      rig.ctx,
-      () => getHomeModeCatalogForTest(rig.ctx).getOperatingMode(),
-      () => rig.registry,
-      () => {},
-      () => {},
-      () => {},
-      () => {},
-      () => {},
-    );
+    const stopSettingsHandler = registerAreaSettings();
     try {
       mockHomeyInstance.settings.set(`${OPERATING_MODE_SETTING}:h_a`, 'Cooler');
       await drainPending();
@@ -636,16 +617,7 @@ describe('per-home operating mode (settings → bundle seam)', () => {
     rig.registry.reconcile();
     await drainPending();
 
-    const stopSettingsHandler = registerSettingsHandler(
-      rig.ctx,
-      () => getHomeModeCatalogForTest(rig.ctx).getOperatingMode(),
-      () => rig.registry,
-      () => {},
-      () => {},
-      () => {},
-      () => {},
-      () => {},
-    );
+    const stopSettingsHandler = registerAreaSettings();
     try {
       mockHomeyInstance.settings.set(`${OPERATING_MODE_SETTING}:h_a`, 'Cooler');
       await drainPending();

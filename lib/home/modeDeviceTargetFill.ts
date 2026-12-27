@@ -46,9 +46,8 @@ const debugStructured = getDebugEmitter('devices', 'devices');
  * makes it the owner's target from then on, editable on the Modes screen and
  * stable across a restart (`notes/temperature-ownership.md`).
  *
- * Runs on the snapshot refresh, before the plan cycle, so the write is a
- * deliberate act on the producer's pass rather than a side effect hiding inside
- * a plan build.
+ * Runs before planning on snapshot refreshes and Main mode edits. Both
+ * paths use the latest accepted setpoint to seed a missing target.
  *
  * One instance per app: the record of what it already filled lives on the
  * instance, so it spans every refresh of the process and nothing else.
