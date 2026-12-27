@@ -49,6 +49,7 @@
       "vitest.config.unit.mts",
       "vitest.config.integration.mts",
       "vitest.config.e2e.mts",
+      "vitest.config.approved.mts",
       "vitest.config.tz.mts",
       "vitest.config.changed.mts"
     ]
@@ -57,6 +58,7 @@
     "test/mocks/echarts-subpath-shim.ts",
     "test/mocks/homey.ts",
     "scripts/check-device-adapters.d.mts",
+    "scripts/lib/approved-behaviour.d.mts",
     "scripts/lib/athom-review.d.mts",
     "scripts/lib/change-impact.d.mts",
     "scripts/lib/run-parallel.d.mts",

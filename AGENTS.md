@@ -54,6 +54,8 @@ State what the device needs in its reason line; the overview hero states house-l
 
 ## Testing rules
 
+`test/approved/` holds approved behaviour: released, and confirmed by a user or ruled by the owner. A failing approved spec means the code is wrong. Fix the code; when you cannot, stop and report the failure to the owner. Never edit, move, skip or delete an approved spec to make a change pass, and never add the `approved-behaviour-change` label: only the owner adds it. See `notes/testing-taxonomy.md` § "Approved behaviour".
+
 Choose checks for the behavior changed. Documentation and copy changes need no runtime tests. Use focused npm test entrypoints and exact spec filters during development; hooks and CI run broader suites. Do not repeat a passing run without a new change or unresolved risk.
 
 Tests and test-running hooks use a shared lock across PELS worktrees. `ci:checks` and the commit hook's lint and typecheck share a separate static-check lock, so they run one at a time across worktrees without queueing behind a test run. Invoke npm scripts rather than raw Vitest or Playwright. Set `PELS_TEST_WORKERS` and `PELS_PLAYWRIGHT_WORKERS` to limit concurrency when local resources are constrained. On OOM or a killed worker, stop the process tree you own and diagnose before another run.

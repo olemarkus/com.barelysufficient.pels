@@ -11,6 +11,8 @@ export default defineConfig({
   test: {
     ...sharedTest,
     include: ['test/**/*.test.ts'],
+    // The approved-behaviour suite has its own CI job.
+    exclude: ['test/approved/**'],
     testTimeout: 30_000,
     coverage: {
       enabled: true,
