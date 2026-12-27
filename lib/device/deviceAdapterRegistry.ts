@@ -13,6 +13,7 @@ import { alfenProlineAdapter } from './alfenProline';
 import { peblarAdapter, peblarOfficialAdapter } from './peblar';
 import { zappiAdapter } from './myenergi';
 import { wallboxAdapter } from './wallbox';
+import { wallboxEvAdapter } from './wallboxEv';
 import { warpAdapter } from './warp';
 import { ocppBridgeAdapter } from './ocppBridge';
 import { victronEvChargerAdapter } from './victron';
@@ -74,6 +75,8 @@ const adapters: readonly DeviceAdapter[] = [
   nibeLiveMainAdapter,
   teslaAdapter, easeeAdapter, enuaAdapter, alfenAdapter, alfenProlineAdapter, peblarAdapter, peblarOfficialAdapter,
   zappiAdapter,
+  // Wallbox EV chargers also declare the capabilities the community Wallbox app is matched on.
+  wallboxEvAdapter,
   wallboxAdapter, warpAdapter, victronEvChargerAdapter, zaptecAdapter, futurehomeAdapter, aminaAdapter, goeAdapter,
   kebaAdapter,
   montaAdapter,
