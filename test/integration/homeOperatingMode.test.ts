@@ -886,7 +886,13 @@ describe('per-home operating mode (device-scoped mode target)', () => {
     mockHomeyInstance.settings.set('mode_device_targets:h_a', { Night: { 'vt-1': 17 } });
     expect(catalog.createModeTargetReadForUi()('vt-1')).toBe(17);
     mockHomeyInstance.settings.set('mode_device_targets:h_a', null);
-    expect(catalog.createModeTargetReadForUi()('vt-1')).toBe(18);
+    expect(catalog.createModeTargetReadForUi()('vt-1')).toBe(17);
+    expect(catalog.readGoverningModeDeviceTargetC('vt-1')).toBe(18);
+
+    mockHomeyInstance.settings.set('mode_device_targets:h_a', { Night: {} });
+    expect(catalog.createModeTargetReadForUi()('vt-1')).toBeNull();
+    mockHomeyInstance.settings.set('mode_device_targets:h_a', null);
+    expect(catalog.createModeTargetReadForUi()('vt-1')).toBeNull();
     expect(catalog.readGoverningModeDeviceTargetC('vt-1')).toBe(18);
   });
 
