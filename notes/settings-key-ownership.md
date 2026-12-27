@@ -115,8 +115,10 @@ writes Main's `capacity_period_minutes` to 15 when the owner has not written it.
 none or the peak-hours target; never written means none. The capacity settings
 store retains an accepted target on a malformed read and resolves hourly control
 when the chosen Swedish tariff permits the policy, without changing the ordinary
-target or the saved period and month-peak switch. `sweden_tariff` is the company
-organisation number and tariff name written by the price settings UI (a company-only
+target or the saved period and month-peak switch. It names no tariff, so choosing another tariff leaves it
+as it is; only a switch away from the Swedish source writes none. `sweden_tariff` is the company
+organisation number and tariff name written by the price settings UI, and by the tariff owner when a
+renamed tariff replaces the saved one (a company-only
 choice is incomplete and prices like no tariff), or `false` when the owner turned the grid
 tariff off. Absent and `false` both price from spot, VAT and supplier markup alone. Its reader lives in `packages/shared-domain/src/settings/swedenPrice.ts`.
 When the price source leaves Sweden, the tariff owner removes the selection and

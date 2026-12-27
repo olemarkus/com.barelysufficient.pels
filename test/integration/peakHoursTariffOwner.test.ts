@@ -259,7 +259,7 @@ describe('Swedish peak-hours tariff owner', () => {
   it('does not expose a restored selected projection as the full company tariff list', async () => {
     const settings = new MockSettings();
     const raw = goteborgTariffFixture();
-    const catalogue = projectGridTariffCache(raw, ORG, NAME);
+    const catalogue = projectGridTariffCache(raw, ORG, [NAME]);
     settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), catalogue, fetchedAtMs: now });
     const other = goteborgTariffFixture(2026, 'Another tariff').tariffs[0];
     const { owner, fetchJson } = ownerFor(settings, async () => ({ ...raw, tariffs: [...raw.tariffs, other] }));
@@ -275,7 +275,7 @@ describe('Swedish peak-hours tariff owner', () => {
 
   it.each([now - sixHours, now + 1, NaN])('treats stale or invalid cache time %s as a refresh due', async (fetchedAtMs) => {
     const settings = new MockSettings();
-    const catalogue = projectGridTariffCache(goteborgTariffFixture(), ORG, NAME);
+    const catalogue = projectGridTariffCache(goteborgTariffFixture(), ORG, [NAME]);
     settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), catalogue, fetchedAtMs });
     const { owner, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture());
     configure(owner).start();
@@ -346,7 +346,7 @@ describe('Swedish peak-hours tariff owner', () => {
 
   it.each(['standard', 'local', null])('restores a legacy cache with clock %s using Stockholm time', async (clock) => {
     const settings = new MockSettings();
-    const catalogue = projectGridTariffCache(goteborgTariffFixture(), ORG, NAME);
+    const catalogue = projectGridTariffCache(goteborgTariffFixture(), ORG, [NAME]);
     settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), catalogue, clock });
     const fetch = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(goteborgTariffFixture());
     const { owner } = ownerFor(settings, fetch);
@@ -376,7 +376,7 @@ describe('Swedish peak-hours tariff owner', () => {
 
   it('refreshes a legacy power-only cache immediately and adds energy without changing the capacity schedule', async () => {
     const settings = new MockSettings();
-    const projected = projectGridTariffCache(goteborgTariffFixture(), ORG, NAME);
+    const projected = projectGridTariffCache(goteborgTariffFixture(), ORG, [NAME]);
     const tariffs = projected.tariffs.map(({ energyPrice: _energyPrice, ...tariff }) => tariff);
     const catalogue = { ...projected, cacheFormat: 'peak-hours-calendar-v1', tariffs };
     settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), catalogue, fetchedAtMs: Date.now() });
@@ -402,7 +402,7 @@ describe('Swedish peak-hours tariff owner', () => {
     const settings = new MockSettings();
     settings.set(PRICE_SCHEME, 'sweden');
     settings.set(SWEDEN_TARIFF, { companyOrgNo: ORG, tariffName: NAME });
-    const catalogue = projectGridTariffCache(goteborgTariffFixture(), ORG, NAME);
+    const catalogue = projectGridTariffCache(goteborgTariffFixture(), ORG, [NAME]);
     settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), catalogue, fetchedAtMs: now });
     const { owner, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture());
     expect(owner.grid.readSelected()).toMatchObject({
@@ -421,7 +421,7 @@ describe('Swedish peak-hours tariff owner', () => {
     const settings = new MockSettings();
     settings.set(PRICE_SCHEME, 'sweden');
     settings.set(SWEDEN_TARIFF, { companyOrgNo: ORG, tariffName: NAME });
-    const catalogue = projectGridTariffCache(goteborgTariffFixture(), ORG, NAME);
+    const catalogue = projectGridTariffCache(goteborgTariffFixture(), ORG, [NAME]);
     settings.set(CAPACITY_TARIFF_CATALOGUE_CACHE, { ...saved(), catalogue, fetchedAtMs: now });
     const get = settings.get.bind(settings);
     vi.spyOn(settings, 'get').mockImplementationOnce((key) => key === PRICE_SCHEME ? null : get(key));
@@ -652,6 +652,58 @@ describe('Swedish peak-hours tariff owner', () => {
       coverage: { kind: 'covered', endsAtMs: Date.parse('2028-01-01T00:00:00+01:00') },
     });
     owner.stop();
+  });
+
+  describe('when the saved tariff is renamed at the turn of the year', () => {
+    const RENAMED = 'Renamed capacity';
+    const newYear = Date.parse('2027-01-01T00:00:00+01:00');
+    const nextNight = Date.parse('2027-01-04T22:00:00+01:00');
+    const nextMorning = Date.parse('2027-01-04T10:00:00+01:00');
+    const renamed = () => {
+      const [ending, starting] = [goteborgTariffFixture(), goteborgTariffFixture(2027, RENAMED)];
+      const [next] = starting.tariffs;
+      return {
+        calendarPatterns: ending.calendarPatterns,
+        tariffs: [...ending.tariffs, ...['V', 'N'].map((suffix) => ({ ...next, product: `${next.product}${suffix}` }))],
+      };
+    };
+    const renamedScalars: CapacityScalarSettings = {
+      ...SCALARS, capacityTariff: { kind: 'peakHours', companyOrgNo: ORG, tariffName: RENAMED, peakLimitKw: 3 },
+    };
+
+    it('plans past the change under the saved tariff, then saves the new one as it starts', async () => {
+      vi.setSystemTime(newYear - 3_600_000);
+      const settings = new MockSettings();
+      const { owner } = ownerFor(settings, async () => renamed());
+      const { changed, start } = configure(owner);
+      start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settings.get(SWEDEN_TARIFF)).toEqual({ companyOrgNo: ORG, tariffName: NAME });
+      expect([nextMorning, nextNight].map((at) => owner.schedule(SCALARS)?.at(at))).toEqual([3, 9]);
+      changed.mockClear();
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(settings.get(SWEDEN_TARIFF)).toEqual({ companyOrgNo: ORG, tariffName: RENAMED });
+      expect(changed).toHaveBeenCalledWith({ power: true, energy: true });
+      expect([nextMorning, nextNight].map((at) => owner.schedule(renamedScalars)?.at(at))).toEqual([3, 9]);
+      owner.stop();
+    });
+
+    it('makes the move from the saved cache after a restart without a network', async () => {
+      vi.setSystemTime(newYear - 3_600_000);
+      const settings = new MockSettings();
+      const first = ownerFor(settings, async () => renamed()).owner;
+      configure(first).start();
+      await vi.advanceTimersByTimeAsync(0);
+      first.stop();
+      vi.setSystemTime(newYear + 3_600_000);
+      const offline = async () => { throw new Error('offline'); };
+      const { owner } = ownerFor(settings, offline, offline);
+      configure(owner).start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settings.get(SWEDEN_TARIFF)).toEqual({ companyOrgNo: ORG, tariffName: RENAMED });
+      expect([nextMorning, nextNight].map((at) => owner.schedule(renamedScalars)?.at(at))).toEqual([3, 9]);
+      owner.stop();
+    });
   });
 
   it('does not mistake an ambiguous directory mapping for selected company removal', async () => {

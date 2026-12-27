@@ -99,7 +99,7 @@ describe('Swedish per-kWh catalogue rates', () => {
   it('does not grant a known charge through expiry or overlapping tariff versions', () => {
     const raw = goteborgTariffFixture();
     expect(at(raw, '2026-12-31T23:45:00+01:00', '2027-01-01T00:15:00+01:00')).toBeUndefined();
-    expect(at({ ...raw, tariffs: [raw.tariffs[0], raw.tariffs[0]] }, start, end)).toBeUndefined();
+    expect(at({ ...raw, tariffs: [raw.tariffs[0], goteborgTariffFixture(2026, undefined, '08:00:00').tariffs[0]] }, start, end)).toBeUndefined();
     expect(at(raw, '2026-10-25T02:00:00+02:00', '2026-10-25T03:00:00+01:00')?.fixedPriceIncVat).toBeCloseTo(0.75);
   });
 });

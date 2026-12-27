@@ -17,6 +17,7 @@ import {
   fetchGridCompanyTariffs, parseGridTariffDirectory, GRID_TARIFF_DIRECTORY_URL,
   type GridCompany, type GridTariffDirectory, type GridTariffFetchJson,
 } from './gridTariffDirectory';
+import { delayUntilSuccessor, resolveSelectedTariff, type TariffSuccessor } from './gridTariffSuccession';
 import { readEnergyRate, type GridTariffEnergyRate } from './gridTariffEnergyRates';
 import { compareTextForDisplay } from '../../packages/shared-domain/src/textOrder';
 
@@ -41,6 +42,7 @@ type CompanyCalendar = {
   marks: GridTariffMarks;
   catalogue: unknown;
   fetchedAtMs?: number;
+  successor?: TariffSuccessor;
 };
 type CompanyRead = CompanyCalendar & { catalogueUrl: string; fetchedAtMs: number };
 type RemovedCompany = {
@@ -84,10 +86,10 @@ function parseCompanyCalendar(
 
 function calendarForSelection(calendar: SelectedCalendar, selection: Selection): SelectedCalendar {
   if (calendar.kind === 'directory_removed') return calendar;
-  const versions = calendar.versions.filter((version) => version.tariffName === selection.tariffName);
+  const { versions, publishedNames, successor } = resolveSelectedTariff(calendar.versions, selection.tariffName);
   return {
-    ...calendar, versions, marks: gridTariffMarks(versions),
-    catalogue: projectGridTariffCache(calendar.catalogue, selection.companyOrgNo, selection.tariffName),
+    ...calendar, versions, successor, marks: gridTariffMarks(versions),
+    catalogue: projectGridTariffCache(calendar.catalogue, selection.companyOrgNo, publishedNames),
   };
 }
 
@@ -478,6 +480,25 @@ export class GridTariffOwner {
     this.acceptSelected(this.removedCompany(companyOrgNo));
   }
 
+  /** Once the saved tariff has ended, save the one that replaced it: the choice
+   * shown is then the tariff in force, and no longer depends on the company still
+   * publishing the ended one. The cache goes first, so the move needs no network. */
+  private followSuccessor(selection: Selection): boolean {
+    const current = this.selectedCache?.value;
+    if (current?.kind !== 'catalogue' || !current.successor || current.successor.fromMs > Date.now()) return false;
+    // A choice the owner has just made, not yet read here, wins.
+    if (!matchesIdentity(this.settings.get(SWEDEN_TARIFF), selection)) return false;
+    const next = { companyOrgNo: selection.companyOrgNo, tariffName: current.successor.tariffName };
+    const published = parseCompanyCalendar(current.catalogue, next.companyOrgNo, 'restore');
+    if (!this.persistSelected(calendarForSelection({ ...published, fetchedAtMs: current.fetchedAtMs }, next), next)) {
+      return false;
+    }
+    this.settings.set(SWEDEN_TARIFF, next);
+    logger.info({ event: 'grid_tariff_successor_followed', from: selection, to: next });
+    this.syncAndNotifySelectionChange();
+    return true;
+  }
+
   private scheduleRefresh(delayMs: number): void {
     if (!this.timers || !this.selection) return;
     const generation = this.generation;
@@ -494,7 +515,10 @@ export class GridTariffOwner {
       const beforeRestore = this.selectedMarks();
       this.restore();
       this.notifyChanged(beforeRestore);
-      delay = await this.refreshSelected(selection, generation);
+      if (this.followSuccessor(selection)) return;
+      const refreshMs = await this.refreshSelected(selection, generation);
+      const current = this.selectedCache?.value;
+      delay = delayUntilSuccessor(current?.kind === 'catalogue' ? current.successor : undefined, refreshMs, RETRY_MS);
     } catch (error) {
       logger.warn({ event: 'peak_hours_tariff_refresh_failed', err: normalizeError(error) });
     } finally {

@@ -74,7 +74,19 @@ The Main home's selected peak-hours tariff policy selects hourly control instead
 of the monthly choice or quarter-hour month-peak hold. The Swedish price source selects the tariff. The shared tariff owner discovers
 Swedish grid companies through the public Eltariff catalogue and fetches the
 selected company's tariffs. Tariff names identify successive versions within a
-company. The power owner sums the prices of every active peak component for each
+company. Rows of one name and period that read the same are one version.
+
+When a saved name has no version after its last one ends, `lib/tariff/gridTariffSuccession.ts`
+looks for the tariff that replaces it among names that first appear at that
+instant: those with the same product code, otherwise those whose code extends it.
+The match holds only when PELS can read every candidate and reads the same peak
+prices and energy charges from each. Planning and prices follow the successor
+under the saved name before the change; once it starts, the tariff owner saves the
+new name. An uncertain match is no match: the lower target applies and the existing
+Recommendations notice asks for a tariff. Never pick the closest candidate, since a
+wrong one could permit the ordinary target during real peak hours.
+
+The power owner sums the prices of every active peak component for each
 hour, including components that apply all day. An hour is a peak hour when its
 summed price exceeds the minimum summed price of the same local day. Days whose
 hours all have the same total price have no peak hours. The lower-target option is available for selected tariffs with at least one peak
@@ -86,7 +98,7 @@ occur on that local day, including daylight-saving transitions.
 Outside peak hours a supported version permits the ordinary target; during
 peak hours, unsupported or uncovered periods it applies the lower of the ordinary
 and peak-hours targets. Calendar expiry or an unpublished successor never grants
-additional capacity. Refresh failure holds the last accepted catalogue within
+additional capacity; a published successor does, on its own calendar. Refresh failure holds the last accepted catalogue within
 its original validity periods.
 
 The same dated target feeds live control, historical hourly capacity budgets

@@ -11,12 +11,14 @@ vi.mock('../src/ui/toast.ts', () => ({
   showToast: vi.fn().mockResolvedValue(undefined), showToastError: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('../src/ui/setupJourneyState.ts', () => ({ trackSetupSave: (_key: string, write: () => Promise<void>) => write() }));
-vi.mock('../src/ui/priceSourceChange.ts', () => ({ saveWithoutPeakHoursTarget: (write: () => Promise<void>) => write() }));
 vi.mock('../src/ui/setupPathFacts.ts', () => ({ publishSwedishCatalogueUnavailable: vi.fn() }));
 vi.mock('../src/ui/capacityTariffDiscovery.ts', () => ({
   CapacityTariffDiscovery: class {
     directory = { state: 'idle' };
-    company = null;
+    company = {
+      organization: '556379-2729',
+      read: { state: 'ready', value: { tariffs: [{ tariffName: 'Another tariff', hasPeakHours: true }] } },
+    };
     loadDirectory = loadDirectory;
     loadCompany = vi.fn().mockResolvedValue(undefined);
     suspend = vi.fn();
@@ -52,5 +54,15 @@ describe('SwedenPriceSettings', () => {
     settings.props({ kind: 'none' }).onIncludeTariff(false);
     await flush();
     expect(setSetting.mock.calls).toEqual([[SWEDEN_TARIFF, false]]);
+  });
+
+  it('changes only the tariff when another one is chosen, so the peak hours target stays saved', async () => {
+    const settings = new SwedenPriceSettings(vi.fn(), vi.fn().mockResolvedValue(undefined));
+    settings.update(true, { ...unset, priceArea: 'SE3', tariff, status: { kind: 'ready' } });
+    settings.props({ kind: 'none' }).onTariff('Another tariff');
+    await flush();
+    expect(setSetting.mock.calls).toEqual([
+      [SWEDEN_TARIFF, { companyOrgNo: tariff.companyOrgNo, tariffName: 'Another tariff' }],
+    ]);
   });
 });

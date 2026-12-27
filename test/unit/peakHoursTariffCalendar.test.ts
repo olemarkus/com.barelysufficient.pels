@@ -514,7 +514,7 @@ describe('validated tariff name, coverage and selection', () => {
     expect(selectablePeakHoursTariffNames(versions, ms('2026-12-07T12:00:00+01:00'))).toEqual([GOTEBORG_TEST_TARIFF_NAME]);
     const original = goteborgSchedule(providerCatalogue);
     const restored = goteborgSchedule(projectGridTariffCache(providerCatalogue,
-      GOTEBORG_TEST_COMPANY_ORG_NO, GOTEBORG_TEST_TARIFF_NAME));
+      GOTEBORG_TEST_COMPANY_ORG_NO, [GOTEBORG_TEST_TARIFF_NAME]));
     const future = ms('2027-01-04T07:30:00+01:00');
     expect(restored.at(future)).toBe(9);
     expect(restored.fingerprint).toBe(original.fingerprint);
@@ -629,7 +629,7 @@ describe('graceful provider catalogue admission', () => {
     const versions = parseGridTariffCatalogue(raw, orgNo, 'fetch');
     expect(selectablePeakHoursTariffNames(versions, now)).toEqual(['Sibling']);
     expect(capture.findEvent('peak_hours_catalogue_rows_skipped')).toMatchObject({ droppedNames: 1 });
-    const projected = projectGridTariffCache(raw, orgNo, GOTEBORG_TEST_TARIFF_NAME);
+    const projected = projectGridTariffCache(raw, orgNo, [GOTEBORG_TEST_TARIFF_NAME]);
     expect(projected.tariffs).toEqual([]);
     expect(parseGridTariffCatalogue(projected, orgNo, 'restore')).toEqual([]);
   });

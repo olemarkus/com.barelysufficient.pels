@@ -9,7 +9,6 @@ import { invalidateApiCache, setSetting } from './homey.ts';
 import { publishSwedishCatalogueUnavailable } from './setupPathFacts.ts';
 import { trackSetupSave } from './setupJourneyState.ts';
 import { showToast, showToastError } from './toast.ts';
-import { saveWithoutPeakHoursTarget } from './priceSourceChange.ts';
 
 type SwedenSetup = NonNullable<PriceSetup['sweden']>;
 type AreaOffer = PriceSetupSuggestion['swedenPriceArea'];
@@ -83,8 +82,7 @@ export class SwedenPriceSettings {
     this.saving = true;
     this.repaint();
     try {
-      const write = () => setSetting(key, value);
-      await trackSetupSave(key, key === SWEDEN_TARIFF ? () => saveWithoutPeakHoursTarget(write) : write);
+      await trackSetupSave(key, () => setSetting(key, value));
       invalidateApiCache(SETTINGS_UI_PRICES_PATH);
       invalidateApiCache(SETTINGS_UI_POWER_PATH);
       await this.refresh();
