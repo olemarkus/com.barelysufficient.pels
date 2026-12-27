@@ -43,7 +43,7 @@ import { DeferredObjectiveDecorationController } from '../../lib/objectives/defe
 import { resolveGoalSetpointC } from '../../lib/thermostat/temperatureSetpoints';
 import { buildFixtureDiagnostics } from '../helpers/taskEvaluationFixture';
 import { objectiveRosterFor } from '../utils/objectiveRoster';
-import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';
 import {
   clearUserObjectiveForDevice,
   writeObjective,

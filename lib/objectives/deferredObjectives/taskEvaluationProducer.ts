@@ -35,6 +35,11 @@ export const liveTaskPermissions = (
   isTaskMet(completion) || isTaskDeviceIdle(completion) ? NO_TASK_PERMISSIONS : taskPermissionsForObjective(objective)
 );
 
+function taskTargetControl(objective: DeferredObjectiveSettingsEntry): TaskEvaluation['targetControl'] {
+  if (objective.kind === 'temperature') return { kind: 'temperature', value: objective.targetTemperatureC };
+  return objective.kind === 'ev_soc' ? { kind: 'ev_soc' } : { kind: 'none' };
+}
+
 /** Preserve trusted owner progress when policy cannot allocate a task. */
 export const buildUnallocatedTaskEvaluation = (
   deviceId: string,
@@ -45,9 +50,7 @@ export const buildUnallocatedTaskEvaluation = (
   const inactive: TaskEvaluation = {
     ...inactiveTaskEvaluation(deviceId, objective.deadlineAtMs, requestedTarget),
     permissions: liveTaskPermissions(objective, progress.completion),
-    targetControl: objective.kind === 'temperature'
-      ? { kind: 'temperature', value: objective.targetTemperatureC }
-      : { kind: 'none' },
+    targetControl: taskTargetControl(objective),
   };
   if (progress.reasonCode !== null) return inactive;
   return {

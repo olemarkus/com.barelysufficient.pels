@@ -10,6 +10,7 @@ import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
  * `planned` lets the task start it, `idle` holds it (with why), `inactive` means
  * the task could not plan, with `reasonCode` naming the missing precondition.
  * A `waiting` task has queued a replacement and supplies no new commands.
+ * An `ordinary` interval leaves the device to its standing settings.
  *
  * A flat copy of the few fields a report states, never the diagnostic itself:
  * the controller keeps one per live task, replaced every cycle.
@@ -78,5 +79,5 @@ export const buildSmartTaskCycleRecord = (
   kwhPerUnitSource: diagnostic.kwhPerUnitSource,
   kwhPerUnitAcceptedSamples: diagnostic.kwhPerUnitAcceptedSamples,
   ...(diagnostic.liveStepsUnavailable ? { liveStepsUnavailable: true as const } : {}),
-  ...permissionsInForce(diagnostic.evaluation),
+  ...(decision.kind === 'ordinary' ? {} : permissionsInForce(diagnostic.evaluation)),
 });

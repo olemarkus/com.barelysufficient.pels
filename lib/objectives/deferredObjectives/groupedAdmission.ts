@@ -87,7 +87,7 @@ function resolvePreparationPosture(
     if (objective.kind !== 'temperature' || !objective.preparation || objective.targetTemperatureC !== targetC
       || first && first.target.atMs <= objective.deadlineAtMs) continue;
     const decision = resolveModePreparationAdmission(goal.diagnostic, device, nowMs);
-    if (decision?.kind === 'mode_preparation' && decision.temperature.kind === 'claimed') first = decision.temperature;
+    if (decision?.kind === 'mode_preparation') first = decision.temperature;
   }
   return first;
 }

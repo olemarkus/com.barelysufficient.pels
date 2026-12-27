@@ -17,7 +17,7 @@ import { resolveDeferredObjectiveDeadline } from '../../lib/objectives/deferredO
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { buildFixtureDiagnostics } from '../helpers/taskEvaluationFixture';
 import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
-import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { priceHorizonFromStore } from '../helpers/priceHorizonFromStore';
 import type { CombinedPriceEntry, CombinedPricesV2 } from '../../lib/price/priceTypes';

@@ -1,3 +1,4 @@
+import type { HomeOperatingMode } from '../../../packages/contracts/src/homeOperatingMode';
 import type { HeldChargeTarget, PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
 import type {
   DeferredDeviceDecision, DeferredHoldCause,
@@ -14,8 +15,14 @@ export type DeferredAdmissionDecision = (
   | { kind: 'waiting'; budgetExempt: false; releaseIntent?: never }
   | { kind: 'hold_charge_target'; hold: HeldChargeTarget; budgetExempt: false; releaseIntent?: never }
   | {
+    kind: 'ordinary';
+    temperature?: Extract<ModePreparationTemperaturePosture, { kind: 'unclaimed_at_risk' }>;
+    budgetExempt: false;
+    releaseIntent?: never;
+  }
+  | {
     kind: 'mode_preparation';
-    temperature: ModePreparationTemperaturePosture;
+    temperature: Extract<ModePreparationTemperaturePosture, { kind: 'claimed' }>;
     budgetExempt: false;
     releaseIntent?: never;
   }
@@ -43,13 +50,12 @@ export type DeferredAdmissionDecision = (
     }
 ) & { usesAvailablePower?: true };
 
-// Release routing is keyed on the device's CONTROL MODALITY, not the objective
-// kind — a smart task is device-agnostic (the only EV-specific thing, the SoC
-// unit, lives in the objective's progress/target math, never here). A
-// `binary_power` device (e.g. an EV charger) is released/resumed via its binary
-// control (`binary_release` / `binary_restore`); `temperature_target` and
-// `stepped_load` devices fire their configured shedBehavior (`shed_release`).
-// Mirrors the "branch on control modality, not device kind" rule used elsewhere.
+// Mode preparation and a higher battery-level task can both leave the
+// standing settings in charge without holding or starting the device.
+export const ORDINARY_CONTROL = { kind: 'ordinary', budgetExempt: false } as const;
+
+// A release follows the device's control model. A binary charger receives a
+// switch command. A stepped charger uses its configured limiting behaviour.
 const usesBinaryReleaseControl = (device: PlanInputDevice | undefined): boolean => (
   device?.controlModel === 'binary_power'
 );
@@ -88,6 +94,7 @@ export const buildBatteryDischargePause = (device: PlanInputDevice): DeferredAdm
 const resolveDecision = (
   evaluation: TaskEvaluation,
   device: PlanInputDevice | undefined,
+  mode: HomeOperatingMode,
 ): DeferredAdmissionDecision => {
   // A charging-installation member with no work left (its target, or a limit
   // its car reports below it) is held off and gives up its share of the
@@ -123,31 +130,15 @@ const resolveDecision = (
       ...(usesBinaryReleaseControl(device) ? { releaseIntent: 'binary_restore' as const } : {}),
     };
   }
-  return resolveAllocatedDecision(evaluation, evaluation.planning.plan, device);
+  return resolveAllocatedDecision(evaluation, evaluation.planning.plan, device, mode);
 };
 
 export function resolveReleasedDecision(
   evaluation: TaskEvaluation, horizonPlan: DeferredObjectiveHorizonPlan, device: PlanInputDevice | undefined,
 ): DeferredAdmissionDecision {
-  // Released bucket: hold the device in its configured release posture. Besides
-  // genuine idle hours (nothing booked here and nothing left to deliver), a booked
-  // hour is released when what is left fits the cheaper booked hours
-  // (`withCurrentPeriodNeed`). This is a live per-cycle control decision on the
-  // admission path; the clock-driven recorder is insulated, so no revision is
-  // written (the device's idling re-books the cheaper hours at the next :58 settle).
-  //
-  // A satisfied task holds its device the same way: an hour it did not book runs
-  // nothing until the deadline (owner ruling 2026-10-17).
-  //
-  // Binary-controlled devices (cap-on or cap-off): always release the binary control.
-  // A device with authority of its own is ALSO held off through the planner
-  // (`resolveDeferredHold`), so the plan's shed and this release agree: the smart task's
-  // whole point is not to run outside planned hours.
-  //
-  // Non-binary cap-off: emit shed_release once so the configured shedBehavior fires. Cap-on
-  // non-binary gets no release intent — emitting shed_release there would race the
-  // planner's own decisions — and is held off through the planner instead
-  // (`resolveDeferredHold`, `deferredHold`).
+  // A released period that still belongs to the task holds the device until
+  // its next booking or deadline. A binary release agrees with that hold.
+  // Stepped devices with standing authority follow the planner's hold directly.
   const releaseIntent = resolveReleaseIntent(usesBinaryReleaseControl(device), device);
   const waitingCause = horizonPlan.departureHold === 'waiting' ? 'departure_wait' : 'cheaper_hours';
   const holdCause: DeferredHoldCause = isTaskMet(evaluation.completion) ? 'task_done' : waitingCause;
@@ -164,10 +155,28 @@ const resolvePlanMaximumStep = (
   ...(maximumStepPowerW === undefined ? {} : { maximumStepPowerW }),
 });
 
+// The standing posture is read before any task can lend authority. In a metered
+// home only Power-limit control grants an unrestricted charger that authority.
+// A missing setting projects to no_target. A 100% setting cannot be lower
+// than the task. The standing hold owns the stop and session resume margin.
+function followsEverydayTarget(
+  evaluation: TaskEvaluation, plan: DeferredObjectiveHorizonPlan, device: PlanInputDevice | undefined,
+  mode: HomeOperatingMode,
+): boolean {
+  if (mode !== 'metered' || !device?.control.managed || !device.control.commandAuthority
+    || device.startPolicyInForce !== 'unrestricted') return false;
+  const hold = device.chargeTargetHold;
+  return evaluation.targetControl.kind === 'ev_soc' && evaluation.completion.kind === 'unmet'
+    && plan.claimReason === 'unbooked' && plan.departureHold === undefined
+    && (hold.kind === 'below_target' || hold.kind === 'target_reached')
+    && hold.targetPercent < evaluation.requestedTarget;
+}
+
 const resolveAllocatedDecision = (
   evaluation: TaskEvaluation,
   horizonPlan: DeferredObjectiveHorizonPlan,
   device: PlanInputDevice | undefined,
+  mode: HomeOperatingMode,
 ): DeferredAdmissionDecision => {
   const releasesViaBinary = usesBinaryReleaseControl(device);
   const floor = resolveTaskTargetFloor(evaluation);
@@ -186,10 +195,11 @@ const resolveAllocatedDecision = (
       ...(releasesViaBinary ? { releaseIntent: 'binary_restore' as const } : {}),
     };
   }
-  // The producer resolved the claim this hour carries (`resolveCurrentHourClaim`);
-  // admission maps it 1:1 and adds only the release ROUTING, which is a
-  // device-modality question the producer cannot answer.
-  if (horizonPlan.currentHourClaim === 'released') return resolveReleasedDecision(evaluation, horizonPlan, device);
+  if (horizonPlan.currentHourClaim === 'released') {
+    return followsEverydayTarget(evaluation, horizonPlan, device, mode)
+      ? ORDINARY_CONTROL
+      : resolveReleasedDecision(evaluation, horizonPlan, device);
+  }
   // A satisfied task keeps the hours it booked, as top-ups that promise nothing.
   // The evaluator strips rescue permission on acceptance, so nothing below escalates for it.
   //
@@ -210,28 +220,15 @@ const resolveAllocatedDecision = (
   };
 };
 
-const resolveDecisionWithAvailablePower = (
-  evaluation: TaskEvaluation, device: PlanInputDevice | undefined,
-): DeferredAdmissionDecision => {
+/** Admit one live user task against the device's standing posture. */
+export const resolveTaskAdmission = (
+  evaluation: TaskEvaluation, device: PlanInputDevice | undefined, mode: HomeOperatingMode,
+): DeferredAdmissionDecision | undefined => {
+  if (device?.lastResort) return undefined;
   const decision: DeferredAdmissionDecision = evaluation.targetControl.kind === 'battery_hold'
     ? { kind: 'hold_charge_target', hold: evaluation.targetControl.hold, budgetExempt: false }
-    : resolveDecision(evaluation, device);
+    : resolveDecision(evaluation, device, mode);
   return evaluation.usesAvailablePower === true ? { ...decision, usesAvailablePower: true } : decision;
-};
-
-/** Admission consumes live evaluations; the objective controller excludes expired tasks before this seam. */
-export const applyDeferredObjectiveAdmission = (
-  evaluations: readonly TaskEvaluation[],
-  devices: readonly PlanInputDevice[],
-): Map<string, DeferredAdmissionDecision> => {
-  const deviceById = new Map(devices.map((device) => [device.id, device]));
-  const decisions = new Map<string, DeferredAdmissionDecision>();
-  for (const evaluation of evaluations) {
-    const device = deviceById.get(evaluation.deviceId);
-    if (device?.lastResort) continue;
-    decisions.set(evaluation.deviceId, resolveDecisionWithAvailablePower(evaluation, device));
-  }
-  return decisions;
 };
 
 /**
@@ -484,7 +481,7 @@ function resolveGoalTemperatureIntent(
 }
 
 function finishAdmissionDecoration(
-  decision: Exclude<DeferredAdmissionDecision, { kind: 'mode_preparation' | 'waiting' | 'hold_charge_target' }>,
+  decision: Extract<DeferredAdmissionDecision, { kind: 'inactive' | 'idle' | 'planned' }>,
   device: PlanInputDevice,
   override: boolean,
   deferredHold: PlanInputDevice['deferredHold'],
@@ -531,9 +528,9 @@ export function applyDeferredAdmissionToInput(
     const decision = decisions.get(heldOrFree.id);
     if (!decision) return heldOrFree;
     const projected = projectDecision(decision, heldOrFree);
-    if (decision.kind === 'mode_preparation') {
+    if (decision.kind === 'ordinary' || decision.kind === 'mode_preparation') {
       decisionsByDeviceId.set(heldOrFree.id, projected);
-      return decorateModePreparation(heldOrFree, decision.temperature);
+      return decision.temperature ? decorateModePreparation(heldOrFree, decision.temperature) : heldOrFree;
     }
     const liftsHold = liftsExternalOffHold(decision, heldOrFree);
     const device = liftsHold ? withoutExternalOffHold(heldOrFree) : heldOrFree;

@@ -93,12 +93,20 @@ While a task is active, a period outside its plotted plan can mean two different
 
 | Device setup | The task defers this period | The task keeps this period without planned energy | The task planned this period |
 | --- | --- | --- | --- |
-| **Power-limit control on** | PELS holds the device off, even if power is available. | The device runs when power turns out to be available, within enabled house power limits. | PELS gives the task an opportunity to run within enabled house power limits and normal admission rules. |
+| **Power-limit control on** | PELS normally holds the device off. An EV can [charge to its everyday level](#everyday-charging-between-task-periods). | The device runs when power turns out to be available, within enabled house power limits. | PELS gives the task an opportunity to run within enabled house power limits and normal admission rules. |
 | **Power-limit control off** | PELS limits it as set under **Power**, for example by turning it off. | The task makes the device available; it runs when power turns out to be available. | PELS makes the device available for the planned task period. |
 
 In a period kept without planned energy the task does not limit or pause lower-priority devices to make room. It uses only power that is actually free.
 
 For EV charging, a common setup is to keep the charger managed by PELS but turn power-limit control off. This prevents ordinary run-when-power-is-available behavior when no active task controls the charger. An active task can still charge in a period it keeps without planned energy when power is available; turning power-limit control off does not restrict charging to only the periods shown in the plotted plan. A deferred period is different: PELS keeps the device off during that period.
+
+### Everyday charging between task periods
+
+With a whole-home meter and **Power-limit control** on, you can set [**Charge to a battery level**](/ev-charger#step-5-optional-charge-to-a-battery-level) to 50% and ask a Smart task for 80% by 07:00. Once the task has a plan, the car can charge to 50% in periods the task left open. Your usual power limits, priority and solar settings apply. The car may be ready for everyday use sooner, but charging in an expensive period can cost more. The car might still be below 50% when the first planned period starts.
+
+The task plans from the car’s current level to its target. If the car goes from 40% to 50% early, the next plan has 30 percentage points left to reach 80%. Overview shows what the charger is doing, even while the task waits for cheaper power. The task chart shows only the charging the task planned.
+
+This applies only to a battery-level task with a higher target. Leaving the everyday level off or setting it to 100% lets the car decide when to stop during ordinary charging. Neither setting starts everyday charging between task periods.
 
 ### Room heating keeps going
 

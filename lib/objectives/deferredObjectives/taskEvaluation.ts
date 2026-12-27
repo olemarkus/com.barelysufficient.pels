@@ -36,6 +36,7 @@ export type TaskEvaluation = {
   targetControl:
     | { kind: 'none' }
     | { kind: 'temperature'; value: number }
+    | { kind: 'ev_soc' }
     | { kind: 'battery_hold'; hold: HeldChargeTarget };
 };
 

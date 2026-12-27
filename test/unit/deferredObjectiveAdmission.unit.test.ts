@@ -5,10 +5,8 @@ import { assessTaskProgress } from '../../lib/objectives/deferredObjectives/task
 import { buildAllocatedTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluationProducer';
 import { withDeadlineRecovery } from '../../lib/objectives/deferredObjectives/taskEvaluationProducer';
 import { resolvedTrajectoryStatus } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
-import {
-  applyDeferredAdmissionToInput,
-  applyDeferredObjectiveAdmission,
-} from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredAdmissionToInput, resolveTaskAdmission } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';
 import { resolveModePreparationAdmission } from '../../lib/objectives/deferredObjectives/modePreparationAdmission';
 import { resolveEvaluationClaimEnd } from '../../lib/objectives/deferredObjectives/temperatureClaim';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives';
@@ -163,13 +161,32 @@ describe('mode preparation admission', () => {
     expect(resolveModePreparationAdmission(diagnostic, { ...heater, externalOffHoldActive: true }, nowMs)).toBeUndefined();
   });
 
+  it('keeps a preparation warning without taking over the ordinary setpoint', () => {
+    const diagnostic = buildDiagnostic({
+      deviceId: heater.id, preparation, trajectory: { kind: 'resolved', status: 'at_risk' },
+      horizonPlan: buildHorizonPlan({ currentHourClaim: 'released', claimReason: 'unbooked', currentBucket: null }),
+    });
+    const decision = resolveModePreparationAdmission(diagnostic, heater, nowMs);
+    expect(decision?.kind).toBe('ordinary');
+    const applied = applyDeferredAdmissionToInput([heater], new Map([[heater.id, decision!]]));
+    expect(applied.admittedDevices[0]).toMatchObject({
+      modePreparationTemperature: { kind: 'unclaimed_at_risk', target: { atRisk: true, targetC: 65 } },
+    });
+    expect(applied.admittedDevices[0]).not.toHaveProperty('goalTemperatureIntent');
+    expect(applied.decisionsByDeviceId.get(heater.id)).toEqual({});
+  });
+
   it('keeps the ordinary device posture in a released final-hour preparation interval', () => {
     const diagnostic = buildDiagnostic({
       deviceId: 'heater', preparation,
       horizonPlan: buildHorizonPlan({ currentHourClaim: 'released', currentBucket: null }),
     });
     expect(withDeadlineRecovery(diagnostic, nowMs)).toBe(diagnostic);
-    expect(resolveModePreparationAdmission(diagnostic, heater, nowMs)).toBeUndefined();
+    const decision = resolveModePreparationAdmission(diagnostic, heater, nowMs);
+    expect(decision).toEqual({ kind: 'ordinary', budgetExempt: false });
+    const applied = applyDeferredAdmissionToInput([heater], new Map([[heater.id, decision!]]));
+    expect(applied.admittedDevices[0]).toBe(heater);
+    expect(applied.decisionsByDeviceId.get(heater.id)).toEqual({});
     const userTask = buildDiagnostic({
       deviceId: 'heater', permissions: { budgetExempt: true },
       horizonPlan: buildHorizonPlan({ currentHourClaim: 'released', currentBucket: null }),
@@ -179,6 +196,87 @@ describe('mode preparation admission', () => {
     expect(recovered.planning).toMatchObject({
       kind: 'allocated', plan: { currentHourClaim: 'claimed', runsOnAvailablePower: true },
     });
+  });
+});
+
+describe('everyday charging while a higher battery task waits', () => {
+  const objective = {
+    enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80, deadlineAtMs: 6 * 3600_000,
+    rescue: { exemptFromBudget: 'always', limitLowerPriorityDevices: 'always', pauseLowerPriorityDevices: 'always' },
+  } as const;
+  const charger = buildEvDevice({
+    id: 'charger', controlModel: 'binary_power', controllable: true,
+    chargeTargetHold: { kind: 'below_target', targetPercent: 50 },
+  });
+  const unbooked = buildHorizonPlan({
+    kind: 'ev_soc', currentHourClaim: 'released', claimReason: 'unbooked', currentBucket: null,
+  });
+  const task = (plan = unbooked, percent = 40) => buildAllocatedTaskEvaluation(charger.id, objective, {
+    reasonCode: null, remainingUnits: 80 - percent, currentValue: percent, progressDirection: 'increasing',
+    completion: { kind: 'unmet' },
+  }, plan);
+
+  it.each(['binary_power', 'stepped_load'] as const)('leaves %s entirely under ordinary control', (controlModel) => {
+    for (const percent of [40, 50, 62]) {
+      const device = buildEvDevice({
+        id: charger.id, controlModel, controllable: true,
+        chargeTargetHold: { kind: percent >= 50 ? 'target_reached' : 'below_target', targetPercent: 50 },
+      });
+      const decision = resolveTaskAdmission(task(unbooked, percent), device, 'metered');
+      expect(decision).toEqual({ kind: 'ordinary', budgetExempt: false });
+      const applied = applyDeferredAdmissionToInput([device], new Map([[device.id, decision!]]));
+      expect(applied.admittedDevices[0]).toBe(device);
+      expect(applied.decisionsByDeviceId.get(device.id)).toEqual({});
+    }
+  });
+
+  it.each([
+    { kind: 'no_target' }, { kind: 'none' }, { kind: 'awaiting_level' }, { kind: 'level_unknown' },
+    { kind: 'below_target', targetPercent: 100 }, { kind: 'below_target', targetPercent: 80 },
+    { kind: 'below_target', targetPercent: 90 },
+  ] as const)('keeps the task release without a known lower stop (%j)', (chargeTargetHold) => {
+    expect(resolveTaskAdmission(task(), { ...charger, chargeTargetHold }, 'metered')).toMatchObject({
+      kind: 'idle', releaseIntent: 'binary_release',
+    });
+  });
+
+  it('requires metered Power-limit control even when another setting allows commands', () => {
+    expect(resolveTaskAdmission(task(), { ...charger, surplusTracking: true }, 'price_only')?.kind).toBe('idle');
+    for (const device of [
+      { ...charger, startPolicyInForce: 'pels_only' as const },
+      { ...charger, control: { managed: true, commandAuthority: false } },
+      { ...charger, control: { managed: false, commandAuthority: false } },
+    ]) expect(resolveTaskAdmission(task(), device, 'metered')?.kind).toBe('idle');
+  });
+
+  it('keeps kWh, missing-level, completed and car-limited tasks under task control', () => {
+    const energy = buildAllocatedTaskEvaluation(charger.id, {
+      enabled: true, kind: 'energy', targetEnergyKWh: 60, deadlineAtMs: objective.deadlineAtMs, enforcement: 'soft',
+    }, {
+      reasonCode: null, remainingUnits: 60, currentValue: 0, progressDirection: 'increasing', completion: { kind: 'unmet' },
+    }, { ...unbooked, kind: 'energy' });
+    expect(resolveTaskAdmission(energy, charger, 'metered')?.kind).toBe('idle');
+    for (const hold of [{ kind: 'awaiting_level' }, { kind: 'target_reached', targetPercent: 45 }] as const) {
+      expect(resolveTaskAdmission({
+        ...task(), targetControl: { kind: 'battery_hold', hold },
+      }, charger, 'metered')).toEqual({ kind: 'hold_charge_target', budgetExempt: false, hold });
+    }
+    for (const completion of [
+      { kind: 'target_reached' }, { kind: 'device_stopped', stop: { kind: 'limit_reached' } },
+    ] as const) expect(resolveTaskAdmission({ ...task(), completion }, charger, 'metered')?.kind).toBe('idle');
+  });
+
+  it('preserves departure, live cheaper-period releases, price waits and deadline recovery', () => {
+    for (const change of [
+      { departureHold: 'waiting' }, { departureHold: 'interim', claimReason: 'departure_interim' },
+      { claimReason: 'cheaper_periods' }, { claimReason: 'waiting_for_prices' },
+    ] as const) expect(resolveTaskAdmission(task({ ...unbooked, ...change }), charger, 'metered')?.kind).toBe('idle');
+    for (const claimReason of ['price_fallback', 'deadline_recovery'] as const) {
+      const evaluation = task({ ...unbooked, currentHourClaim: 'claimed', claimReason, runsOnAvailablePower: true });
+      expect(resolveTaskAdmission(evaluation, charger, 'metered')).toMatchObject({
+        kind: 'planned', usesAvailablePower: true, releaseIntent: 'binary_restore',
+      });
+    }
   });
 });
 

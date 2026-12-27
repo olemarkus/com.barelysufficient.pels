@@ -1,5 +1,5 @@
 import { reservationTask } from '../helpers/reservationTask';
-import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';
 import { narrowedTaskBookings } from '../helpers/reservationTask';
 import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
 import { remainingToTarget } from '../helpers/taskDiagnosticFixture';

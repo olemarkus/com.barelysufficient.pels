@@ -262,7 +262,8 @@ fallback actuation stays on the independent lifecycle clock:
   still finalizes history and retries terminal fallback, but stops publishing live task status
   and diagnostics; the recorded terminal outcome remains authoritative.
 - For each live objective whose status is `on_track`, `at_risk`, or `cannot_meet`, an admission
-  decision maps the resolved interval claim: `claimed` becomes `planned`, `released` becomes `idle`,
+  decision maps the resolved interval claim. A `claimed` interval becomes `planned`,
+  a `released` interval normally becomes `idle`,
   and a claimed interval booked at 0 kWh is driven on free capacity only. Only an evaluation whose
   planning is `inactive` (an `unknown` or `invalid` objective, or any task while price optimization
   is off) resolves to `inactive`, returning the device to its normal behavior. A task waiting for
@@ -270,6 +271,13 @@ fallback actuation stays on the independent lifecycle clock:
   keeps governing its device until the deadline: its booked intervals stay as top-ups and every
   unbooked interval holds the device off (`holdCause: 'task_done'`, owner ruling 2026-10-17). Room
   heating that has started has booked every interval to its deadline by then.
+- Mode preparation outside its claims and an unfinished battery-level task in
+  an unbooked interval can leave the device under `ordinary` control. For the
+  charger this requires a metered home, effective Power-limit control, a known
+  level and a lower everyday stop. The standing hold handles session hysteresis.
+  Departure holds and live releases to cheaper periods retain task control.
+  The task still sizes the full need from the current level to the reachable
+  target. Its bookings alone supply [forecast demand](../managed-load-forecast.md).
 - Capacity-based control on/off is treated purely as device visibility for the planner: cap-on
   devices are always managed; a device the owner has not opted into power limiting is
   normally invisible to PELS (an externally toggled one runs undisturbed). When such a

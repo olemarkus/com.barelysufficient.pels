@@ -25,6 +25,14 @@ describe('smart task cycle record', () => {
     expect(record.permissionsInForce).toEqual(['exemptFromBudget', 'pauseLowerPriorityDevices']);
   });
 
+  it('reports no rescue grants while ordinary settings govern the device', () => {
+    const record = buildSmartTaskCycleRecord(diagnostic({
+      ...inactiveTaskEvaluation('charger', 60_000, 80),
+      permissions: { budgetExempt: true, limitLowerPriority: true, pauseLowerPriority: true },
+    }), { kind: 'ordinary', budgetExempt: false }, 1_000);
+    expect(record).not.toHaveProperty('permissionsInForce');
+  });
+
   it('leaves the field out when none applied, as for a satisfied task', () => {
     const record = buildSmartTaskCycleRecord(diagnostic(), { kind: 'inactive', budgetExempt: false }, 1_000);
     expect(record).not.toHaveProperty('permissionsInForce');

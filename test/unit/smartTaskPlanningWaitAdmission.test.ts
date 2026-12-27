@@ -1,7 +1,6 @@
 import type { PlanInputDevice } from '../../packages/planner-types/src/planInputDevice';
-import {
-  applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission,
-} from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredAdmissionToInput } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';
 import {
   inactiveTaskEvaluation, type TaskEvaluation,
 } from '../../lib/objectives/deferredObjectives/taskEvaluation';

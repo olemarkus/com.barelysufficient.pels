@@ -30,6 +30,7 @@ export type TaskIntervalClaim = {
  */
 const chargerMayRun = (decision: DeferredAdmissionDecision, device: PlanInputDevice): boolean => (
   decision.kind === 'planned'
+  || (decision.kind === 'ordinary' && device.chargeTargetHold.kind === 'below_target')
   || (decision.kind === 'idle' && (decision.holdCause === 'cheaper_hours' || decision.holdCause === 'departure_wait')
     && followsSurplusWhileWaiting(device))
 );

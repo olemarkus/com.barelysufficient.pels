@@ -42,10 +42,8 @@ import { withTaskDiagnosticFixture } from '../helpers/taskDiagnosticFixture';
 // scenarios, so each release below comes from the booking alone.
 import { describe, expect, it } from 'vitest';
 import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives';
-import {
-  applyDeferredAdmissionToInput,
-  applyDeferredObjectiveAdmission,
-} from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredAdmissionToInput } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import type {
   DeferredObjective,
