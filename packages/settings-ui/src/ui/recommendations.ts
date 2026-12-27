@@ -1,4 +1,4 @@
-import { onOverviewSetupChange, readOverviewSetupAction } from './overviewSetup.ts';
+import type { readOverviewSetupAction } from './overviewSetup.ts';
 import {
   chargingRecommendationStatus, currentChargingAdvice, loadChargingRecommendations, withoutUnroutedReportBack,
 } from './chargingRecommendationRead.ts';
@@ -73,7 +73,10 @@ type CarInventoryState =
 
 type NavigationState =
   | { state: 'uninitialized' }
-  | { state: 'resolved'; navigation: RecommendationNavigation; retrySetupPath: () => Promise<void> };
+  | {
+    state: 'resolved'; navigation: RecommendationNavigation;
+    retrySetupPath: () => Promise<void>; readSetupAction: typeof readOverviewSetupAction;
+  };
 
 type RecommendationReadiness = 'loading' | 'checking' | 'partial' | 'resolved';
 
@@ -321,7 +324,7 @@ export const refreshRecommendationSurfaces = (): void => {
   const setupRead = readSetupPath();
   if (banner) {
     const action = coreLoaded && setupRead.state === 'complete' && navigationRead.state === 'resolved'
-      ? readOverviewSetupAction(groups, navigationRead.navigation) : null;
+      ? navigationRead.readSetupAction(groups, navigationRead.navigation) : null;
     renderSetupRecommendationsBanner(banner, {
       action,
       active: attention.filter(card => card !== action?.recommendation),
@@ -519,8 +522,9 @@ export const clearRecommendationDismissals = (): void => {
 
 export const initRecommendationSurfaces = (
   navigation: RecommendationNavigation, retrySetupPath: () => Promise<void>,
+  readSetupAction: typeof readOverviewSetupAction,
 ): void => {
-  navigationRead = { state: 'resolved', navigation, retrySetupPath };
+  navigationRead = { state: 'resolved', navigation, retrySetupPath, readSetupAction };
   registerRecommendationDismissals({
     read: (recommendation) => {
       if (dismissalRead.state === 'loading') return 'loading';
@@ -545,7 +549,6 @@ export const initRecommendationSurfaces = (
   });
   document.addEventListener('ev-car-associations-updated', loadEvSocReportersIfNeeded);
   onSetupPathChange(refreshRecommendationSurfaces);
-  onOverviewSetupChange(refreshRecommendationSurfaces);
   document.addEventListener(CAPACITY_TARIFF_STATUS_CHANGED, refreshRecommendationSurfaces);
   // The device list is one of the path's facts, and it lands without any of the
   // path's publishers being involved. Gated inside: a tick that leaves the path
