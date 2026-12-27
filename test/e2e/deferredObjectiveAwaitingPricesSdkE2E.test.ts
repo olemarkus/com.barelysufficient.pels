@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { objectiveRosterFor } from '../utils/objectiveRoster';
 import { buildFixtureDiagnostics } from '../helpers/taskEvaluationFixture';
 import { priceHorizonFromStore } from '../helpers/priceHorizonFromStore';
-import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import type { DeferredObjectiveActivePlanRevisionV1 } from '../../packages/contracts/src/deferredObjectiveActivePlans';

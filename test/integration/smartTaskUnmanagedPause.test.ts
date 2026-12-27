@@ -23,7 +23,7 @@ import { handleDeferredDeadlineReached } from '../helpers/deferredDeadlineFixtur
 import type { AppContext } from '../../lib/app/appContext';
 import { buildFixtureDiagnostics } from '../helpers/taskEvaluationFixture';
 import { objectiveRosterFor } from '../utils/objectiveRoster';
-import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';
 import {
   ELIGIBILITY_ABANDON_GRACE_MS,
   TaskAllocationRoster,

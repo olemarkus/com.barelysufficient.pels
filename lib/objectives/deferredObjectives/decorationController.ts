@@ -20,7 +20,7 @@ import { addPerfDuration } from '../../utils/perfCounters';
 import { recordOpRssDelta, safeRss } from '../../utils/opRssTracker';
 import {
   applyDeferredAdmissionToInput,
-  applyDeferredObjectiveAdmission,
+  resolveTaskAdmission,
   type DeferredAdmissionDecision,
 } from './admission';
 import type { TaskEvaluationReport } from './taskEvaluationReport';
@@ -28,7 +28,6 @@ import {
   buildDeferredObjectiveTaskResults,
   type TaskEvaluationSource,
 } from './taskEvaluationCoordinator';
-import type { TaskEvaluation } from './taskEvaluation';
 import { buildSmartTaskCycleRecord, type SmartTaskCycleRecord } from './smartTaskCycleRecord';
 import type {
   DeferredObjectivePreparationOrigin, DeferredObjectiveRoster,
@@ -49,6 +48,11 @@ import {
 } from './batteryDischargePause';
 
 const emitTaskDebug = getDebugEmitter('deferred_objectives', 'deferred_objectives');
+
+// Ordinary control borrows no authority that could expire during dispatch.
+const hasTemporaryAuthority = (decision: DeferredAdmissionDecision): boolean => (
+  decision.kind !== 'inactive' && decision.kind !== 'ordinary'
+);
 
 const hasAdmittedBooking = (decision: DeferredAdmissionDecision | undefined): boolean => (
   decision?.kind === 'planned' && decision.usesAvailablePower !== true
@@ -139,10 +143,10 @@ export class DeferredObjectiveDecorationController {
     input: DeferredDecorationInput,
     resolveBatteryStrategy: ResolveEvBatteryStrategy,
   ): DeferredDecorationBundle {
-    const { devices, nowTs } = input;
+    const { devices } = input;
     const served = this.serve(input);
     const { reports, inputs } = served;
-    const taskDecisions = this.resolveAdmission(reports, devices, nowTs);
+    const taskDecisions = this.resolveAdmission(served, devices);
     const admitted = withoutTemperatureHolds(taskDecisions, input.temperatureHolds);
     const evTaskBooking: EvTaskBooking = devices
       .some(device => isEvDevice(device) && hasAdmittedBooking(admitted.get(device.id))) ? 'booked' : 'not_booked';
@@ -168,33 +172,29 @@ export class DeferredObjectiveDecorationController {
     };
   }
 
-  private resolveAdmission(
-    reports: readonly TaskEvaluationReport[], devices: PlanInputDevice[], nowTs: number,
-  ) {
-    const evaluations: TaskEvaluation[] = [];
-    const preparation = new Map<string, DeferredAdmissionDecision>();
+  private resolveAdmission({ reports, inputs }: ServedTasks, devices: PlanInputDevice[]) {
+    const decisions = new Map<string, DeferredAdmissionDecision>();
+    if (!inputs) return decisions;
     const byId = new Map(devices.map((device) => [device.id, device]));
     for (const report of reports) {
-      const { deviceId } = report.diagnostic.evaluation;
+      const { diagnostic } = report;
+      const { evaluation, preparation } = diagnostic;
+      const { deviceId } = evaluation;
+      const device = byId.get(deviceId);
       if (report.joint) {
-        const device = byId.get(deviceId);
         if (device) {
-          preparation.set(deviceId, resolveGroupedAdmission(report, device, nowTs, this.readSuppressedGoalIds(report)));
+          const suppressed = this.readSuppressedGoalIds(report);
+          decisions.set(deviceId, resolveGroupedAdmission(report, device, inputs.nowMs, suppressed));
         }
         continue;
       }
-      if (!report.diagnostic.preparation) {
-        evaluations.push(report.diagnostic.evaluation);
-        continue;
-      }
-      if (!this.source.isCurrentPreparation(report.diagnostic.preparation)) continue;
-      const decision = resolveModePreparationAdmission(report.diagnostic, byId.get(deviceId), nowTs);
-      if (decision) preparation.set(deviceId, decision);
+      if (preparation && !this.source.isCurrentPreparation(preparation)) continue;
+      const decision = preparation
+        ? resolveModePreparationAdmission(diagnostic, device, inputs.nowMs)
+        : resolveTaskAdmission(evaluation, device, inputs.operatingMode);
+      if (decision) decisions.set(deviceId, decision);
     }
-    // The lifecycle clock writes plan revisions. Admission consumes the current evaluation.
-    const taskDecisions = applyDeferredObjectiveAdmission(evaluations, devices);
-    for (const [id, decision] of preparation) taskDecisions.set(id, decision);
-    return taskDecisions;
+    return decisions;
   }
 
   private readSuppressedGoalIds(report: TaskEvaluationReport): ReadonlySet<string> {
@@ -254,7 +254,7 @@ export class DeferredObjectiveDecorationController {
       const decision = decisions.get(deviceId);
       if (!decision) continue;
       const authorityEnd = resolveCurrentAuthorityEnd(report, nowMs);
-      if (decision.kind !== 'inactive') earliest = Math.min(earliest, deadlineAtMs, authorityEnd ?? Infinity);
+      if (hasTemporaryAuthority(decision)) earliest = Math.min(earliest, deadlineAtMs, authorityEnd ?? Infinity);
       const previous = this.cycles.get(deviceId);
       const record = cycleRecordFor(report, decision, previous?.record, nowMs);
       const exemption = decision.budgetExempt ? budgetExemptionFor(

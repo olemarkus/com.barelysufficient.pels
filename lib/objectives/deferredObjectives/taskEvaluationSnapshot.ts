@@ -38,7 +38,9 @@ type CapturedTaskAllocation = Omit<TaskAllocationSnapshot, 'allocationRoster'> &
   envelopes: ReturnType<TaskCaptureSource['getChargingPhaseEnvelopes']>;
 };
 
-type CapturedTaskInputs = CapturedTaskAllocation & Omit<TaskEvaluationSnapshot, keyof TaskAllocationSnapshot>;
+type CapturedTaskInputs = CapturedTaskAllocation & Omit<TaskEvaluationSnapshot, keyof TaskAllocationSnapshot> & {
+  operatingMode: import('../../../packages/contracts/src/homeOperatingMode').HomeOperatingMode;
+};
 
 export type TaskAllocationSource = Pick<TaskCaptureSource,
   'getCapacitySettings' | 'getChargingPhaseEnvelopes' | 'getThermalDirection' | 'evSmartTaskSettings'
@@ -89,6 +91,7 @@ export const captureTaskInputs = (
   const timeZone = source.getTimeZone();
   return {
     ...allocation,
+    operatingMode: operating.mode,
     priceBasis: priceOnly ? 'import' : 'planning',
     timeZone,
     budgetOverlays: priceOnly ? [] : collectBudgetOverlays(dailyBudgetSnapshot),
@@ -108,7 +111,7 @@ const readTariffBackground = (source: TaskCaptureSource, limits: ScheduledPowerL
 export const readTaskEvaluationSnapshot = (
   roster: Pick<TaskAllocationRoster, 'read'>, inputs: CapturedTaskInputs,
 ): TaskEvaluationSnapshot => {
-  const { envelopes: _envelopes, ...facts } = inputs;
+  const { envelopes: _envelopes, operatingMode: _mode, ...facts } = inputs;
   return { ...facts, allocationRoster: roster.read(inputs.nowMs) };
 };
 

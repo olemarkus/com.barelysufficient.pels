@@ -6,7 +6,7 @@ import {
 } from '../../lib/objectives/deferredObjectives/taskDeliveryTracker';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
-import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredObjectiveAdmission } from './taskAdmission';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { type MeteredPlanInputDevice, withBinaryDiscriminant } from '../../lib/plan/planTypes';
 import { createFixturePriorityQuery } from './modePriorityFixtures';

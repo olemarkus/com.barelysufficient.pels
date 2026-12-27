@@ -1,6 +1,6 @@
 import type { PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
 import type { PreparedModeTarget } from '../../../packages/planner-types/src/temperatureSetpoints';
-import type { DeferredAdmissionDecision } from './admission';
+import { ORDINARY_CONTROL, type DeferredAdmissionDecision } from './admission';
 import { resolvedTrajectoryStatus, type DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import { resolveEvaluationClaimEnd } from './temperatureClaim';
 
@@ -9,7 +9,7 @@ export function resolveModePreparationAdmission(
   diagnostic: DeferredObjectiveDiagnostic,
   device: PlanInputDevice | undefined,
   nowMs: number,
-): Extract<DeferredAdmissionDecision, { kind: 'mode_preparation' | 'waiting' }> | undefined {
+): Extract<DeferredAdmissionDecision, { kind: 'mode_preparation' | 'ordinary' | 'waiting' }> | undefined {
   const { evaluation } = diagnostic;
   if (!diagnostic.preparation || evaluation.targetControl.kind !== 'temperature'
     || !device?.control.commandAuthority || !device.control.managed || device.externalOffHoldActive) return undefined;
@@ -30,8 +30,9 @@ export function resolveModePreparationAdmission(
       temperature: { kind: 'claimed', target: atRisk ? { ...target, atRisk: true } : target },
     };
   }
-  return atRisk ? {
-    kind: 'mode_preparation', budgetExempt: false,
+  if (atRisk) return {
+    ...ORDINARY_CONTROL,
     temperature: { kind: 'unclaimed_at_risk', target: { ...target, atRisk: true } },
-  } : undefined;
+  };
+  return evaluation.planning.kind === 'allocated' ? ORDINARY_CONTROL : undefined;
 }

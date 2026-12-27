@@ -16,7 +16,8 @@ import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferr
 import { createActivePlanStore } from '../../lib/objectives/deferredObjectives/activePlanStore';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
-import { applyDeferredObjectiveAdmission, applyDeferredAdmissionToInput } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredAdmissionToInput } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import { type MeteredPlanInputDevice, withBinaryDiscriminant } from '../../lib/plan/planTypes';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';

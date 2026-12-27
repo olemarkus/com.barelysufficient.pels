@@ -61,7 +61,7 @@ import { buildObjectiveSignature } from '../../lib/objectives/deferredObjectives
 import { actionHours, bindDeviceAuthority, planningGoalKey } from '../../lib/objectives/deferredObjectives/deviceCommitment';
 import { readDeviceAuthority } from '../../lib/objectives/deferredObjectives/activePlanAuthority';
 import { withTaskAllocationContexts } from '../../lib/objectives/deferredObjectives/priorityAllocation';
-import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';
 import { buildHoursFromHorizonPlan } from '../../lib/objectives/deferredObjectives/activePlanSchedule';
 import { capacityOnlyPowerLimits, powerLimits } from '../helpers/powerLimitSettings';
 // Deliberately non-binding: a rate no plan in these cases can reach, so the

@@ -35,7 +35,8 @@ import * as commitments from '../../lib/objectives/deferredObjectives/deviceComm
 import * as policyHorizon from '../../lib/objectives/deferredObjectives/policyHorizon';
 import * as pricePlanning from '../../lib/objectives/deferredObjectives/taskPricePlanning';
 import * as goalWindowOptimization from '../../lib/objectives/deferredObjectives/goalWindowOptimization';
-import { applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredAdmissionToInput } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import type { DeferredObjectivePriorityReservation } from '../../lib/objectives/deferredObjectives/types';
 import { OBJECTIVE_PROFILE_SAMPLE_HORIZON_MS } from '../../lib/objectives/bands';

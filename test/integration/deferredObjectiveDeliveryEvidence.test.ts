@@ -23,9 +23,8 @@ import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectiv
 import type { TaskDeliveryCheckpoint } from '../../lib/objectives/deferredObjectives/taskDeliveryTracker';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import { buildFixtureDiagnostics, SERVING_LANE } from '../helpers/taskEvaluationFixture';
-import {
-  applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission,
-} from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredAdmissionToInput } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';
 import { priceHorizonFromStore } from '../helpers/priceHorizonFromStore';
 import type { CombinedPricesV2 } from '../../lib/price/priceTypes';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';

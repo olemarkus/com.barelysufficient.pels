@@ -23,7 +23,7 @@ import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/t
 import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives';
 import { buildDeferredObjectivePolicyHorizon } from '../../lib/objectives/deferredObjectives/policyHorizon';
 import { priceHorizonFromStore } from '../helpers/priceHorizonFromStore';
-import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import type {
   DeferredObjective,
