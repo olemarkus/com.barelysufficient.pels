@@ -19,6 +19,7 @@ import {
   CONTROLLABLE_DEVICES,
   DEVICE_POWER_CONTROL_MODES,
   DEVICE_TARGET_POWER_CONFIGS,
+  EV_CAR_OFFER_LIMITS,
   MANAGED_DEVICES,
   NATIVE_EV_WIRING_DEVICES,
   OPERATING_MODE_SETTING,
@@ -339,12 +340,9 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
   });
 
   it.each([
-    // 4.6 A takes no level in full: from its first judged read the car is held at the lowest level.
-    // The 16 A is the top a charger with nothing learnt starts at, written before any read is judged.
-    ['holds a car that draws under its lowest level at that level', 4.6, [16, 6]],
-    // 8 A takes 9 A in full, and stays there when offered 9 A.
-    ['holds a car that keeps drawing 8 A to the level its draw takes in full', 8, [16, 9]],
-  ] as const)('%s', async (_name, carDrawA, currents) => {
+    ['holds the current when the car draws less than it is offered', 4.6, false],
+    ['raises the current when the car draws what it is offered', 8, true],
+  ] as const)('%s', async (_name, carDrawA, expectRaise) => {
     connectLiveFeed();
     const wiring = { phaseMode: 'Locked to single phase', detectedPowerGridType: 'TN_3_PHASE' };
     const charger = await buildEaseeCharger(
@@ -371,10 +369,11 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     await drainPending();
 
-    expect(simulator.writesTo(CHARGER_CURRENT_PATH)).toEqual(currents);
+    const raises = simulator.writesTo(CHARGER_CURRENT_PATH).filter((value) => typeof value === 'number' && value > 8);
+    expect(raises.length > 0).toBe(expectRaise);
   });
 
-  it('keeps a charger at its minimum when its car draws under it, also once there is room', async () => {
+  it('tries a higher current once there is room after a charger settles at its minimum', async () => {
     connectLiveFeed();
     const charger = await buildEaseeCharger(
       { detectedPowerGridType: 'IT_3_PHASE', maxChargerCurrent: '20', circuitFuse: '20' },
@@ -404,18 +403,17 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     easee.setBackgroundW(1_000);
     await vi.advanceTimersByTimeAsync(12 * 60_000);
     await drainPending();
-    // The car draws under the lowest level, so it is held there until it draws 85 % of it.
-    expect(raises()).toEqual([]);
+    expect(raises()).toEqual([7]);
     expect(easee.writesTo(SWITCH_PATH)).toEqual([]);
   });
 
   it.each([
-    // Lowered to the 10 A its draw takes in full, it follows, and gets the top back.
-    ['takes three quarters of any offer', (offeredA: number) => offeredA * 0.75, [12, 10, 12]],
-    ['takes a fixed amount under any offer', (offeredA: number) => offeredA - 1.2, [12]],
-    // 4.6 A takes no level in full: held at the lowest level, and no limit is learnt.
-    ['limits itself under its lowest level', (offeredA: number) => Math.min(offeredA, 4.6), [12, 6]],
-  ] as const)('offers the top of the range, and lowers it only to a limit the car keeps or holds it at its lowest level: a car that %s', async (_name, drawA, currents) => {
+    // Tried at 7 A at once, the draw follows: the car takes a share of any offer, and gets what fits.
+    ['takes three quarters of any offer', (offeredA: number) => offeredA * 0.75, [7, 12]],
+    ['takes a fixed amount under any offer', (offeredA: number) => offeredA - 1.2, [7, 12]],
+    // The draw stays at the try of 7 A: back to 6 A, tried again 15 minutes on.
+    ['limits itself', (offeredA: number) => Math.min(offeredA, 4.6), [7, 6, 7, 6]],
+  ] as const)('raises the offer from the minimum only while the draw follows: a car that %s', async (_name, drawA, offers) => {
     connectLiveFeed();
     const wiring = { phaseMode: 'Locked to single phase', detectedPowerGridType: 'TN_3_PHASE' };
     const charger = await buildEaseeCharger(
@@ -440,7 +438,110 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     await vi.advanceTimersByTimeAsync(50 * 60_000);
     await drainPending();
 
-    expect(easee.writesTo(CHARGER_CURRENT_PATH)).toEqual(currents);
+    expect(easee.writesTo(CHARGER_CURRENT_PATH)).toEqual(offers);
+  });
+
+  it.each([
+    // Due at the back-off 15 minutes after the hold began, the try waits until the hour's allowance has room for it.
+    ['has spare power for the try', 2_500, ['300s:6:undefined', '1810s:7:true', '2110s:6:undefined']],
+    ['has no spare power for the try', 2_650, ['300s:6:undefined']],
+  ] as const)('never raises a car drawing under its offer when another device would have to be shed, and tries the level above its hold on spare power only: a home that %s', async (_name, backgroundW, expected) => {
+    connectLiveFeed();
+    const wiring = { phaseMode: 'Locked to single phase', detectedPowerGridType: 'TN_3_PHASE' };
+    const charger = await buildEaseeCharger(
+      { ...wiring, maxChargerCurrent: '16', circuitFuse: '16' },
+      ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'],
+    );
+    await charger.setCapabilityValue('target_charger_current', 8);
+    await charger.setCapabilityValue('measure_power', 4.6 * 230);
+    await charger.setCapabilityValue('measure_current.l1', 4.6);
+    await charger.setCapabilityValue('measure_current.l2', 0);
+    await charger.setCapabilityValue('measure_current.l3', 0);
+    const heater = new MockDevice('heater', 'Heater', ['onoff', 'measure_power'], 'socket');
+    await heater.setCapabilityValue('onoff', true);
+    await heater.setCapabilityValue('measure_power', 1_500);
+    setMockDrivers({ driverA: new MockDriver('driverA', [charger, heater]) });
+    configureRuntime(true);
+    mockHomeyInstance.settings.set(MANAGED_DEVICES, { [CHARGER_ID]: true, heater: true });
+    mockHomeyInstance.settings.set(CONTROLLABLE_DEVICES, { [CHARGER_ID]: true, heater: true });
+    mockHomeyInstance.settings.set('capacity_priorities', { Home: { [CHARGER_ID]: 1, heater: 2 } });
+    mockHomeyInstance.settings.set(CAPACITY_LIMIT_KW, 3.8);
+    mockHomeyInstance.settings.set(DEVICE_POWER_CONTROL_MODES, { [CHARGER_ID]: 'automatic' });
+    mockHomeyInstance.settings.unset(DEVICE_TARGET_POWER_CONFIGS);
+    const simulator = simulateEasee(charger, { takesNewCurrent: false });
+    // The heater's 1.5 kW is in the house reading.
+    simulator.setBackgroundW(backgroundW);
+    const putSpy = vi.mocked(mockHomeyInstance.api.put);
+    const app = createApp();
+    await app.onInit();
+    await settleLiveFeed();
+
+    // Each new current with the elapsed time and whether the plan made it a trial on spare power.
+    const seen: string[] = [];
+    for (let elapsedS = 0; elapsedS < 40 * 60; elapsedS += 10) {
+      if (elapsedS === 1_200) {
+        expect(app.deviceManager.evCarOfferLimits.readCarOfferTrial(CHARGER_ID, Date.now())).toEqual({ aboveA: 6, levelA: 7 });
+      }
+      const writes = simulator.writesTo(CHARGER_CURRENT_PATH);
+      if (writes.length > seen.length) {
+        const planned = (app.planService.getLatestPlanSnapshot()?.devices as Array<{ id: string; stepUpSparePowerOnly?: true }>)
+          .find(({ id }) => id === CHARGER_ID);
+        seen.push(`${elapsedS}s:${String(writes.at(-1))}:${String(planned?.stepUpSparePowerOnly)}`);
+      }
+      await vi.advanceTimersByTimeAsync(10_000);
+    }
+    await drainPending();
+    expect(seen).toEqual(expected);
+    // Never offered above the 8 A it drew under, and the heater was never shed for it.
+    expect(putSpy.mock.calls.filter(([path]) => path === 'manager/devices/device/heater/capability/onoff')).toEqual([]);
+    expect(mockHomeyInstance.settings.get(EV_CAR_OFFER_LIMITS) ?? undefined).toBeUndefined();
+  });
+
+  it('keeps a car that took its offer and then tapered at the 6 A capacity lowered it to, once there is room again', async () => {
+    connectLiveFeed();
+    const wiring = { phaseMode: 'Locked to single phase', detectedPowerGridType: 'TN_3_PHASE' };
+    const charger = await buildEaseeCharger(
+      { ...wiring, maxChargerCurrent: '16', circuitFuse: '16' },
+      ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'],
+    );
+    await charger.setCapabilityValue('target_charger_current', 16);
+    await charger.setCapabilityValue('measure_power', 16 * 230);
+    await charger.setCapabilityValue('measure_current.l1', 16);
+    await charger.setCapabilityValue('measure_current.l2', 0);
+    await charger.setCapabilityValue('measure_current.l3', 0);
+    setMockDrivers({ driverA: new MockDriver('driverA', [charger]) });
+    configureRuntime(true);
+    mockHomeyInstance.settings.set(DEVICE_POWER_CONTROL_MODES, { [CHARGER_ID]: 'automatic' });
+    mockHomeyInstance.settings.unset(DEVICE_TARGET_POWER_CONFIGS);
+    let carA = 16;
+    const easee = simulateEasee(charger, { drawA: (offeredA) => Math.min(offeredA, carA) });
+    easee.setBackgroundW(1_000);
+    const app = createApp();
+    await app.onInit();
+    await settleLiveFeed();
+    const seen: string[] = [];
+    const run = async (forS: number, fromS: number) => {
+      for (let elapsedS = fromS; elapsedS < fromS + forS; elapsedS += 10) {
+        const writes = easee.writesTo(CHARGER_CURRENT_PATH);
+        if (writes.length > seen.length) seen.push(`${elapsedS}s:${String(writes.at(-1))}`);
+        await vi.advanceTimersByTimeAsync(10_000);
+      }
+    };
+    // The car takes its 16 A; then the rest of the home leaves room for no more than 6 A.
+    await run(600, 0);
+    easee.setBackgroundW(7_400);
+    await run(900, 600);
+    // At 6 A the car tapers to 3 A while the rest of the home takes what it frees; then the home has room again.
+    carA = 3;
+    easee.setBackgroundW(7_400 + 3 * 230);
+    await charger.setCapabilityValue('measure_current.l1', 3);
+    await charger.setCapabilityValue('measure_power', 3 * 230);
+    await run(600, 1_500);
+    easee.setBackgroundW(1_000);
+    await run(1_800, 2_100);
+    await drainPending();
+    // Lowered by capacity step by step; once tapered at 6 A, the car draws under its offer and is not stepped up.
+    expect(seen).toEqual(['610s:7', '640s:6']);
   });
 
   it('lowers the charger current on target_charger_current without a bridge Flow', async () => {

@@ -33,7 +33,18 @@ type Connection = {
   confirmed: boolean;
   /** The tries kept by the limit an offer lifted in this connection, for the limit learnt after it. */
   liftedRetryCount?: number;
+  /** The lowest limit an offer lifted in this connection: the levels above it stay trials. */
+  liftedLimitA?: number;
 };
+
+/**
+ * Step-ups above `aboveA` are trials, offered on spare power only; `levelA` is
+ * the level tried now, when one is due. Absent when the car's step-ups are
+ * ordinary.
+ */
+export type CarOfferTrial = { aboveA: number; levelA?: number };
+
+type CarOffer = { capA?: number; trial?: CarOfferTrial };
 
 const ladderOf = (charger: OfferResponseCharger): number[] => (charger.steppedLoadProfile?.steps ?? [])
   .flatMap((step) => (step.planningCurrentA !== undefined && step.planningCurrentA > 0 ? [step.planningCurrentA] : []));
@@ -77,21 +88,26 @@ export class EvCarOfferLimits {
 
   /**
    * The highest current per phase to offer the car on the charger: the level a
-   * lowering waits on, the lowest level for a car that takes no level in full,
-   * else the saved limit, or the level above it when its retry is due. Absent
-   * when nothing limits the car.
+   * lowering waits on, the lowest level for a car that takes no level in full
+   * or the level above it while that is tried, else the saved limit, or the
+   * level above it when its retry is due. Absent when nothing limits the car.
    */
   readCarOfferCapA(chargerId: string, nowMs: number): number | undefined {
-    return this.resolveOffer(chargerId, nowMs)?.capA;
+    return this.resolveOffer(chargerId, nowMs).capA;
   }
 
   /**
-   * The level above the car's saved limit while its retry is open: a trial,
-   * offered on spare power only. Absent while no retry is open.
+   * Where the car's step-ups become trials: above its hold at the lowest level,
+   * above its saved limit, or above a limit lifted in this connection.
    */
-  readCarOfferRetryA(chargerId: string, nowMs: number): number | undefined {
-    const offer = this.resolveOffer(chargerId, nowMs);
-    return offer?.retry ? offer.capA : undefined;
+  readCarOfferTrial(chargerId: string, nowMs: number): CarOfferTrial | undefined {
+    return this.resolveOffer(chargerId, nowMs).trial;
+  }
+
+  /** Whether the charger's car followed a change of its offer in this connection: it takes a share of any offer. */
+  followsOffer(chargerId: string): boolean {
+    const connection = this.liveConnection(chargerId);
+    return connection !== undefined && resolveCarOfferHold(connection.judgement).kind === 'takes_share';
   }
 
   /** Whether the charger's car charged on clearly less than its offer at the charger's last read. */
@@ -100,28 +116,41 @@ export class EvCarOfferLimits {
     return charging !== undefined && isDrawBelowOffer(charging);
   }
 
-  /** Each charging car's next try above its saved limit, for the probe scheduler. */
+  /** Each charging car's next try above its hold or its saved limit, for the probe scheduler. */
   dueRetries(): DueTargetPowerProbe[] {
     return [...this.connections.entries()].flatMap(([deviceId, connection]) => {
-      if (connection === 'unplugged' || connection.charging === undefined || connection.retryOffered) return [];
-      if (resolveCarOfferHold(connection.judgement).kind !== 'saved') return [];
+      if (connection === 'unplugged' || connection.charging === undefined) return [];
+      const hold = resolveCarOfferHold(connection.judgement);
+      if (hold.kind === 'held_at_lowest') {
+        return connection.charging.offeredA > hold.levelA ? [] : [{ deviceId, dueAtMs: hold.nextTrialAtMs }];
+      }
+      if (connection.retryOffered || hold.kind !== 'saved') return [];
       const saved = this.store.read(this.subjectOf(deviceId));
       if (!saved) return [];
       return [{ deviceId, dueAtMs: isPlugInRetryDue(connection) ? connection.startedAtMs : saved.nextRetryAtMs }];
     });
   }
 
-  private resolveOffer(chargerId: string, nowMs: number): { capA: number; retry: boolean } | undefined {
+  private resolveOffer(chargerId: string, nowMs: number): CarOffer {
     const connection = this.liveConnection(chargerId);
     const hold = connection && resolveCarOfferHold(connection.judgement);
-    if (hold?.kind === 'lowering' || hold?.kind === 'held_at_lowest') return { capA: hold.levelA, retry: false };
-    if (hold?.kind === 'takes_share') return undefined;
+    if (hold?.kind === 'lowering') return { capA: hold.levelA };
+    if (hold?.kind === 'held_at_lowest') {
+      return this.resolveTrial(chargerId, hold.levelA, nowMs >= hold.nextTrialAtMs);
+    }
+    if (hold?.kind === 'takes_share') return {};
     const saved = this.store.read(this.subjectOf(chargerId));
-    if (!saved) return undefined;
-    if (!connection || !isRetryDue(connection, saved, nowMs)) return { capA: saved.limitA, retry: false };
+    if (!saved) return connection?.liftedLimitA === undefined ? {} : { trial: { aboveA: connection.liftedLimitA } };
+    return this.resolveTrial(chargerId, saved.limitA, connection !== undefined && isRetryDue(connection, saved, nowMs));
+  }
+
+  /** The car held to `heldA`, or offered the level above it as a trial while one is `due`. */
+  private resolveTrial(chargerId: string, heldA: number, due: boolean): CarOffer {
     const charger = this.getChargers().find(({ id }) => id === chargerId);
-    const above = charger ? ladderOf(charger).filter((levelA) => levelA > saved.limitA) : [];
-    return above.length > 0 ? { capA: Math.min(...above), retry: true } : { capA: saved.limitA, retry: false };
+    const above = charger ? ladderOf(charger).filter((levelA) => levelA > heldA) : [];
+    if (!due || above.length === 0) return { capA: heldA, trial: { aboveA: heldA } };
+    const levelA = Math.min(...above);
+    return { capA: levelA, trial: { aboveA: heldA, levelA } };
   }
 
   private liveConnection(chargerId: string): Connection | undefined {
@@ -182,7 +211,11 @@ export class EvCarOfferLimits {
     if (change === 'limit_lifted') {
       this.store.write(subject, undefined);
       logger.info({ event: 'ev_car_offer_limit_lifted', deviceId, ...subjectFields(subject), limitA: saved?.limitA });
-      return { ...connection, liftedRetryCount: saved?.retryCount ?? connection.liftedRetryCount };
+      const liftedA = saved?.limitA;
+      return {
+        ...connection, liftedRetryCount: saved?.retryCount ?? connection.liftedRetryCount,
+        ...(liftedA === undefined ? {} : { liftedLimitA: Math.min(liftedA, connection.liftedLimitA ?? liftedA) }),
+      };
     }
     if (change !== 'limit_confirmed' || verdict.kind !== 'limited') return connection;
     const retryCount = resolveRetryCount(connection, saved);
