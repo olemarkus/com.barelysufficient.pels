@@ -184,15 +184,21 @@ const getSteppedLoadProfileForDevice = (
 };
 
 export const resolveSteppedLoadInitialDesiredStepId = (
-  device: Pick<StepCapableDevice, 'steppedLoadProfile'> & StepIdentityFields,
+  device: Pick<StepCapableDevice, 'steppedLoadProfile'> & StepIdentityFields & { planningPowerKw?: number },
 ): string | undefined => {
   const profile = getSteppedLoadProfileForDevice(device);
   if (!profile) return undefined;
   const selectedStep = getSteppedLoadStep(profile, device.selectedStepId);
   if (selectedStep) return selectedStep.id;
-  // An authored range can exclude the physically observed step. Start at an
-  // allowed active rung without relabeling that observation as already there.
-  return device.selectedStepId === undefined ? undefined : getSteppedLoadLowestActiveStep(profile)?.id;
+  if (device.selectedStepId === undefined) return undefined;
+  // The planner ladder can end below the observed step: a lowered current
+  // maximum, or a level the charger refused. Start at the highest
+  // allowed active rung at or below the observed step's planning power, without
+  // relabeling that observation as already there; the lowest when none is.
+  const observedW = (device.planningPowerKw ?? 0) * 1000;
+  const atOrBelow = sortSteppedLoadSteps(profile.steps)
+    .filter((step) => step.planningPowerW > 0 && step.planningPowerW <= observedW).at(-1);
+  return (atOrBelow ?? getSteppedLoadLowestActiveStep(profile))?.id;
 };
 
 /* eslint-disable complexity, sonarjs/cognitive-complexity --

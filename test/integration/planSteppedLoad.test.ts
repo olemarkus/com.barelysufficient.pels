@@ -18,6 +18,16 @@ import { keepDesiredStepIdUnder, steppedInputDevice, steppedPlanDevice, steppedP
 // `withBinaryDiscriminant` (which would drop it, leaving the resolver to read
 // `undefined`).
 describe('planSteppedLoad', () => {
+  it.each([
+    ['the highest allowed rung at or below it', 2_500, 'medium'],
+    ['the top of a ladder that ends below it', 7_360, 'max'],
+    ['the lowest active rung when none is at or below it', 1_000, 'low'],
+  ])('starts a device whose observed step is off its planner ladder at %s', (_label, observedW, expected) => {
+    expect(resolveSteppedLoadInitialDesiredStepId(steppedInputDevice({
+      selectedStepId: 'outside', planningPowerKw: observedW / 1000,
+    }))).toBe(expected);
+  });
+
   it('resolves initial desired step and next restore step', () => {
     expect(resolveSteppedLoadInitialDesiredStepId(steppedInputDevice({ selectedStepId: 'low' }))).toBe('low');
     expect(resolveSteppedLoadInitialDesiredStepId(steppedInputDevice({
