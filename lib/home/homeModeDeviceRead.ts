@@ -94,6 +94,8 @@ const resolveLegacyHomeMode = (
  * default under Main's mode for a sub-home device.
  */
 export class HomeModeDeviceResolver {
+  private readonly lastUiTargetC = new Map<string, number | null>();
+
   constructor(
     private readonly settings: SettingsPort,
     private readonly mainCatalog: HomeModeCatalog,
@@ -129,18 +131,26 @@ export class HomeModeDeviceResolver {
   };
 
   /** Share one catalog per home for this response. UI reads never update runtime fallbacks. */
-  createUiTargetRead = (lastGood: ReadonlyMap<string, number | null>) => {
+  createUiTargetRead = (runtimeTargets: ReadonlyMap<string, number | null>) => {
     const membership = this.getMembership();
     const homes = new Map<HomeId, DeviceModeCatalogOutcome>();
     return (deviceId: string): number | null => {
       const homeId = resolveHomeIdForModeCatalogSeed(membership, deviceId);
-      if (homeId === null) return lastGood.get(deviceId) ?? null;
+      if (homeId === null) return this.previousUiTarget(deviceId, runtimeTargets);
       const read = homes.get(homeId) ?? this.resolveCatalog(deviceId);
       homes.set(homeId, read);
-      if (read.state === 'unavailable') return lastGood.get(deviceId) ?? null;
-      return read.activeMode === null ? null : read.catalog.targets[read.activeMode]?.[deviceId] ?? null;
+      if (read.state === 'unavailable') return this.previousUiTarget(deviceId, runtimeTargets);
+      const targetC = read.activeMode === null ? null : read.catalog.targets[read.activeMode]?.[deviceId] ?? null;
+      this.lastUiTargetC.set(deviceId, targetC);
+      return targetC;
     };
   };
+
+  private previousUiTarget(deviceId: string, runtimeTargets: ReadonlyMap<string, number | null>): number | null {
+    // A successful read of a removed target also supersedes the initial runtime value.
+    const previous = this.lastUiTargetC.get(deviceId);
+    return previous === undefined ? runtimeTargets.get(deviceId) ?? null : previous;
+  }
 
   readConfiguration = (deviceId: string): DeviceModeConfigurationRead => {
     const read = this.resolveCatalog(deviceId);
