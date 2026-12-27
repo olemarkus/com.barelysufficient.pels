@@ -144,6 +144,16 @@ describe('judgeCarOffer', () => {
     expect(run.changes()).toEqual([]);
   });
 
+  it.each([3, 0])('8: keeps taking a car that took 32 A and then tapers to %i A while its charger charges', (endA) => {
+    const taper: Car = (offeredA, atMs) => Math.min(offeredA,
+      atMs <= 600_000 ? 32 : Math.max(endA, 32 - (32 * (atMs - 600_000)) / 1_200_000));
+    const run = runConnection({ car: taper, forMs: 40 * 60_000 });
+    expect(run.moments.filter(({ atS }) => atS >= 60).every(({ verdict }) => verdict.kind === 'taken')).toBe(true);
+    expect(run.at(2400)?.kind).toBe('taken');
+    expect(run.offers()).toEqual([32]);
+    expect(run.changes()).toEqual([]);
+  });
+
   it('9: keeps taking a car that took 32 A when a lowered offer comes back and it now draws 20 A', () => {
     const run = runConnection({
       car: (offeredA, atMs) => Math.min(offeredA, atMs < 420_000 ? 32 : 20),

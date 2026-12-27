@@ -186,6 +186,10 @@ const startSession = async ({
   return { app, charger, cars, easee, advance, advanceUntil, unplug, plugIn, sinceS, nowS, startMs };
 };
 
+/** The charger in the last plan, which marks the level above a car's limit as a trial on spare power. */
+const planCharger = (app: ReturnType<typeof createApp>) => (app.planService.getLatestPlanSnapshot()?.devices as
+  Array<{ id: string; stepUpSparePowerOnly?: true }> | undefined)?.find(({ id }) => id === CHARGER_ID);
+
 const planHold = (app: ReturnType<typeof createApp>) => {
   const snapshot = (app.latestTargetSnapshot as Array<{
     id: string; desiredStepId?: string; planningPowerKw?: number;
@@ -221,6 +225,10 @@ describe('A car\'s own limit, learnt from its answer to the offer (SDK-boundary 
 
   it('a: runs a car that takes its whole offer at 32 A, and saves nothing', async () => {
     const session = await startSession({ car: full });
+    await session.advance(10_000);
+    // The first offer to a car with nothing learnt is an ordinary step.
+    expect(planCharger(session.app)).toMatchObject({ id: CHARGER_ID });
+    expect(planCharger(session.app)?.stepUpSparePowerOnly).toBeUndefined();
     await session.advance(30 * MINUTE_MS);
     expect(session.easee.currents()).toEqual([32]);
     expect(chargerLimit()).toBeUndefined();
@@ -235,13 +243,19 @@ describe('A car\'s own limit, learnt from its answer to the offer (SDK-boundary 
     expect(confirmed && confirmed.nextRetryAtMs - Date.now()).toBe(15 * MINUTE_MS);
     await session.advance(300_000 - session.nowS() * 1000);
     expect(planHold(session.app)).toEqual({ desiredStepId: '10a', planningPowerKw: 2.3, ladderTop: '10a' });
+    expect(planCharger(session.app)?.stepUpSparePowerOnly).toBeUndefined();
     await session.advance(1_200_000 - session.nowS() * 1000);
+    // The level above the limit is tried on spare power only, for as long as the try lasts.
+    expect(planCharger(session.app)?.stepUpSparePowerOnly).toBe(true);
+    await session.advance(60_000);
+    expect(planCharger(session.app)?.stepUpSparePowerOnly).toBe(true);
 
     await session.advanceUntil(() => chargerLimit()?.retryCount === 1, 30 * MINUTE_MS);
     expect(session.easee.currents()).toEqual([32, 10, 12, 10]);
     const retried = chargerLimit();
     expect(retried).toMatchObject({ limitA: 10, retryCount: 1 });
     expect(retried && retried.nextRetryAtMs - Date.now()).toBe(30 * MINUTE_MS);
+    expect(planCharger(session.app)?.stepUpSparePowerOnly).toBeUndefined();
     expect(mockHomeyInstance.settings.get(DEVICE_TARGET_POWER_REACHABILITY) ?? undefined).toBeUndefined();
   });
 
@@ -296,6 +310,8 @@ describe('A car\'s own limit, learnt from its answer to the offer (SDK-boundary 
     });
     await session.advance(MINUTE_MS);
     await session.plugIn(6);
+    await session.advanceUntil(() => session.easee.currents().includes(12), 10 * MINUTE_MS);
+    expect(planCharger(session.app)?.stepUpSparePowerOnly).toBe(true);
     await session.advance(10 * MINUTE_MS);
     expect(session.easee.currents()).toEqual([12, 32]);
     expect(readLimits()).toEqual({ cars: {}, chargers: {} });
