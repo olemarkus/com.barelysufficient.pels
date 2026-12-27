@@ -1,5 +1,4 @@
 import type { Mock } from 'vitest';
-import https from 'https';
 import {
   getLatestPlanSnapshotForTests,
   mockHomeyInstance,
@@ -23,7 +22,7 @@ import { createCombinedPricesReader } from '../../lib/price/combinedPricesReader
 import { flattenAllHours, readCombinedPriceData } from '../../lib/price/priceStore';
 import { buildPriceFactors } from '../../lib/dailyBudget/dailyBudgetPrices';
 import type { CombinedPricesV2 } from '../../lib/price/priceTypes';
-import type { SpotPriceEntry } from '../../lib/price/spotPriceFetch';
+import { fetchSpotPricesForDate, type SpotPriceEntry } from '../../lib/price/spotPriceFetch';
 import { PriceLevel } from '../../lib/price/priceLevels';
 import {
   buildLocalDayBuckets,
@@ -40,15 +39,7 @@ import { testLogger } from '../utils/testLogger';
 import { refreshGridTariff } from '../../lib/price/gridTariffRefresh';
 import type { PriceServiceLoggingSinks } from '../../lib/price/priceServiceLoggingSinks';
 import { httpRequestStub, stubHttpRequest } from '../helpers/httpRequestStub';
-import { HttpResponseTooLargeError } from '../../lib/utils/httpRequest';
-
-// Mock the https module
-vi.mock('https', () => ({
-  default: {
-    get: vi.fn(),
-  },
-}));
-
+import { HttpResponseTooLargeError, type HttpRequest } from '../../lib/utils/httpRequest';
 
 // Use fake timers for setInterval only to prevent resource leaks from periodic refresh
 vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
@@ -76,27 +67,6 @@ type GridTariffRow = {
   energyFeeExVat: number;
   fixedFeeIncVat: number;
   energyFeeIncVat: number;
-};
-
-type MockHttpsRequest = {
-  on: ReturnType<typeof vi.fn>;
-  setTimeout: ReturnType<typeof vi.fn>;
-  destroy: ReturnType<typeof vi.fn>;
-};
-
-const createErroringRequest = () => {
-  const req: MockHttpsRequest = {
-    on: vi.fn(),
-    setTimeout: vi.fn(),
-    destroy: vi.fn(),
-  };
-  req.on.mockImplementation((event: string, handler: Function) => {
-    if (event === 'error') {
-      handler(new Error('Network error'));
-    }
-    return req;
-  });
-  return req;
 };
 
 const formatDateInOslo = (date: Date): string => {
@@ -247,28 +217,23 @@ const mockNveGridTariffResponse = [
   },
 ];
 
-// Helper to create a mock https response
-type MockHttpsResponse = {
-  statusCode: number;
-  statusMessage: string;
-  on: ReturnType<typeof vi.fn>;
-};
+// A response from the Norwegian spot price host.
+const spotResponse = (status: number, data: unknown) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  statusText: status === 200 ? 'OK' : 'Error',
+  json: async () => data,
+});
 
-const createMockHttpsResponse = (statusCode: number, data: unknown) => {
-  const mockResponse: MockHttpsResponse = {
-    statusCode,
-    statusMessage: statusCode === 200 ? 'OK' : 'Error',
-    on: vi.fn((event: string, callback: Function) => {
-      if (event === 'data') {
-        callback(JSON.stringify(data));
-      }
-      if (event === 'end') {
-        callback();
-      }
-      return mockResponse;
-    }),
-  };
-  return mockResponse;
+const isSpotPriceUrl = (url: string | URL): boolean => String(url).includes('hvakosterstrommen.no');
+
+// Spot prices and grid tariffs share the one request stub. Answer spot price
+// requests with `answer`; every other request keeps the answer the stub gives.
+const answerSpotRequests = (answer: (url: string) => unknown): void => {
+  const otherwise = httpRequestStub.getMockImplementation();
+  stubHttpRequest((url: string | URL, request?: HttpRequest) => (
+    isSpotPriceUrl(url) ? Promise.resolve(answer(String(url))) : otherwise?.(url, request)
+  ));
 };
 
 // A global Date whose clock reads `now`: `new Date()` and `Date.now()` return
@@ -290,7 +255,6 @@ const mockDateAt = (now: Date): DateConstructor => class extends Date {
 } as DateConstructor;
 
 describe('Spot price fetching', () => {
-  let mockHttpsGet: Mock;
   let allowConsoleErrorUntilCleanup = false;
   // Use require to avoid ESM extension issues in TS tests
   const { setAllowConsoleError } = require('../setup.ts');
@@ -298,8 +262,6 @@ describe('Spot price fetching', () => {
   beforeEach(() => {
     resetMockHomey();
     vi.clearAllTimers();
-    mockHttpsGet = https.get as Mock;
-    mockHttpsGet.mockReset();
   });
 
   afterEach(async () => {
@@ -320,16 +282,8 @@ describe('Spot price fetching', () => {
     // Set up price area
     mockHomeyInstance.settings.set('price_area', 'NO1');
 
-    // Mock the HTTPS response
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, mockHvakosterStrommenResponse);
-      callback(response);
-      return {
-        on: vi.fn(),
-        setTimeout: vi.fn(),
-        destroy: vi.fn(),
-      };
-    });
+    // Answer the spot price request
+    answerSpotRequests(() => spotResponse(200, mockHvakosterStrommenResponse));
 
     const app = createApp();
     await app.onInit();
@@ -362,15 +316,7 @@ describe('Spot price fetching', () => {
 
     mockHomeyInstance.settings.set('price_area', 'NO1');
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, mockHvakosterStrommenResponse);
-      callback(response);
-      return {
-        on: vi.fn(),
-        setTimeout: vi.fn(),
-        destroy: vi.fn(),
-      };
-    });
+    answerSpotRequests(() => spotResponse(200, mockHvakosterStrommenResponse));
 
     const app = createApp();
     await app.onInit();
@@ -414,15 +360,7 @@ describe('Spot price fetching', () => {
       time_start: entry.time_start.replace(/\d{4}-\d{2}-\d{2}/, todayStr),
       time_end: entry.time_end.replace(/\d{4}-\d{2}-\d{2}/, todayStr),
     }));
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, todayResponse);
-      callback(response);
-      return {
-        on: vi.fn(),
-        setTimeout: vi.fn(),
-        destroy: vi.fn(),
-      };
-    });
+    answerSpotRequests(() => spotResponse(200, todayResponse));
 
     const app = createApp();
     await app.onInit();
@@ -447,15 +385,7 @@ describe('Spot price fetching', () => {
 
     mockHomeyInstance.settings.set('price_area', 'NO1');
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(404, null);
-      callback(response);
-      return {
-        on: vi.fn(),
-        setTimeout: vi.fn(),
-        destroy: vi.fn(),
-      };
-    });
+    answerSpotRequests(() => spotResponse(404, null));
 
     const app = createApp();
     await app.onInit();
@@ -476,7 +406,7 @@ describe('Spot price fetching', () => {
 
     mockHomeyInstance.settings.set('price_area', 'NO1');
 
-    mockHttpsGet.mockImplementation(() => createErroringRequest());
+    answerSpotRequests(() => Promise.reject(new Error('Network error')));
 
     setAllowConsoleError(true);
     allowConsoleErrorUntilCleanup = true;
@@ -493,6 +423,20 @@ describe('Spot price fetching', () => {
     expect(prices === null || prices.length === 0).toBe(true);
   });
 
+  it('logs a server error as a failed fetch, but not a day that is not published yet', async () => {
+    const day = new Date(2026, 0, 15);
+    const errorLog = vi.fn();
+
+    answerSpotRequests(() => spotResponse(500, null));
+    await expect(fetchSpotPricesForDate(day, 'NO1', errorLog)).resolves.toEqual([]);
+    expect(errorLog).toHaveBeenCalledTimes(1);
+
+    errorLog.mockClear();
+    answerSpotRequests(() => spotResponse(404, null));
+    await expect(fetchSpotPricesForDate(day, 'NO1', errorLog)).resolves.toEqual([]);
+    expect(errorLog).not.toHaveBeenCalled();
+  });
+
   it('uses default price area NO1 when not configured', async () => {
     const heater = new MockDevice('dev-1', 'Heater', ['target_temperature', 'onoff']);
     setMockDrivers({
@@ -502,15 +446,9 @@ describe('Spot price fetching', () => {
     // No price_area set
 
     let capturedUrl = '';
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
+    answerSpotRequests((url) => {
       capturedUrl = url;
-      const response = createMockHttpsResponse(200, mockHvakosterStrommenResponse);
-      callback(response);
-      return {
-        on: vi.fn(),
-        setTimeout: vi.fn(),
-        destroy: vi.fn(),
-      };
+      return spotResponse(200, mockHvakosterStrommenResponse);
     });
 
     const app = createApp();
@@ -549,16 +487,10 @@ describe('Spot price fetching', () => {
 
     let fetchCount = 0;
     let capturedUrl = '';
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
+    answerSpotRequests((url) => {
       fetchCount++;
       capturedUrl = url;
-      const response = createMockHttpsResponse(200, mockHvakosterStrommenResponse);
-      callback(response);
-      return {
-        on: vi.fn(),
-        setTimeout: vi.fn(),
-        destroy: vi.fn(),
-      };
+      return spotResponse(200, mockHvakosterStrommenResponse);
     });
 
     try {
@@ -582,10 +514,9 @@ describe('Spot price fetching', () => {
     mockHomeyInstance.settings.set('price_area', 'NO1');
 
     const fetchedUrls: string[] = [];
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
+    answerSpotRequests((url) => {
       fetchedUrls.push(url);
-      callback(createMockHttpsResponse(200, mockHvakosterStrommenResponse));
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
+      return spotResponse(200, mockHvakosterStrommenResponse);
     });
 
     const app = createApp();
@@ -621,15 +552,9 @@ describe('Spot price fetching', () => {
     mockHomeyInstance.settings.set('price_area', 'NO1');
 
     let fetchCount = 0;
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
+    answerSpotRequests(() => {
       fetchCount++;
-      const response = createMockHttpsResponse(200, mockHvakosterStrommenResponse);
-      callback(response);
-      return {
-        on: vi.fn(),
-        setTimeout: vi.fn(),
-        destroy: vi.fn(),
-      };
+      return spotResponse(200, mockHvakosterStrommenResponse);
     });
 
     // Mock Date to return 14:00 UTC
@@ -681,15 +606,9 @@ describe('Spot price fetching', () => {
     mockHomeyInstance.settings.set('price_area', 'NO1');
 
     let fetchCount = 0;
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
+    answerSpotRequests(() => {
       fetchCount++;
-      const response = createMockHttpsResponse(200, mockHvakosterStrommenResponse);
-      callback(response);
-      return {
-        on: vi.fn(),
-        setTimeout: vi.fn(),
-        destroy: vi.fn(),
-      };
+      return spotResponse(200, mockHvakosterStrommenResponse);
     });
 
     // Mock Date to return 14:00 UTC
@@ -731,15 +650,9 @@ describe('Spot price fetching', () => {
     mockHomeyInstance.settings.set('price_area', 'NO1');
 
     let fetchCount = 0;
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
+    answerSpotRequests(() => {
       fetchCount++;
-      const response = createMockHttpsResponse(200, mockHvakosterStrommenResponse);
-      callback(response);
-      return {
-        on: vi.fn(),
-        setTimeout: vi.fn(),
-        destroy: vi.fn(),
-      };
+      return spotResponse(200, mockHvakosterStrommenResponse);
     });
 
     // Mock Date to return 10:00
@@ -776,10 +689,9 @@ describe('Spot price fetching', () => {
     mockHomeyInstance.settings.set('price_area', 'NO2');
 
     const fetchedUrls: string[] = [];
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
+    answerSpotRequests((url) => {
       fetchedUrls.push(url);
-      callback(createMockHttpsResponse(200, mockHvakosterStrommenResponse));
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
+      return spotResponse(200, mockHvakosterStrommenResponse);
     });
     const originalDate = global.Date;
     global.Date = mockDateAt(now);
@@ -806,7 +718,6 @@ describe('Grid tariff fetching', () => {
     resetMockHomey();
     vi.clearAllTimers();
 
-    // Grid tariffs go through httpRequest, not https.get.
     stubHttpRequest(vi.fn());
   });
 
@@ -921,8 +832,8 @@ describe('Grid tariff fetching', () => {
     refreshGridTariffNow(app);
     await flushPromises();
 
-    // Fetch should not have been called
-    expect(httpRequestStub).not.toHaveBeenCalled();
+    // No grid tariff request was made
+    expect(httpRequestStub.mock.calls.filter(([url]) => !isSpotPriceUrl(url))).toEqual([]);
   });
 
   it('stores nothing when NVE fails for a company Fri Nettleie does not cover', async () => {
@@ -1198,7 +1109,9 @@ tariffer:
         let app: ReturnType<typeof createApp> | null = null;
         for (const { now, respond } of refreshes) {
           global.Date = mockDateAt(now);
-          (httpRequestStub as Mock).mockImplementation((url: string) => Promise.resolve(respond(url)));
+          (httpRequestStub as Mock).mockImplementation((url: string) => Promise.resolve(
+            isSpotPriceUrl(url) ? spotResponse(200, []) : respond(url),
+          ));
           if (!app) {
             app = createApp();
             await app.onInit();
@@ -1521,7 +1434,6 @@ describe('Price data structures', () => {
 });
 
 describe('Price optimization', () => {
-  let mockHttpsGet: Mock;
   const HOUR_MS = 60 * 60 * 1000;
   const MINUTE_MS = 60 * 1000;
   const APP_TIME_ZONE = mockHomeyInstance.clock.getTimezone();
@@ -1735,8 +1647,6 @@ describe('Price optimization', () => {
     resetMockHomey();
     priceCache = createInMemoryPriceCache();
     vi.clearAllTimers();
-    mockHttpsGet = https.get as Mock;
-    mockHttpsGet.mockReset();
     stubHttpRequest(vi.fn());
   });
 
@@ -1766,12 +1676,8 @@ describe('Price optimization', () => {
     seedStoredPriceCacheForTests('spot_prices', spotPrices);
     seedStoredPriceCacheForTests('grid_tariff', gridTariffData);
 
-    // Mock https for the refresh that happens on init
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, generateMockPricesForAppDay(now));
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    // Answer the spot price refresh that happens on init
+    answerSpotRequests(() => spotResponse(200, generateMockPricesForAppDay(now)));
 
     const app = createApp();
     await app.onInit();
@@ -1827,11 +1733,7 @@ describe('Price optimization', () => {
     seedStoredPriceCacheForTests('grid_tariff', []);
     mockHomeyInstance.settings.set('provider_surcharge', 12.5);
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, []);
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, []));
 
     const app = createApp();
     await app.onInit();
@@ -1862,11 +1764,7 @@ describe('Price optimization', () => {
     seedStoredPriceCacheForTests('spot_prices', spotPrices);
     seedStoredPriceCacheForTests('grid_tariff', []);
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, []);
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, []));
 
     const app = createApp();
     await app.onInit();
@@ -1914,11 +1812,7 @@ describe('Price optimization', () => {
       energyFeeExVat: gridTariffExVat,
     }]);
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, mockHvakosterStrommenResponse);
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, mockHvakosterStrommenResponse));
 
     await withMockedNow(now, async () => {
       const app = createApp();
@@ -2073,11 +1967,7 @@ describe('Price optimization', () => {
       },
     });
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, generateMockPricesForAppDay(new Date(now.getFullYear(), now.getMonth(), now.getDate())));
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, generateMockPricesForAppDay(new Date(now.getFullYear(), now.getMonth(), now.getDate()))));
 
     const app = createApp();
     await app.onInit();
@@ -2122,11 +2012,7 @@ describe('Price optimization', () => {
       },
     });
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, generateMockPricesForAppDay(new Date(now.getFullYear(), now.getMonth(), now.getDate())));
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, generateMockPricesForAppDay(new Date(now.getFullYear(), now.getMonth(), now.getDate()))));
 
     const app = createApp();
     await app.onInit();
@@ -2163,11 +2049,7 @@ describe('Price optimization', () => {
       },
     });
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, generateMockPricesForAppDay(now));
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, generateMockPricesForAppDay(now)));
 
     const app = createApp();
     await app.onInit();
@@ -2197,11 +2079,7 @@ describe('Price optimization', () => {
     };
     mockHomeyInstance.settings.set('price_optimization_settings', settings);
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, []);
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, []));
 
     const app = createApp();
     await app.onInit();
@@ -2231,11 +2109,7 @@ describe('Price optimization', () => {
       driverA: new MockDriver('driverA', [waterHeater]),
     });
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, []);
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, []));
 
     const app = createApp();
     await app.onInit();
@@ -2298,11 +2172,7 @@ describe('Price optimization', () => {
     // GLOBALLY DISABLE price optimization
     mockHomeyInstance.settings.set('price_optimization_enabled', false);
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, []);
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, []));
 
     const app = createApp();
     await app.onInit();
@@ -2321,11 +2191,7 @@ describe('Price optimization', () => {
       driverA: new MockDriver('driverA', [waterHeater]),
     });
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, []);
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, []));
 
     // Start with global price optimization DISABLED
     mockHomeyInstance.settings.set('price_optimization_enabled', false);
@@ -2396,11 +2262,7 @@ describe('Price optimization', () => {
       },
     });
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, []);
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, []));
 
     // Set up mock driver for the device so DeviceTransport can find it
     const waterHeater2 = new MockDevice(
@@ -2468,11 +2330,7 @@ describe('Price optimization', () => {
       },
     });
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, []);
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, []));
 
     const app = createApp();
 
@@ -2536,11 +2394,7 @@ describe('Price optimization', () => {
       },
     });
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, []);
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, []));
 
     const app = createApp();
 
@@ -2604,11 +2458,7 @@ describe('Price optimization', () => {
       },
     });
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, []);
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, []));
 
     const app = createApp();
 
@@ -2653,23 +2503,12 @@ describe('Price optimization', () => {
     // Create spot prices where hour 8 is expensive (80 øre ex VAT, avg ~51)
     const spotPrices = buildSpotPricesForFixedNonDstAppDay((hour) => (hour === 8 ? 80 : 50));
 
-    // Mock https to return spot prices when fetched
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      // Return spot prices for hvakosterstrommen API
-      if (url.includes('hvakosterstrommen')) {
-        const hvakosterResponse = spotPrices.map((p) => ({
-          NOK_per_kWh: p.spotPriceExVat / 100,
-          time_start: p.startsAt,
-          time_end: new Date(new Date(p.startsAt).getTime() + 3600000).toISOString(),
-        }));
-        const response = createMockHttpsResponse(200, hvakosterResponse);
-        callback(response);
-      } else {
-        const response = createMockHttpsResponse(200, []);
-        callback(response);
-      }
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    // Return these spot prices when fetched
+    answerSpotRequests(() => spotResponse(200, spotPrices.map((p) => ({
+      NOK_per_kWh: p.spotPriceExVat / 100,
+      time_start: p.startsAt,
+      time_end: new Date(new Date(p.startsAt).getTime() + 3600000).toISOString(),
+    }))));
 
     // Set up settings - price optimization enabled with -5 delta for expensive hours
     mockHomeyInstance.settings.set('controllable_devices', { 'water-heater-1': true });
@@ -2725,11 +2564,7 @@ describe('Price optimization', () => {
     seedStoredPriceCacheForTests('spot_prices', spotPrices);
     seedStoredPriceCacheForTests('grid_tariff', []);
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, []);
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, []));
 
     await withMockedNow(now, async () => {
       const app = createApp();
@@ -2756,11 +2591,7 @@ describe('Price optimization', () => {
     seedStoredPriceCacheForTests('spot_prices', spotPrices);
     seedStoredPriceCacheForTests('grid_tariff', []);
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, []);
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, []));
 
     await withMockedNow(now, async () => {
       const app = createApp();
@@ -2784,11 +2615,7 @@ describe('Price optimization', () => {
     seedStoredPriceCacheForTests('spot_prices', spotPrices);
     seedStoredPriceCacheForTests('grid_tariff', []);
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, []);
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, []));
 
     await withMockedNow(now, async () => {
       const app = createApp();
@@ -2817,11 +2644,7 @@ describe('Price optimization', () => {
     seedStoredPriceCacheForTests('grid_tariff', []);
     mockHomeyInstance.settings.set('price_threshold_percent', 25);
 
-    mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
-      const response = createMockHttpsResponse(200, []);
-      callback(response);
-      return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-    });
+    answerSpotRequests(() => spotResponse(200, []));
 
     await withMockedNow(now, async () => {
       const app = createApp();

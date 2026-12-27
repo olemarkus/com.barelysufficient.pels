@@ -2,7 +2,7 @@
 // scheme, proven end-to-end through the full app. Nothing internal is mocked.
 //
 // Raw market prices enter through the REAL external seams — the Norwegian spot
-// fetch over `https` (hvakosterstrommen) and Homey Energy's day-ahead price
+// fetch over `httpRequest` (hvakosterstrommen) and Homey Energy's day-ahead price
 // route on the Web API — drive the real PriceService producer + scheme dispatch +
 // scheme-independent export decoration, and the only thing asserted is what PELS
 // writes back through the SDK: the persisted `combined_prices` payload.
@@ -17,8 +17,6 @@
 //
 // Counterpart to test/integration/exportPriceMarkets.test.ts (the PriceService
 // single-layer integration test).
-import type { Mock } from 'vitest';
-import https from 'https';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockHomeyInstance, resetMockHomey, setMockDrivers, MockDevice, MockDriver } from '../mocks/homey';
 import { createApp, cleanupApps, getStoredPriceCacheForTests } from '../utils/appTestUtils';
@@ -36,28 +34,24 @@ import {
 } from '../../lib/utils/settingsKeys';
 import type { CombinedPricesV2 } from '../../lib/price/priceTypes';
 import type { HomeyEnergyApi, HomeyEnergyPriceInterval } from '../../lib/utils/homeyEnergy';
-
-vi.mock('https', () => ({ default: { get: vi.fn() } }));
+import type { HttpRequest } from '../../lib/utils/httpRequest';
+import { httpRequestStub, stubHttpRequest } from '../helpers/httpRequestStub';
 
 const TZ = 'Europe/Oslo';
 
-const createMockHttpsResponse = (statusCode: number, data: unknown) => {
-  const response: { statusCode: number; statusMessage: string; on: Mock } = {
-    statusCode,
-    statusMessage: statusCode === 200 ? 'OK' : 'Error',
-    on: vi.fn((event: string, callback: (chunk?: string) => void) => {
-      if (event === 'data') callback(JSON.stringify(data));
-      if (event === 'end') callback();
-      return response;
-    }),
-  };
-  return response;
-};
-
-const respondWith = (mock: Mock, data: unknown, statusCode = 200): void => {
-  mock.mockImplementation((_url: string, _options: unknown, callback: (r: unknown) => void) => {
-    callback(createMockHttpsResponse(statusCode, data));
-    return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
+// Answer the Norwegian spot fetch with the rows `spotFor` gives for its URL, or
+// a 404 when it gives none; every other request keeps the stub's answer.
+const answerSpotRequests = (spotFor: (url: string) => unknown[] | null): void => {
+  const otherwise = httpRequestStub.getMockImplementation();
+  stubHttpRequest((url: string | URL, request?: HttpRequest) => {
+    if (!String(url).includes('hvakosterstrommen')) return otherwise?.(url, request);
+    const body = spotFor(String(url));
+    return Promise.resolve({
+      ok: body !== null,
+      status: body ? 200 : 404,
+      statusText: body ? 'OK' : 'Not Found',
+      json: async () => body,
+    });
   });
 };
 
@@ -83,8 +77,6 @@ const bootAndBuild = async (): Promise<CombinedPricesV2 | null> => {
 };
 
 describe('Export (feed-in) pricing per market (SDK-boundary e2e)', () => {
-  let mockHttpsGet: Mock;
-
   beforeEach(() => {
     // 'Date' and 'performance' MUST be faked: the plan-rebuild scheduler reads
     // the monotonic clock and the rest of the app reads Date. Either left real
@@ -95,13 +87,11 @@ describe('Export (feed-in) pricing per market (SDK-boundary e2e)', () => {
     // A winter date so the spot fixture's +01:00 offset is the correct Oslo offset.
     vi.setSystemTime(Date.UTC(2026, 0, 15, 12, 0, 0));
     resetMockHomey();
-    // Default Homey Energy seam (overridden in the NL cases); default https = no data.
+    // Default Homey Energy seam (overridden in the NL cases); default spot fetch = no data.
     setEnergyApi({
       fetchDynamicElectricityPrices: async () => ({ interval: 60, pricesPerInterval: [], priceUnit: 'NOK' }),
     });
-    mockHttpsGet = https.get as unknown as Mock;
-    mockHttpsGet.mockReset();
-    respondWith(mockHttpsGet, null, 404);
+    answerSpotRequests(() => null);
     setMockDrivers({ d: new MockDriver('d', [new MockDevice('h', 'Heater', ['target_temperature', 'onoff'])]) });
   });
 
@@ -118,7 +108,7 @@ describe('Export (feed-in) pricing per market (SDK-boundary e2e)', () => {
       mockHomeyInstance.settings.set('nettleie_fylke', '03');
       mockHomeyInstance.settings.set('nettleie_tariffgruppe', 'Husholdning');
       mockHomeyInstance.settings.set('provider_surcharge', 0);
-      // Drive today's spot through the real https fetch. A positive, a NEGATIVE,
+      // Drive today's spot through the real spot fetch. A positive, a NEGATIVE,
       // and another positive hour. spotPriceExVat = NOK_per_kWh × 100 (øre).
       const today = getDateKeyInTimeZone(new Date(), TZ); // '2026-01-15'
       const mmdd = today.slice(5);
@@ -127,11 +117,7 @@ describe('Export (feed-in) pricing per market (SDK-boundary e2e)', () => {
         { NOK_per_kWh: -0.4, EUR_per_kWh: -0.036, EXR: 11, time_start: `${today}T11:00:00+01:00`, time_end: `${today}T12:00:00+01:00` },
         { NOK_per_kWh: 0.5, EUR_per_kWh: 0.045, EXR: 11, time_start: `${today}T12:00:00+01:00`, time_end: `${today}T13:00:00+01:00` },
       ];
-      mockHttpsGet.mockImplementation((url: string, _options: unknown, callback: (r: unknown) => void) => {
-        const body = url.includes('hvakosterstrommen') && url.includes(mmdd) ? spot : null;
-        callback(createMockHttpsResponse(body ? 200 : 404, body));
-        return { on: vi.fn(), setTimeout: vi.fn(), destroy: vi.fn() };
-      });
+      answerSpotRequests((url) => (url.includes(mmdd) ? spot : null));
     };
 
     it('persists a spot-linked export price (×factor) that tracks negative spot', async () => {

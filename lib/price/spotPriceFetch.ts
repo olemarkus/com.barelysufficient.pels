@@ -1,7 +1,10 @@
 import { getDebugEmitter } from '../logging/logger';
-import { httpsGetJson } from '../utils/httpClient';
+import { httpRequest } from '../utils/httpRequest';
 
 const emitPriceDebug = getDebugEmitter('price', 'price');
+
+// A Norwegian day has at most 100 quarter-hour rows.
+const MAX_RESPONSE_BYTES = 128 * 1024;
 
 export type SpotPriceEntry = {
   startsAt: string;
@@ -23,7 +26,20 @@ export const fetchSpotPricesForDate = async (
   emitPriceDebug({ event: 'spot_price_fetch_started', url, priceArea });
 
   try {
-    const data = await httpsGetJson(url);
+    const response = await httpRequest(url, {
+      headers: { Accept: 'application/json' },
+      rejectRedirects: true,
+      signal: AbortSignal.timeout(10_000),
+      maxBodyBytes: MAX_RESPONSE_BYTES,
+    });
+    if (response.status === 404) {
+      emitPriceDebug({ event: 'spot_price_fetch_no_data', date: `${year}-${month}-${day}` });
+      return [];
+    }
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+    const data = await response.json();
 
     if (!Array.isArray(data)) {
       errorLog?.('Spot prices: Unexpected response format');
@@ -36,10 +52,6 @@ export const fetchSpotPricesForDate = async (
       currency: 'NOK',
     }));
   } catch (error: unknown) {
-    if ((error as { statusCode?: number })?.statusCode === 404) {
-      emitPriceDebug({ event: 'spot_price_fetch_no_data', date: `${year}-${month}-${day}` });
-      return [];
-    }
     errorLog?.(`Spot prices: Failed to fetch prices for ${year}-${month}-${day}`, error);
     return [];
   }
