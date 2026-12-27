@@ -243,8 +243,8 @@ describe('surplus tracking — the variable claimant', () => {
     expect(ceiling(state, peer.id)).toBe('medium');
   });
 
-  // A car taking a share of a middle step may be offered the next one. On solar
-  // surplus that trial step is bought from the pool at the charger's rank.
+  // A car holding a limit of its own at a middle step is tried at the next one.
+  // On solar surplus that trial step is bought from the pool at the charger's rank.
   const trialAtMedium = (currentDrawKw: number, overrides: Partial<MeteredPlanInputDevice> = {}) => buildTracker({
     selectedStepId: 'medium', reportedStepId: 'medium', currentDrawKw, stepUpSparePowerOnly: true, ...overrides,
   });
@@ -288,8 +288,8 @@ describe('surplus tracking — the variable claimant', () => {
     engage({ state, signedNetKw: -4, devices: [trialAtMedium(1.6)] });
     expect(ceiling(state)).toBe('max');
 
-    // The car draws what it drew before, so the trial ends: the ladder ends at the
-    // reported step and the flag is gone. Pool = 2.4 measured + 1.6 added back.
+    // The try is over: the ladder ends at the reported step and the flag is
+    // gone. Pool = 2.4 measured + 1.6 added back.
     const unanswered = buildTracker({ selectedStepId: 'max', reportedStepId: 'max', currentDrawKw: 1.6 });
     for (const nowTs of [SURPLUS_ABSORB_SETTLE_MS + 2, SURPLUS_ABSORB_SETTLE_MS + 2 + SURPLUS_TRACK_STEP_MIN_INTERVAL_MS]) {
       resolve({ state, signedNetKw: -2.4, nowTs, devices: [unanswered] });
