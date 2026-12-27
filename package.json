@@ -61,6 +61,7 @@
     "test:unit:tz": "node scripts/with-validation-lock.mjs test:unit:tz -- node scripts/run-timezone-tests.mjs",
     "test:integration": "node scripts/with-validation-lock.mjs test:integration -- vitest run --config vitest.config.integration.mts",
     "test:e2e:runtime": "node scripts/with-validation-lock.mjs test:e2e:runtime -- vitest run --config vitest.config.e2e.mts",
+    "test:approved": "vitest run --config vitest.config.approved.mts",
     "test:coverage": "node scripts/with-validation-lock.mjs test:coverage -- vitest run --config vitest.config.mts",
     "ci:checks": "node scripts/with-validation-lock.mjs --checks ci:checks -- node scripts/ci-checks.mjs",
     "ci:test:runtime": "node scripts/with-validation-lock.mjs ci:test:runtime -- node scripts/ci-test-runtime.mjs",

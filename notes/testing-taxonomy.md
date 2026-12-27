@@ -127,6 +127,7 @@ test/
   unit/          unit-tier vitest specs
   integration/   integration-tier vitest specs
   e2e/           runtime (SDK-boundary) e2e vitest specs
+  approved/      runtime e2e specs only the owner may change (see "Approved behaviour")
   mocks/         shared SDK + contract mocks (tier-agnostic)
   helpers/       shared builders/fixtures (tier-agnostic)
   utils/         shared test utilities (tier-agnostic)
@@ -155,7 +156,7 @@ unaffected.
 ## Commands and lane configs
 
 Every spec lives under `test/unit/`, `test/integration/`, or `test/e2e/` (plus `test/tz/` for
-the timezone harness). Each tier is its own vitest config and uses forks, bounded to at most
+the timezone harness and `test/approved/` for approved behaviour). Each tier is its own vitest config and uses forks, bounded to at most
 two workers locally so concurrent worktrees cannot exhaust the machine. Integration and e2e
 spawn an isolated fork per file. The unit lane reuses its forks across files and clears the
 module registry before each file (`test/utils/freshModuleRegistry.ts`), so source-module
@@ -167,12 +168,13 @@ shared. Shared options and aliases live in `vitest.shared.mts`.
 | `npm run test:unit` | `vitest.config.unit.mts` | `test/unit/` only | vitest (fast, no coverage) |
 | `npm run test:integration` | `vitest.config.integration.mts` | `test/integration/` only | vitest (fast, no coverage) |
 | `npm run test:e2e:runtime` | `vitest.config.e2e.mts` | `test/e2e/` only (SDK-boundary, 30s timeout) | vitest (fast, no coverage) |
+| `npm run test:approved` | `vitest.config.approved.mts` | `test/approved/` only; its own CI job | vitest (no coverage) |
 | `npm run test:unit:tz` | `vitest.config.tz.mts` | `test/tz/` + DST price specs, across TZ values | vitest |
 | `npm run test:coverage` (alias `test:unit:ci`) | `vitest.config.mts` | **all** runtime tiers in one pass | vitest (80% coverage gate) |
 | `npm run test:e2e:ui` (alias of `test:e2e`) | — | settings-UI e2e; locally `chromium-mobile-width` only unless `--project` or `PELS_E2E_ALL_PROJECTS=1` is given, every project in CI | Playwright |
 
 The three tier commands partition the runtime suite cleanly; the coverage lane globs
-`test/**/*.test.ts` so the 80% gate sees every tier at once. PR CI runs that instrumented
+`test/**/*.test.ts`, except `test/approved/`, so the 80% gate sees every tier at once. PR CI runs that instrumented
 coverage pass once plus the timezone lane; the legacy tier check names mirror the consolidated
 result until branch protection is migrated. The push hook uses `vitest related` across all
 tiers; ordinary commits run lint and typechecks without repeating the test pass.
@@ -180,6 +182,28 @@ tiers; ordinary commits run lint and typechecks without repeating the test pass.
 **jsdom widget specs.** A handful of widget-render specs need a DOM. They are unit-tier and
 self-declare their environment with a `// @vitest-environment jsdom` pragma on line 1, so they
 run in the node-environment unit lane (and the coverage lane) without a separate dom config.
+
+## Approved behaviour
+
+`test/approved/` holds runtime e2e specs for settled behaviour: it is released, and a user has
+confirmed it or the owner has ruled on it. The specs exist so a change cannot adapt a test to
+faulty behaviour. When one fails, the code is wrong. Fix the code, or stop and report it.
+
+- **Changing the suite needs the owner.** The `approved-behaviour-guard` check fails a PR that
+  adds, changes, moves or removes a file in `test/approved/`, its config, its workflows or the
+  guard script. The owner accepts the PR by adding the `approved-behaviour-change` label; nobody
+  else adds it. The check runs from the default branch, so a PR cannot change its own guard.
+  Dependabot's action pin updates pass without the label.
+- **When a ruling changes approved behaviour**, change the spec in the same PR as the code and
+  list each expectation before and after in the PR body.
+- **What a spec may assert.** Drive it through the Homey SDK boundary and assert on what PELS
+  writes or saves. The shared mocks and helpers are outside the guard, so keep setup that decides
+  the outcome (prices, load, device limits) in the spec itself.
+- **When it runs.** The `approved-behaviour` job runs it on every PR. No local hook does, and
+  `npm run test:approved` does not take the shared validation lock, so the specs may be heavier
+  than those in `test/e2e/`. A local run uses one worker.
+
+New behaviour starts in `test/e2e/`. Propose moving a spec here once it is released and confirmed.
 
 ## Determinism in SDK-boundary e2e
 
