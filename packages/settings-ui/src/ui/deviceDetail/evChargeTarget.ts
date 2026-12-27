@@ -11,7 +11,7 @@ import {
 import { isEvObserved } from '../../../../shared-domain/src/evObservedState.ts';
 import { isEvPlugStateConnected } from '../../../../shared-domain/src/evPlugState.ts';
 import { isChargeTargetReached } from '../../../../shared-domain/src/chargeTargetReached.ts';
-import { resolveDeviceStartPolicy } from '../../../../shared-domain/src/settings/deviceStartPolicy.ts';
+import { publishChargeTargets, resolveChargeTargetLever, type ChargeTargetLever } from '../evChargeTargetFacts.ts';
 import { supportsPowerDevice, type SettingsUiDeviceDetailItem } from '../deviceUtils.ts';
 import { isEvChargerDevice } from '../deviceKind.ts';
 import {
@@ -54,10 +54,9 @@ export const supportsEvChargeTargetDevice = (device: SettingsUiDeviceDetailItem 
 
 export const loadEvChargeTargetSettings = async () => {
   try {
-    state.evChargeTargetSettings = normalizeEvChargeTargetSettings(await getSetting(EV_CHARGE_TARGET_SETTINGS));
+    publishChargeTargets(normalizeEvChargeTargetSettings(await getSetting(EV_CHARGE_TARGET_SETTINGS)));
   } catch (error) {
     await logSettingsError('Failed to load charge target settings', error, 'loadEvChargeTargetSettings');
-    state.evChargeTargetSettings = {};
   }
 };
 
@@ -67,13 +66,6 @@ export const loadEvChargeTargetSettings = async () => {
 // (`resolveDeviceControlPosture`); that case has its own line below.
 // "Only PELS starts" is a lever that starts the charger only for a smart task,
 // so every line saying the car charges must say who starts it.
-type ChargeTargetLever = 'power_limit' | 'smart_task_start' | 'none';
-
-const resolveChargeTargetLever = (deviceId: string): ChargeTargetLever => {
-  if (state.controllableMap[deviceId] === true) return 'power_limit';
-  return resolveDeviceStartPolicy(state.deviceStartPolicyMap, deviceId) === 'pels_only' ? 'smart_task_start' : 'none';
-};
-
 const withStartCondition = (lever: ChargeTargetLever, status: string): string => (
   lever === 'smart_task_start' ? `${status} Only a smart task starts this charger.` : status
 );
@@ -202,7 +194,7 @@ export const initEvChargeTargetHandlers = (deps: {
           return nextSettings;
         },
         commit: (nextSettings) => {
-          state.evChargeTargetSettings = nextSettings;
+          publishChargeTargets(nextSettings);
           deps.refreshOpenDeviceDetail();
         },
         rollback: deps.refreshOpenDeviceDetail,

@@ -46,7 +46,7 @@ export const isSmartTaskCapable = (device: SettingsUiDeviceListItem): boolean =>
   supportsTemperatureAdjustments(device) || device.isEvCharger || supportsSmartTaskKind(device, 'energy')
 );
 
-export const countMainHomeJobs = (nowMs: number): MainHomeJobs => {
+export const countMainHomeJobs = (nowMs: number): Exclude<MainHomeJobs, { state: 'setup' }> => {
   if (state.deferredObjectiveSettingsReadState === 'unavailable') return { state: 'uncounted' };
   const managed = readMainHomeManagedDevices();
   if (managed.state !== 'ready' || readSetupRespondsToPrices() === null) return { state: 'uncounted' };

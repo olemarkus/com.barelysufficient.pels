@@ -3249,6 +3249,12 @@ warning cards are listed first and count among the banner's recommendations. Pre
 suggestions alone and `N recommendations` / `Review` for actual recommendations.
 Dismissal means “not relevant to me” and is retained.
 
+In Simulation after setup, a metered Main home with no configured job
+can replace the optional banner with `No device has a job yet.` and
+`Choose what PELS does`. A missing prerequisite takes precedence. Name
+the device, explain what it needs and link to that setting, e.g.
+`Finish charging setup`. Keep unrelated warnings and recommendations visible.
+
 ### Keep a device within Smart tasks
 
 A managed, switchable device with a current or past Smart task gets an Optional

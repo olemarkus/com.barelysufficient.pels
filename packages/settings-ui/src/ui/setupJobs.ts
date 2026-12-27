@@ -9,6 +9,7 @@ import { supportsPowerLimiting } from './deviceDetail/temperaturePolicy.ts';
 import { isLastResortConfigured } from './devicePowerSetup.ts';
 import { resolveUnreadPowerNeed, powerReadingWays } from './devicePowerNeed.ts';
 import { supportsTemperatureControlDevice, type SettingsUiDeviceListItem } from './deviceUtils.ts';
+import { describeChargeTargetJob } from './evChargeTargetFacts.ts';
 import { followsPrices } from './mainHomeDevices.ts';
 import { isMainPriceOnly } from './operatingMode.ts';
 import { describeSetupBatteryJob, resolveSetupBatteryGoal } from './setupBatteryPlan.ts';
@@ -46,6 +47,7 @@ const configuredJobs = (device: SettingsUiDeviceListItem, solar: SolarSetupActio
     !isMainPriceOnly() && supportsTemperatureControlDevice(device) ? 'Follows mode temperatures' : null,
     powerControlApplies(device) && canLimit ? 'Power-limit control on' : null,
     describeSetupBatteryJob(device, isSetupDeviceLimitable(id)),
+    isMainPriceOnly() ? null : describeChargeTargetJob(device),
     followsPrices(device) ? 'Price-based control on' : null,
     hasOpenSmartTask(id) ? 'Smart task set' : null,
     solarJob(solar),
@@ -58,6 +60,7 @@ const remainingSetup = (device: SettingsUiDeviceListItem): SetupJob => {
     return { kind: 'blocked', label: 'Review battery setup', focus: plan.focus, hint: plan.reason };
   }
   if (readSetupLimitsInForce() === null || readSetupRespondsToPrices() === null
+    || (device.isEvCharger && !isMainPriceOnly() && !state.evChargeTargetSettingsLoaded)
     || !state.priceOptimizationSettingsLoaded || state.deferredObjectiveSettingsReadState !== 'ready'
     || plan?.state === 'loading' || plan?.state === 'unavailable') {
     return { kind: 'unchecked' };
