@@ -27,7 +27,7 @@ function setup() {
     watch.observe(nowMs);
     return watch.followsOffer(ID, { offeredA, drawA });
   };
-  return { hold, watch };
+  return { hold, watch, answer: () => watch.answerOffer(ID, nowMs), now: () => nowMs };
 }
 
 describe('EvOfferResponseWatch', () => {
@@ -87,5 +87,43 @@ describe('EvOfferResponseWatch', () => {
     expect(hold(7, 5.25)).toBe(true);
     hold(7, 0, { evChargingState: 'plugged_out' });
     expect(hold(10, 7.5)).toBe(false);
+  });
+
+  it.each([
+    ['draws its full offer', 10, 12, 'taken'],
+    ['always takes 80 % of its offer and follows the raise', 8, 9.6, 'taken'],
+    ['stays capped at 10 A', 10, 10, 'refused'],
+  ])('answers a raise from 10 A to 12 A by a car that %s', (_case, at10, at12, kind) => {
+    const { hold, answer } = setup();
+    hold(10, at10);
+    hold(12, at12);
+    expect(answer()).toEqual({ kind });
+  });
+
+  it('holds its answer to a raise until the car has had its time', () => {
+    const { hold, answer, now } = setup();
+    hold(10, 10);
+    hold(12, 10, {}, 0);
+    expect(answer()).toEqual({ kind: 'settling', settlesAtMs: now() + EV_OFFER_SETTLE_MS });
+  });
+
+  it('refuses nothing it cannot judge, and waits for a second offer to judge a car that draws less', () => {
+    const lowered = setup();
+    lowered.hold(12, 10);
+    lowered.hold(10, 8);
+    expect(lowered.answer()).toEqual({ kind: 'taken' });
+
+    const unmetered = setup();
+    unmetered.hold(10, 10, { chargerPhaseCurrentsA: undefined });
+    unmetered.hold(12, 10, { chargerPhaseCurrentsA: undefined });
+    expect(unmetered.answer()).toEqual({ kind: 'no_verdict' });
+
+    const fullFirstOffer = setup();
+    fullFirstOffer.hold(12, 12);
+    expect(fullFirstOffer.answer()).toEqual({ kind: 'taken' });
+
+    const lessOnFirstOffer = setup();
+    lessOnFirstOffer.hold(12, 6);
+    expect(lessOnFirstOffer.answer()).toEqual({ kind: 'unanswered' });
   });
 });

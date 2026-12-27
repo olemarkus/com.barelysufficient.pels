@@ -11,7 +11,7 @@ import type { EvCarLinkEvent } from '../evCarLinkEvents';
 import type {
   AdapterUnavailableStatus, AssociatedCarSnapshot, CarConfirmation,
 } from '../../../packages/contracts/src/types';
-import type { CarLinkCarStatus, CarLinkDiagnostics } from '../../ports/carLinkDiagnostics';
+import type { CarLinkCarStatus, CarLinkConnection, CarLinkDiagnostics } from '../../ports/carLinkDiagnostics';
 import type { CarIdentificationState } from '../../../packages/contracts/src/evCarLink';
 import { EV_CAR_LINK_COINCIDENCE_WINDOW_MS } from '../evCarLink';
 import type { TransportSnapshotStore } from './transportSnapshotStore';
@@ -451,10 +451,10 @@ export function createEvCarAssociationControl(
         observe(nowMs);
     }
 
-    /** When the probe saw this charger's current connection start; absent when it is not plugged in. */
-    const connectedAtMs = (chargerId: string): number | undefined => probe.waitReports.connection(chargerId)?.atMs;
+    /** When and how the probe saw this charger's current connection start; absent when it is not plugged in. */
+    const connection = (chargerId: string): CarLinkConnection | undefined => probe.waitReports.connection(chargerId);
 
-    return { isWaiting, connectedAtMs, identificationState, diagnostics, confirm, observe, tick, clear };
+    return { isWaiting, connection, identificationState, diagnostics, confirm, observe, tick, clear };
 }
 
 function connectionEnded(snapshots: TransportSnapshotStore, chargerId: string): boolean {

@@ -209,7 +209,7 @@ export class DeviceTransport {
     clearCarConfirmation(chargerId: string): void { this.carAssociationControl.clear(chargerId, Date.now()); }
 
     isWaitingForCarAssociation(chargerId: string): boolean { return this.carAssociationControl.isWaiting(chargerId); }
-    readChargerConnectedAtMs(id: string): number | undefined { return this.carAssociationControl.connectedAtMs(id); }
+    readChargerConnection(id: string) { return this.carAssociationControl.connection(id); }
     readStateOfChargeSessionHigh(id: string): number | undefined { return this.snapshotStore.readSessionHigh(id); }
 
     getCarIdentificationState(chargerId: string, nowMs: number): CarIdentificationState {

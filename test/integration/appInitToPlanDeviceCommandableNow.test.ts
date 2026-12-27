@@ -15,6 +15,7 @@ import { toPlanDevice } from '../../setup/appInit';
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import type { AppContext } from '../../lib/app/appContext';
 import type { EvObservedProbe, TargetDeviceSnapshot } from '../../packages/contracts/src/types';
+import type { CarLinkConnection } from '../../lib/ports/carLinkDiagnostics';
 
 const FIXED_NOW = new Date('2026-05-26T12:00:00Z').getTime();
 
@@ -62,8 +63,8 @@ describe('toPlanDevice — commandableNow producer wiring', () => {
 
   it('gives the reachability projection an EV charger\'s connection start, and no other device\'s', () => {
     const ctx = ctxAtFixedNow();
-    (ctx.deviceManager as unknown as { readChargerConnectedAtMs: (id: string) => number | undefined })
-      .readChargerConnectedAtMs = () => FIXED_NOW - 60_000;
+    (ctx.deviceManager as unknown as { readChargerConnection: (id: string) => CarLinkConnection | undefined })
+      .readChargerConnection = () => ({ atMs: FIXED_NOW - 60_000, seen: 'plug_in' });
     const inputs: unknown[] = [];
     const options = {
       surplusPostureEnabled: true,
