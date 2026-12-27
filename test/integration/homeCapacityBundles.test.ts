@@ -1677,6 +1677,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     const stopSettingsHandler = registerSettingsHandler(
       rig.ctx,
       () => getHomeModeCatalogForTest(rig.ctx).getOperatingMode(),
+      () => {},
       () => rig.registry,
       () => {},
       () => {},
@@ -1716,6 +1717,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     const stopSettingsHandler = registerSettingsHandler(
       rig.ctx,
       () => getHomeModeCatalogForTest(rig.ctx).getOperatingMode(),
+      () => {},
       () => rig.registry,
       () => {},
       () => {},

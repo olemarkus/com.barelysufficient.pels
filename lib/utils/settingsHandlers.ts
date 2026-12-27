@@ -112,6 +112,7 @@ export type SettingsHandlerDeps = {
    */
   rebuildPlanFromCache: (settingsSource: string, scope?: 'price_only') => Promise<void>;
   refreshTargetDevicesSnapshot: () => Promise<void>;
+  persistFilledModeTargets: () => void;
   getCapacitySettings: () => CapacitySettings;
   dailyBudget: BudgetSettingsReactions;
   priceService: PriceServiceLike;
@@ -626,19 +627,14 @@ function buildMiscSettingsHandlers(deps: SettingsHandlerDeps): SettingsHandlerMa
 
 async function handleModeTargetsChange(deps: SettingsHandlerDeps): Promise<void> {
   deps.loadCapacitySettings();
+  // The catalog changed. Seed any missing targets from accepted observations
+  // before the new plan can send a price-adjusted setpoint.
   try {
-    await deps.refreshTargetDevicesSnapshot();
-    await rebuildPlanFromSettings(deps, 'mode_targets');
+    deps.persistFilledModeTargets();
   } catch (error) {
-    settingsLogger.error({
-      event: 'mode_targets_snapshot_refresh_failed',
-      err: normalizeError(error),
-    });
-    await rebuildPlanFromSettings(deps, 'mode_targets_fallback');
+    settingsLogger.error({ event: 'mode_target_fill_failed', err: normalizeError(error) });
   }
-  // After the snapshot refresh (plan inputs read the same DeviceConfiguration
-  // and Observer values),
-  // so a sub-home's rebuild sees fresh device state alongside the new targets.
+  await rebuildPlanFromSettings(deps, 'mode_targets');
   deps.rebuildHomeRuntimePlansForModeChange();
 }
 

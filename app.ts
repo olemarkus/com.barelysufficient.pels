@@ -550,8 +550,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     updateDailyBudgetAndRecordCap: (options) => this.updateDailyBudgetAndRecordCap(options),
   });
   protected readonly smartTaskPayloads = new AppSmartTaskPayloads(this.context);
-  // The snapshot refresh's mode-target fill pass remembers which entries
-  // it already filled for the life of the process.
+  // Snapshot refreshes and mode edits share the record of entries already filled.
   private readonly modeDeviceTargetFill = createModeDeviceTargetFill(this.context);
   // The settings UI's per-home read: a closure over the registry handle, so the
   // registry itself never reaches the context.
@@ -567,6 +566,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   protected readonly serviceWiring: AppServiceWiring = new AppServiceWiring({
     ctx: this.context,
     homeModeCatalog: this.homeModeCatalog,
+    persistFilledModeTargets: () => this.modeDeviceTargetFill.persist(),
     reportActivePreparation: (occurrences) => this.scheduleService?.reportActivePreparation(occurrences),
     createHomeRuntimeRegistry: (membership) => createHomeRuntimeRegistryForApp(
       this, this.homeModeCatalog, membership, this.controlContests, this.meterMonthlyPeaks, this.alertsTimeline,

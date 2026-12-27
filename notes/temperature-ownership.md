@@ -107,9 +107,9 @@ a normal convergence.
 The per-mode target — one per (home, mode, device). **"This device has no target
 for this mode" is not a state the planner can be in.**
 The fill pass (`ModeDeviceTargetFill`, `lib/home/modeDeviceTargetFill.ts`) runs
-on the snapshot refresh, before the first plan of that cycle, and writes an entry
-for every device the planner will plan — seeded from the device's own current
-setpoint, so adopting it moves nothing the owner can see. Candidacy is the
+before planning on snapshot refreshes, Main mode switches and Main target
+edits. It seeds each planned device's missing target from the latest accepted
+setpoint. A mode change needs no Homey inventory read. Candidacy is the
 PLANNED set: the plan device's own `control.managed`, the same answer the
 planner filters on (`listModeTargetFillDevices` in `setup/appDeviceSupport.ts`).
 A device with no `managed_devices` entry is not managed, so it gets no entry

@@ -1242,13 +1242,19 @@ describe('Device plan snapshot', () => {
     const homePlan = plan.devices.find((d: { id: string }) => d.id === 'dev-1');
     expect(homePlan?.plannedTarget).toBe(19);
 
-    // Switch mode; settings listener should rebuild snapshot/plan.
+    // A mode switch and a target edit both take effect before the next meter sample.
     mockHomeyInstance.settings.set('operating_mode', 'Comfort');
     await flushPromises();
 
     plan = getLatestPlanSnapshotForTests();
     const comfortPlan = plan.devices.find((d: { id: string }) => d.id === 'dev-1');
     expect(comfortPlan?.plannedTarget).toBe(21);
+
+    mockHomeyInstance.settings.set('mode_device_targets', { Home: { 'dev-1': 19 }, Comfort: { 'dev-1': 22 } });
+    await flushPromises();
+
+    plan = getLatestPlanSnapshotForTests();
+    expect(plan.devices.find((d: { id: string }) => d.id === 'dev-1')?.plannedTarget).toBe(22);
   });
 
   it('keeps device shed until headroom exceeds restore margin', async () => {

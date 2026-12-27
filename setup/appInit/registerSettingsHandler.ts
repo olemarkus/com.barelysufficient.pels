@@ -25,6 +25,7 @@ import { startSoleMeterAdoption } from '../soleMeterAdoption';
 export function registerSettingsHandler(
   ctx: AppContext,
   getHomeOperatingMode: () => string,
+  persistFilledModeTargets: () => void,
   getHomeRuntimeRegistry: () => HomeRuntimeRegistry | undefined,
   requestMainAuthorityRecovery: (timing?: 'scheduled' | 'immediate') => void,
   observeOwnershipConfigurationChanged: () => void,
@@ -67,6 +68,7 @@ export function registerSettingsHandler(
       requestMainAuthorityRecovery('immediate');
     },
     loadCapacitySettings: ctx.loadCapacitySettings,
+    persistFilledModeTargets,
     syncGridTariffSelection: () => {
       syncGridTariffSelection();
       ctx.loadCapacitySettings();

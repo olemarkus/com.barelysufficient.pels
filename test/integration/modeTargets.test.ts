@@ -152,15 +152,21 @@ describe('Mode device targets', () => {
     mockHomeyInstance.settings.set('operating_mode', 'Home');
     mockHomeyInstance.settings.set('controllable_devices', { 'dev-1': true });
     mockHomeyInstance.settings.set('managed_devices', { 'dev-1': true });
-    mockHomeyInstance.settings.set('mode_device_targets', { Home: {}, Away: {} });
+    mockHomeyInstance.settings.set('mode_device_targets', { Home: {} });
 
     const app = createApp();
     await app.onInit();
     await app.refreshTargetDevicesSnapshot({ fast: true, recordHomeyEnergySample: false });
 
-    expect(mockHomeyInstance.settings.get('mode_device_targets')).toEqual({
-      Home: { 'dev-1': 21 },
-      Away: { 'dev-1': 21 },
+    expect(mockHomeyInstance.settings.get('mode_device_targets')).toEqual({ Home: { 'dev-1': 21 } });
+
+    // A new mode needs a durable baseline immediately, before the next refresh.
+    mockHomeyInstance.settings.set('mode_device_targets', { Home: { 'dev-1': 21 }, Away: {} });
+    await vi.waitFor(() => {
+      expect(mockHomeyInstance.settings.get('mode_device_targets')).toEqual({
+        Home: { 'dev-1': 21 },
+        Away: { 'dev-1': 21 },
+      });
     });
 
     mockHomeyInstance.settings.set('mode_device_targets', { Home: {}, Away: { 'dev-1': 21 } });
