@@ -186,6 +186,29 @@ test('a Flow meter home waiting for solar is told how the Flow must report it', 
   await expect(header.getByText('Check meter', { exact: true })).toBeVisible();
 });
 
+test('an idle metered home can choose a job from Review or deliberately stay in Simulation', async ({ page }, testInfo) => {
+  await seed(page, 'NL', true, true, 'flow', {
+    managed_devices: { 'setup-pump': true }, controllable_devices: { 'setup-pump': true }, capacity_enabled: false,
+  });
+  await page.goto('/');
+  await page.locator('#simulation-disable-button').click();
+  const review = page.locator('#setup-review-root');
+  const primary = review.locator('md-filled-button');
+  await expect(primary).toHaveText('Choose what PELS does');
+  await expect(review.getByRole('button', { name: 'Start managing' })).toBeEnabled();
+  for (const width of [320, 480]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await review.screenshot({ path: testInfo.outputPath(`choose-goals-${width}.png`) });
+  }
+  await primary.click();
+  await expect(page).toHaveURL(/setup=goals/);
+  await page.locator('#devices-panel .setup-journey').getByRole('button', { name: 'Review setup' }).click();
+  await expect(primary).toHaveText('Choose what PELS does');
+  await review.getByRole('button', { name: 'Keep simulating' }).click();
+  expect(await stored(page, 'capacity_dry_run')).toBe(true);
+});
+
 test('one solar device can be configured without prices and the action reaches its existing control', async ({ page }) => {
   await seed(page, 'NL', true);
   await page.goto('/?page=settings/devices&setup=devices');

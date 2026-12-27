@@ -1,4 +1,4 @@
-import { resolveSetupGuidance } from '../setupGuidance.ts';
+import { resolveSetupGuidance, type SetupGuidance } from '../setupGuidance.ts';
 import type { SetupDevice } from '../setupJobs.ts';
 import type { DeviceDetailFocus } from '../cardActivation.ts';
 import { nextSetupStep, type SetupPath } from '../setupPathModel.ts';
@@ -413,22 +413,13 @@ export type SetupReviewDevice = SetupDevice & {
   status: string | null; configuration: readonly string[];
 };
 
-export const resolveReviewNoJobNote = (
-  devices: readonly SetupReviewDevice[],
-  hasGoalActions: boolean,
-): string | null => {
-  const guidance = resolveSetupGuidance(devices, hasGoalActions);
+export const resolveReviewNoJobNote = (guidance: SetupGuidance): string | null => {
   if (guidance.kind === 'configured' || guidance.kind === 'unchecked') return null;
   if (guidance.kind === 'blocked') return 'No device has a job PELS can act on yet. Complete device setup first.';
   return guidance.kind === 'goals'
     ? 'No device has a job yet, so PELS has nothing to control. Choose what PELS does to give one a job.'
     : 'No device has a job yet, so PELS has nothing to control. Turn on a power limit, '
       + 'or manage a device that can follow prices, take a Smart task or use solar.';
-};
-
-const ReviewNoJobNote = ({ devices, hasGoalActions }: { devices: readonly SetupReviewDevice[]; hasGoalActions: boolean }) => {
-  const note = resolveReviewNoJobNote(devices, hasGoalActions);
-  return note === null ? null : <p class="pels-notice-info" data-setup-review="no-job">{note}</p>;
 };
 
 export type SetupReviewProps = {
@@ -465,8 +456,22 @@ const PreviewDetails = (props: SetupReviewProps & { path: SetupPath }) => {
     ? <p class="pels-card-supporting">Higher-priority devices keep running longest.</p> : null;
 };
 
+const reviewButtons = (props: SetupReviewProps & { path: SetupPath }, guidance: SetupGuidance) => {
+  const guide = props.path.simulating && !props.path.priceOnly && !nextSetupStep(props.path);
+  const choose = guide && guidance.kind === 'goals' && props.onChooseGoals;
+  const primaryDeviceId = guide && guidance.kind === 'blocked' && props.onOpenDevice ? guidance.deviceId : null;
+  return {
+    ChooseButton: choose ? MdFilledButton : MdTextButton,
+    StartButton: choose || primaryDeviceId !== null ? MdTextButton : MdFilledButton,
+    primaryDeviceId,
+  };
+};
+
 const ReviewPanel = (props: SetupReviewProps & { path: SetupPath }) => {
   const complete = !nextSetupStep(props.path);
+  const guidance = resolveSetupGuidance(props.devices, props.hasGoalActions);
+  const note = resolveReviewNoJobNote(guidance);
+  const { ChooseButton, StartButton, primaryDeviceId } = reviewButtons(props, guidance);
   return (
     <section class="pels-surface-card setup-journey">
       <h3 class="plan-card__title">{props.path.simulating ? 'Simulation mode is on' : 'Simulation mode is off'}</h3>
@@ -481,41 +486,47 @@ const ReviewPanel = (props: SetupReviewProps & { path: SetupPath }) => {
         ))}
       </dl>
       <PreviewDetails {...props} />
-      {props.devices.map((device) => (
-        <div class="setup-journey__review-device" data-device-id={device.id} key={device.id}>
-          <strong>{device.name}</strong>
-          {device.configuration.map((line) => <p class="pels-card-supporting" key={line}>{line}</p>)}
-          {device.job.kind !== 'unchecked' && <p class="pels-card-supporting">
-            {device.job.kind === 'configured' ? device.job.description : 'Nothing for PELS to do yet'}
-          </p>}
-          {device.job.kind === 'blocked' && <p class="pels-card-supporting">{device.job.hint}</p>}
-          {device.status && <p class="pels-card-supporting">{device.status}</p>}
-          {device.job.kind === 'blocked' && props.onOpenDevice && (
-            <MdTextButton type="button" disabled={props.busy}
-              onClick={() => device.job.kind === 'blocked' && props.onOpenDevice?.(device.id, device.job.focus)}>
-              {device.job.label}
-            </MdTextButton>
-          )}
-        </div>
-      ))}
+      {props.devices.map((device) => {
+        const { job } = device;
+        const DeviceButton = device.id === primaryDeviceId ? MdFilledButton : MdTextButton;
+        return (
+          <div class="setup-journey__review-device" data-device-id={device.id} key={device.id}>
+            <strong>{device.name}</strong>
+            {device.configuration.map((line) => <p class="pels-card-supporting" key={line}>{line}</p>)}
+            {(job.kind === 'none' || job.kind === 'configured') && <p class="pels-card-supporting">
+              {job.kind === 'configured' ? job.description : 'Nothing for PELS to do yet'}
+            </p>}
+            {job.kind === 'blocked' && <p class="pels-card-supporting">{job.hint}</p>}
+            {device.status && <p class="pels-card-supporting">{device.status}</p>}
+            {job.kind === 'blocked' && props.onOpenDevice && (
+              <DeviceButton type="button" disabled={props.busy}
+                onClick={() => props.onOpenDevice?.(device.id, job.focus)}>
+                {job.label}
+              </DeviceButton>
+            )}
+          </div>
+        );
+      })}
       {props.path.offersEvCharger && (
         <MdTextButton type="button" data-settings-target="devices" data-setup-journey="devices">
           Choose an EV charger (optional)
         </MdTextButton>
       )}
-      <ReviewNoJobNote devices={props.devices} hasGoalActions={props.hasGoalActions} />
+      {note && <p class="pels-notice-info" data-setup-review="no-job">{note}</p>}
       {props.onChooseGoals && (
         <div class="setup-recommendation-card__actions">
-          <MdTextButton type="button" disabled={props.busy} onClick={props.onChooseGoals}>Choose what PELS does</MdTextButton>
+          <ChooseButton type="button" disabled={props.busy} onClick={props.onChooseGoals}>
+            Choose what PELS does
+          </ChooseButton>
         </div>
       )}
       {props.solarNote && <p class="pels-notice-info">{props.solarNote}</p>}
       {props.error && <p role="alert" class="pels-notice-warning">{props.error}</p>}
       <div class="setup-recommendation-card__actions">
         {complete && props.path.simulating && (
-          <MdFilledButton type="button" disabled={props.busy || props.previewPending} onClick={props.onStart}>
+          <StartButton type="button" disabled={props.busy || props.previewPending} onClick={props.onStart}>
             {props.busy ? 'Starting…' : 'Start managing'}
-          </MdFilledButton>
+          </StartButton>
         )}
         {!complete && <MdFilledButton type="button" disabled={props.busy} onClick={props.onContinue}>Continue setup</MdFilledButton>}
         <MdTextButton type="button" data-settings-target="overview" disabled={props.busy}>
