@@ -40,8 +40,8 @@ const priceSourceCurrency = (
   return null;
 };
 
-/** Clear the target before a tariff/source change can apply it to a different contract. */
-export const saveWithoutPeakHoursTarget = async (write: () => Promise<void>): Promise<void> => {
+/** The confirmed switch away from Sweden turns the lower target off, as its dialog says. */
+const saveWithoutPeakHoursTarget = async (write: () => Promise<void>): Promise<void> => {
   const saved = resolveCapacityTariffSelection(await getSettingFresh(CAPACITY_TARIFF));
   if (saved?.kind !== 'peakHours') { await write(); return; }
   await setSetting(CAPACITY_TARIFF, { kind: 'none' });

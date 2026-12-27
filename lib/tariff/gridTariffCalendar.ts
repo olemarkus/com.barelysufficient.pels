@@ -30,6 +30,8 @@ export type GridTariffVersion = TariffVersionIdentity & {
   power: PowerFacet;
   energy: EnergyFacet;
   household: boolean;
+  /** The company's own codes for this version, used to recognise it after a rename. */
+  productCodes: readonly string[];
 };
 export type PeakHoursTariffVersion = TariffVersionIdentity & PowerFacet;
 
@@ -280,11 +282,12 @@ function parseVersion(
 ): GridTariffVersion {
   const household = householdConnection(catalogueDescription(tariff.description))
     ?? householdConnection(identity.tariffName) ?? false;
+  const productCodes = hasTariffName(tariff.product) ? [tariff.product] : [];
   if (tariff.timeZone !== SWEDISH_TIME_ZONE) {
-    return { ...identity, household, power: { state: 'unsupported' }, energy: { state: 'unsupported' } };
+    return { ...identity, household, productCodes, power: { state: 'unsupported' }, energy: { state: 'unsupported' } };
   }
   return {
-    ...identity, household,
+    ...identity, household, productCodes,
     power: identity.toMs - identity.fromMs <= MAX_POWER_VERSION_MS
       ? parsePowerFacet(tariff.powerPrice, identity, patterns) : { state: 'unsupported' },
     energy: parseEnergyFacet(tariff.energyPrice, identity, patterns),
@@ -358,6 +361,23 @@ function admitTariffRows(raw: unknown, companyOrgNo: string) {
   return { rows: [...byName.values()].flat(), skippedRows, droppedNames: dropped.size };
 }
 
+/** What PELS reads from a version. Its name, codes and description are not part of it. */
+export const tariffTerms = ({ power, energy }: GridTariffVersion): string => JSON.stringify([power, energy]);
+
+/** A company can publish one tariff twice under one name and period, with only
+ * the product code differing. Those rows are one version; differing rows stay
+ * apart, so their overlap still resolves to no version. */
+function mergeIdenticalVersions(versions: readonly GridTariffVersion[]): GridTariffVersion[] {
+  const merged = new Map<string, GridTariffVersion>();
+  for (const version of versions) {
+    const key = JSON.stringify([version.tariffName, version.fromMs, version.toMs, tariffTerms(version)]);
+    const held = merged.get(key);
+    merged.set(key, held
+      ? { ...held, productCodes: [...new Set([...held.productCodes, ...version.productCodes])] } : version);
+  }
+  return [...merged.values()];
+}
+
 /** Validate the selected network company's consumption versions; shared endpoints may serve other companies. */
 export function parseGridTariffCatalogue(
   raw: unknown, companyOrgNo: string, source: 'fetch' | 'restore' = 'fetch',
@@ -377,7 +397,9 @@ export function parseGridTariffCatalogue(
     });
   }
   // eslint-disable-next-line functional/immutable-data -- Sort the local parser result.
-  return versions.sort((a, b) => compareTextByCodeUnits(a.tariffName, b.tariffName) || a.fromMs - b.fromMs);
+  return mergeIdenticalVersions(versions).sort((a, b) => (
+    compareTextByCodeUnits(a.tariffName, b.tariffName) || a.fromMs - b.fromMs
+  ));
 }
 
 /** Offer current and future versions with at least one day of higher-priced hours. */
@@ -389,15 +411,16 @@ export function selectablePeakHoursTariffNames(versions: readonly GridTariffVers
 const CACHE_FORMAT = 'swedish-tariff-calendar-v2';
 
 /** The provider-shaped cache needs only the selected company's calendar fields. */
-export function projectGridTariffCache(raw: unknown, companyOrgNo: string, tariffName?: string) {
+export function projectGridTariffCache(raw: unknown, companyOrgNo: string, tariffNames?: readonly string[]) {
   const catalogue = record(raw);
   const tariffs = admitTariffRows(catalogue.tariffs, companyOrgNo).rows
-    .filter(({ identity }) => tariffName === undefined || identity.tariffName === tariffName)
+    .filter(({ identity }) => tariffNames === undefined || tariffNames.includes(identity.tariffName))
     .map(({ tariff }) => ({
       companyOrgNo: tariff.companyOrgNo,
       direction: tariff.direction,
       timeZone: tariff.timeZone,
       name: tariff.name,
+      product: tariff.product,
       description: catalogueDescription(tariff.description),
       validPeriod: tariff.validPeriod,
       powerPrice: tariff.powerPrice,
