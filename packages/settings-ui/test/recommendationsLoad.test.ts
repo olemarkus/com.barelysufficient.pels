@@ -139,9 +139,10 @@ const installSurfaces = () => {
 };
 
 const loadSubject = async (devices: SettingsUiDeviceDetailItem[]) => {
-  const [{ state }, recommendations] = await Promise.all([
+  const [{ state }, recommendations, overview] = await Promise.all([
     import('../src/ui/state.ts'),
     import('../src/ui/recommendations.ts'),
+    import('../src/ui/overviewSetup.ts'),
   ]);
   state.devicesLoaded = true;
   state.latestDevices = devices;
@@ -155,7 +156,7 @@ const loadSubject = async (devices: SettingsUiDeviceDetailItem[]) => {
     initRecommendationSurfaces: (
       navigation: Parameters<typeof recommendations.initRecommendationSurfaces>[0],
       retrySetupPath = async () => {},
-    ) => recommendations.initRecommendationSurfaces(navigation, retrySetupPath),
+    ) => recommendations.initRecommendationSurfaces(navigation, retrySetupPath, overview.readOverviewSetupAction),
   };
 };
 

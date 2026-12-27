@@ -107,21 +107,16 @@ import {
 } from './budgetRedesign.ts';
 import { initWeatherInsight } from './weatherInsight.ts';
 import {
-  initDeviceDetailHandlers,
-  closeDeviceDetail,
-  openDeviceDetailAt,
+  initDeviceDetailHandlers, closeDeviceDetail, openDeviceDetailAt,
   loadDeviceExpectedPowerOverrides,
   loadEvBoostSettings, loadEvChargingSessionSmoothingSettings,
-  loadEvChargeTargetSettings,
-  loadEvCarAssociations,
-  loadShedBehaviors,
-  loadTemperatureBoostSettings,
+  loadEvChargeTargetSettings, loadEvCarAssociations,
+  loadShedBehaviors, loadTemperatureBoostSettings,
 } from './deviceDetail/index.ts';
 import {
-  initRecommendationSurfaces,
-  loadRecommendationData,
-  refreshRecommendationSurfaces,
+  initRecommendationSurfaces, loadRecommendationData, refreshRecommendationSurfaces,
 } from './recommendations.ts';
+import { onOverviewSetupChange, readOverviewSetupAction } from './overviewSetup.ts';
 import { loadDeferredObjectiveSettings, readSmartTaskReport } from './deferredObjectiveSettings.ts';
 import { loadDeviceControlProfiles } from './deviceControlProfiles.ts';
 import {
@@ -495,17 +490,22 @@ const loadInitialData = async (bootstrap: SettingsUiBootstrap | null) => {
   }
 };
 
+const initRecommendations = () => {
+  initRecommendationSurfaces({
+    openPanel: showTab,
+    openDevice: openDeviceDetailAt,
+    useQuarterHour: () => saveCapacityPeriodSettings(15),
+  }, retrySetupPathReads, readOverviewSetupAction);
+  onOverviewSetupChange(refreshRecommendationSurfaces);
+};
+
 const initializeBootHandlers = () => {
   initTooltips();
   initExternalLinks();
   initWebAppAddressCopy();
   initDebouncedSaveFlush();
   initRealtimeListeners();
-  initRecommendationSurfaces({
-    openPanel: showTab,
-    openDevice: openDeviceDetailAt,
-    useQuarterHour: () => saveCapacityPeriodSettings(15),
-  }, retrySetupPathReads);
+  initRecommendations();
   initSmartTaskCreateController(showTab, keepPriceSourceForSetupTask);
   initSchedulesNavigation(showTab, closeDeviceDetail);
   initSetupJourney();
