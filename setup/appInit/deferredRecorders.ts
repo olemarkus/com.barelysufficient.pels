@@ -172,7 +172,7 @@ export const buildDeferredObjectiveDeviceWriteDeps = (
     // its deps here, so no caller can accidentally collapse the two states.
     resolveDeviceHomeScope: (deviceId) => resolveSmartTaskHomeScope(ctx, deviceId),
     validateUserGoal: bindSmartTaskWriteCheck<PlanInputSnapshotDevice>({
-      findPlanInputDevice: (deviceId) => ctx.getPlanInputSnapshot('smart_task_eligibility')
+      findPlanInputDevice: (deviceId) => ctx.getPlanInputSnapshot()
         .find((entry) => entry.id === deviceId),
       isRuntimePlanned: isRuntimePlannedDevice,
       isPickerDevice: (deviceId) => ctx.getUiPickerDevices().some((entry) => entry.id === deviceId),

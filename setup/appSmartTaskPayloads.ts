@@ -56,7 +56,6 @@ export class AppSmartTaskPayloads {
         const objectiveKind = resolveDefaultSmartTaskKind({
           ...device,
           temperatureControlDisabled: undefined,
-          temperatureAdjustmentsDisabled: undefined,
         });
         if (objectiveKind === null) continue;
         // Enrich device identity once at this producer boundary.

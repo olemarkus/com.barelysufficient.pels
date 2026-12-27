@@ -1026,4 +1026,4 @@ export type PlanDeviceStrippedKey =
   | 'carConfirmation' | 'carCurrentRangeUnavailable' | 'chargerPhaseCurrentsA' | 'chargerSessionDrawPhases'
   | 'evChargingState' | 'manualFlowSteppedLoad' | 'measuredPowerKw' | 'nativeRelayMeter' | 'powerSetupRequirement'
   | 'measuredPowerIsDirectMeasurement' | 'setpointShedFloorC' | 'steppedLoadProfile' | 'targetPowerConfig'
-  | 'temperature' | 'temperatureAdjustmentsDisabled' | 'temperatureControlDisabled' | 'thermostatMode';
+  | 'temperature' | 'temperatureControlDisabled' | 'thermostatMode';

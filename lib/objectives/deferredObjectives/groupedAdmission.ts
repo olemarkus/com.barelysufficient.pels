@@ -86,7 +86,7 @@ function resolvePreparationPosture(
     const { objective } = goal;
     if (objective.kind !== 'temperature' || !objective.preparation || objective.targetTemperatureC !== targetC
       || first && first.target.atMs <= objective.deadlineAtMs) continue;
-    const decision = resolveModePreparationAdmission(goal.diagnostic, device, nowMs)?.decision;
+    const decision = resolveModePreparationAdmission(goal.diagnostic, device, nowMs);
     if (decision?.kind === 'mode_preparation' && decision.temperature.kind === 'claimed') first = decision.temperature;
   }
   return first;
@@ -127,15 +127,4 @@ export function resolveGroupedAdmission(
     ...resolveStepCeiling(action, device, group),
     ...(device.controlModel === 'binary_power' ? { releaseIntent: 'binary_restore' } : {}),
   };
-}
-
-/** Only ordinary standing preparation may authorize an update-mode setpoint write. */
-export function groupedStandingPreparationEnd(
-  action: CurrentDeviceAction | undefined, decision: DeferredAdmissionDecision,
-): number | undefined {
-  if (decision.kind !== 'planned' || !action) return undefined;
-  const { sponsor, witness, permissions } = action;
-  if (sponsor !== undefined || witness !== undefined
-    || permissions.budgetExempt || permissions.limitLowerPriority || permissions.pauseLowerPriority) return undefined;
-  return decision.modePreparationTemperature?.target.targetC === action.target.targetC ? action.endMs : undefined;
 }

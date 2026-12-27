@@ -39,8 +39,7 @@ export const createDeviceControlHelpers = (
     (deviceId) => ctx.observer.getObservedRecord(deviceId),
     (deviceId) => ctx.deviceControlSettings.isTemperatureControlDisabled(
       deviceId, ctx.deviceReads.descriptor(deviceId),
-    ),
-    (deviceId) => ctx.observedTemperatureModeUpdates.allowsAutomaticAdjustments(deviceId));
+    ));
   return {
     getSteppedLoadProfile: control.getSteppedLoadProfile.bind(control),
     describeTargetPowerReachability: reachabilityOwner.describe.bind(reachabilityOwner),

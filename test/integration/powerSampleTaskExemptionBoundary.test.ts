@@ -6,6 +6,7 @@ import type { DeferredObjectiveRoster } from '../../packages/contracts/src/defer
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { createCommittedTaskPlanning } from '../helpers/committedTaskPlanning';
 import { DeferredObjectiveDecorationController } from '../../lib/objectives/deferredObjectives';
+import { resolveGoalSetpointC } from '../../lib/thermostat/temperatureSetpoints';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import type { PlanEngine } from '../../lib/plan/planEngine';
 import type { PlanService } from '../../lib/plan/planService';
@@ -92,7 +93,7 @@ const buildHarness = (controllable: boolean, decisionDelayMs = 0, authorityEndsA
     getDeliveredEnergyKWh: noDeliveredEnergy,
   });
   planning.settle({ devices: [device], dailyBudgetSnapshot: null, nowTs: START_MS }, settings);
-  const controller = new DeferredObjectiveDecorationController(planning.source, () => settings, () => false);
+  const controller = new DeferredObjectiveDecorationController(planning.source, () => settings, () => false, resolveGoalSetpointC);
   const guard = createTestCapacityGuard({ homeId: 'main' });
   const scheduler = partialDouble<PlanRebuildScheduler>({
     request: () => {

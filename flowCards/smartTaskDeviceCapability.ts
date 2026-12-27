@@ -5,7 +5,6 @@ import { supportsSmartTaskKind } from '../packages/shared-domain/src/smartTaskDe
 // settable target (thermostats, water heaters, etc.).
 export const supportsTemperatureObjective = (device: DecoratedDeviceSnapshot): boolean => (
   device.temperatureControlDisabled !== true
-  && device.temperatureAdjustmentsDisabled !== true
   && (device.deviceType === 'temperature' || device.targets.length > 0)
 );
 

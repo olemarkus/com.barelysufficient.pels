@@ -5,6 +5,7 @@ import { confirmTemperatureControlChange, turnsOffTemperatureAdjustments } from 
 import { TEMPERATURE_CONTROL_MODES } from '../../../../shared-domain/src/settings/settingsKeys.ts';
 import {
   blocksTemperatureSmartTasks,
+  isTemperatureControlMode,
   readTemperatureControlModes,
   resolveTemperatureControlMode,
   temperatureControlDisabledDevices,
@@ -30,10 +31,12 @@ const HINTS: Record<TemperatureControlMode, string> = {
   mode: 'PELS uses the current mode’s target and adjusts it for prices and power limits. '
     + 'If the temperature changes elsewhere, PELS returns it to this target.',
   external: 'PELS keeps new temperature settings. Other power controls work if this device has them. '
-    + 'If PELS has changed the target, it stays there until you adjust it.',
+    + 'If PELS has changed the target, it stays there until you adjust it. '
+    + 'With this choice the device cannot take a Smart task.',
   update_mode: 'Temperature changes on the device, in Homey, or from another app or Flow '
     + 'are saved as this device’s target in the current mode. PELS uses saved targets when modes change. '
-    + 'Price and solar temperature adjustments are not applied.',
+    + 'Price and solar temperature adjustments are not applied. '
+    + 'While a Smart task controls this device, a change made outside PELS is not saved.',
   hold_until_change: 'PELS keeps temperature changes made on the device, in Homey, or from another app or Flow. '
     + 'Normal control resumes when the price level or mode changes.',
 };
@@ -61,12 +64,14 @@ export const syncTemperatureControlDisabledRow = (device: SettingsUiDeviceDetail
   selectEl.value = selected;
   selectEl.disabled = pendingSelections.has(id);
   const hasTask = hasActiveDeadlineObjective(id);
-  for (const value of ['external', 'update_mode']) {
-    selectEl.querySelector(`[value="${value}"]`)?.toggleAttribute('disabled', hasTask && selected !== value);
+  for (const option of selectEl.querySelectorAll<HTMLElement>('md-select-option')) {
+    const value = option.getAttribute('value');
+    option.toggleAttribute('disabled', hasTask && isTemperatureControlMode(value) && value !== selected
+      && blocksTemperatureSmartTasks(value));
   }
   syncPowerHint(device, selected);
   if (hintEl) hintEl.textContent = temperatureHint(id, selected);
-  if (smartTaskHintEl) smartTaskHintEl.hidden = !hasTask || selected === 'external';
+  if (smartTaskHintEl) smartTaskHintEl.hidden = !hasTask || blocksTemperatureSmartTasks(selected);
 };
 
 type HandlerDeps = {

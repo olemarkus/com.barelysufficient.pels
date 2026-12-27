@@ -41,7 +41,7 @@ describe('resolved device control projection', () => {
       ...snapshot,
       reportedStepId: 'max', reportedStepPowerW: 3000, reportedStepObservedAtMs: 1500,
       expectedPowerKw: 2.2, expectedPowerSource: 'manual' as const,
-    }, store, false, false);
+    }, store, false);
 
     expect(decorated).toMatchObject({
       reportedStepId: 'max', selectedStepId: 'max', desiredStepId: 'low',
@@ -56,7 +56,7 @@ describe('resolved device control projection', () => {
     const { store } = steppedStoresForTest();
     const decorated = decorateSnapshotWithDeviceControl({
       ...snapshot, binaryControl: { on: true }, measuredPowerKw: 3, selectedStepId: 'max',
-    }, store, false, false);
+    }, store, false);
 
     expect(decorated).toMatchObject({ selectedStepId: 'low', planningPowerKw: 1.25 });
     expect(decorated.reportedStepId).toBeUndefined();
@@ -72,7 +72,7 @@ describe('resolved device control projection', () => {
       ...snapshot, binaryControl: { on: true }, controlAdapter: {
         activationEnabled: true, currentActionEpoch: 3,
       },
-    }, store, false, false);
+    }, store, false);
     expect(decorated).toMatchObject({ selectedStepId: 'low', planningPowerKw: 1.25, binaryControl: { on: true } });
     expect(decorated.reportedStepId).toBeUndefined();
   });
@@ -81,7 +81,7 @@ describe('resolved device control projection', () => {
     const { store } = steppedStoresForTest();
     const decorated = decorateSnapshotWithDeviceControl({
       ...snapshot, steppedLoadProfile: undefined, controlModel: 'binary_power',
-    }, store, false, false);
+    }, store, false);
 
     expect(decorated.controlModel).toBe('binary_power');
     expect(decorated.steppedLoadProfile).toBeUndefined();

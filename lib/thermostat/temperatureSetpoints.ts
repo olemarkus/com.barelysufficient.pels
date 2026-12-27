@@ -257,6 +257,20 @@ function resolvePreparationTemperature(
   };
 }
 
+/**
+ * The setpoint this owner writes for a goal's temperature: a standing goal's
+ * minimum, rounded on the device's grid toward more demand, or a borrowed goal's
+ * bound, rounded toward less. The Smart task's temperature claim records exactly
+ * this value, so the write fence admits what is written.
+ */
+export function resolveGoalSetpointC(
+  direction: ThermalDirection,
+  target: ReturnType<typeof getPrimaryTargetCapability>,
+  goal: GoalTemperatureIntent,
+): number {
+  return quantizeDemandTarget(direction, target, goal.targetC, goal.authority === 'borrowed' ? 'release' : 'demand');
+}
+
 function composeTemperatureTargets(
   direction: ThermalDirection,
   target: ReturnType<typeof getPrimaryTargetCapability>,
@@ -266,7 +280,7 @@ function composeTemperatureTargets(
 ) {
   const normalize = (value: number) => normalizeTargetCapabilityValue({ target, value });
   if (goal?.authority === 'borrowed') {
-    const boundC = quantizeDemandTarget(direction, target, goal.targetC, 'release');
+    const boundC = resolveGoalSetpointC(direction, target, goal);
     // Capability changes can leave no permitted step. Keep the observed target
     // to produce no command, including a configured setpoint limit.
     const unavailable = setpointAddsDemand(direction, goal.targetC, boundC);
@@ -280,7 +294,7 @@ function composeTemperatureTargets(
       },
     };
   }
-  const floorC = goal && quantizeDemandTarget(direction, target, goal.targetC, 'demand');
+  const floorC = goal && resolveGoalSetpointC(direction, target, goal);
   const withFloor = (value: number) => (
     floorC === undefined ? value : moreDemandingSetpoint(direction, value, floorC)
   );

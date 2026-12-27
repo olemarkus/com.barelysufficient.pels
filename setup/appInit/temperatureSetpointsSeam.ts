@@ -1,5 +1,5 @@
 import {
-  createTemperatureSetpointResolver, type TemperatureIntentReads,
+  createTemperatureSetpointResolver, resolveGoalSetpointC, type TemperatureIntentReads,
 } from '../../lib/thermostat/temperatureSetpoints';
 import { readActiveTemperatureOverride } from '../../lib/overrides/deviceOverrides';
 import type { PrepareTemperatureSetpoints } from '../../packages/planner-types/src/temperaturePlanningCycle';
@@ -13,12 +13,17 @@ import type { HomeScope } from '../homeRuntime/homeScope';
  * through unchanged, and no value is looked at here.
  *
  * The temperature-override read is bound here too, for the resolver, the write
- * fence and the smart-task lanes, so its owner is named in this one file.
+ * fence and the smart-task lanes, so its owner is named in this one file. The
+ * goal setpoint the Smart task controller records for its claim passes through
+ * here for the same reason.
  *
  * A file of its own for one reason: the setup-boundary check budgets how many
  * domain peers each wiring file names, and `createPlanEngine.ts` is at its
  * budget. Naming `lib/thermostat` here keeps that file's count where it was.
  */
+/** The setpoint the thermostat owner writes for a goal's temperature, for the Smart task's claim. */
+export { resolveGoalSetpointC };
+
 /** A device's temperature override while it is in force, read through the key's owner. */
 export const bindTemporaryTemperatureRead = (
   settings: SettingsPort,

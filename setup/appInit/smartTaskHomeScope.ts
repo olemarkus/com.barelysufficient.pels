@@ -86,7 +86,7 @@ export const readCreateSmartTaskCandidateDevices = (
   if (!membership) return { state: 'unavailable' };
   const planService = requirePlanService(ctx);
   return readCreateSmartTaskCandidates(
-    membership, ctx.getPlanInputSnapshot('smart_task_eligibility'), readModeTargetC, ctx.readUserObjectiveStore(),
+    membership, ctx.getPlanInputSnapshot(), readModeTargetC, ctx.readUserObjectiveStore(),
     (deviceId) => planService.readChargingPhaseControl(deviceId),
   );
 };

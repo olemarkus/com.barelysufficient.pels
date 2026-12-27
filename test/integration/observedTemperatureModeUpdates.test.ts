@@ -22,13 +22,13 @@ describe('observation-origin mode edits', () => {
     const readCommittedHomeId = vi.fn((): string | null => homeId);
     const isLimited = vi.fn(() => false);
     const readOverrideC = vi.fn((): number | null => null);
-    const readPreparedC = vi.fn((): number | null => null);
+    const readTaskC = vi.fn((): number | null => null);
     const service = new ObservedTemperatureModeUpdates(
       settings, resolveMode, () => true, reloadMain, () => [{ reloadModeCatalog: reloadArea }], (_id, value) => value,
-      isLimited, () => [], readOverrideC, readPreparedC,
+      isLimited, () => [], readOverrideC, readTaskC,
       readCommittedHomeId,
     );
-    return { settings, key, service, reloadMain, reloadArea, resolveMode, readCommittedHomeId, isLimited, readOverrideC, readPreparedC };
+    return { settings, key, service, reloadMain, reloadArea, resolveMode, readCommittedHomeId, isLimited, readOverrideC, readTaskC };
   };
 
   it('does not discard a hold when a fence query sees a different home', () => {
@@ -160,24 +160,24 @@ describe('observation-origin mode edits', () => {
     expect(settings.get(key)).toEqual({ Home: { heater: 22, other: 19 }, Away: { heater: 15 } });
   });
 
-  it('admits a prepared target without adopting thermostat changes during preparation', () => {
-    const { settings, key, service, readPreparedC, reloadMain } = start();
-    readPreparedC.mockReturnValue(21);
+  it('admits the target a Smart task holds without adopting thermostat changes while it holds', () => {
+    const { settings, key, service, readTaskC, reloadMain } = start();
+    readTaskC.mockReturnValue(21);
     expect(service.allowsTarget('heater', 21, 'plan')).toBe(true);
     service.accept(adjustment);
     expect(settings.get(key)).toEqual({ Home: { heater: 23.5, other: 19 }, Away: { heater: 15 } });
     expect(reloadMain).not.toHaveBeenCalled();
 
-    readPreparedC.mockReturnValue(null);
+    readTaskC.mockReturnValue(null);
     expect(service.allowsTarget('heater', 21, 'plan')).toBe(false);
     service.accept(adjustment);
     expect(settings.get(key)).toEqual({ Home: { heater: 22, other: 19 }, Away: { heater: 15 } });
   });
 
-  it('allows a manual hold to start while a preparation target is being commanded', () => {
-    const { settings, key, service, readPreparedC } = start();
+  it('allows a manual hold to start while a Smart task target is being commanded', () => {
+    const { settings, key, service, readTaskC } = start();
     settings.set('temperature_control_modes', { heater: 'hold_until_change' });
-    readPreparedC.mockReturnValue(26);
+    readTaskC.mockReturnValue(26);
     service.accept(adjustment);
     expect(service.hasManualTemperatureHold('heater')).toBe(true);
     expect(service.allowsTarget('heater', 26, 'plan')).toBe(false);

@@ -37,12 +37,10 @@ export function decorateSnapshotWithDeviceControl<T extends DeviceControlProject
   snapshot: T,
   store: SteppedCommandStore,
   temperatureControlDisabled: boolean,
-  temperatureAdjustmentsDisabled: boolean,
 ): T & DeviceControlDecoration {
   const device = {
     ...snapshot,
     temperatureControlDisabled: temperatureControlDisabled ? true as const : undefined,
-    temperatureAdjustmentsDisabled: temperatureAdjustmentsDisabled ? true as const : undefined,
   };
   const profile = device.steppedLoadProfile;
   if (!profile) {
@@ -75,15 +73,12 @@ function projectSteppedDeviceControl<T extends DeviceControlProjectionSource>(
   };
 }
 
-export type DeviceControlProjectionPurpose = 'runtime_control' | 'smart_task_eligibility';
-
 export class DeviceControlProjection {
   constructor(
     private readonly store: SteppedCommandStore,
     private readonly configuration: Pick<DeviceConfiguration, 'get'>,
     private readonly getObservedRecord: (deviceId: string) => ProjectedObservedDeviceState | undefined,
     private readonly isTemperatureControlDisabled: (deviceId: string) => boolean,
-    private readonly allowsTemperatureAdjustments: (deviceId: string) => boolean,
   ) {}
 
   getLifecycleFallbackDevice(deviceId: string) {
@@ -93,21 +88,18 @@ export class DeviceControlProjection {
 
   /**
    * One device's runtime-control planner input: the entry
-   * `decorateTargetSnapshotList(runtimeDevices, 'runtime_control')` would hold
-   * for it, without reading or decorating the rest of the list.
+   * `decorateTargetSnapshotList(runtimeDevices)` would hold for it, without
+   * reading or decorating the rest of the list.
    */
   getRuntimeControlDevice(deviceId: string): PlanInputSnapshotDevice | undefined {
     const device = readRuntimeDevice(this.configuration.get(deviceId), this.getObservedRecord(deviceId));
     return device && decorateSnapshotWithDeviceControl(device, this.store,
-      this.isTemperatureControlDisabled(deviceId), false);
+      this.isTemperatureControlDisabled(deviceId));
   }
 
-  decorateTargetSnapshotList<T extends DeviceControlProjectionSource>(
-    devices: T[], purpose: DeviceControlProjectionPurpose,
-  ): (T & DeviceControlDecoration)[] {
+  decorateTargetSnapshotList<T extends DeviceControlProjectionSource>(devices: T[]): (T & DeviceControlDecoration)[] {
     return devices.map((device) => decorateSnapshotWithDeviceControl(
       device, this.store, this.isTemperatureControlDisabled(device.id),
-      purpose === 'smart_task_eligibility' && !this.allowsTemperatureAdjustments(device.id),
     ));
   }
 }

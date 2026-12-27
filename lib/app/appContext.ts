@@ -18,7 +18,6 @@ import type Homey from 'homey';
 import type CapacityGuard from '../power/capacityGuard';
 import type { DeviceReads } from '../device/deviceReads';
 import type { DeviceConfiguration } from '../device/deviceConfiguration';
-import type { DeviceControlProjectionPurpose } from '../planInput/deviceControlProjection';
 import type { PlanInputSnapshotDevice } from '../planInput/runtimeDeviceRead';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
 import type { SettingsUiDeviceReads } from '../device/settingsUiDeviceReads';
@@ -201,8 +200,8 @@ export type AppContext = {
   set lastNotifiedOperatingMode(value: string);
   /** The main home's rebuild throttle (`lib/plan/rebuildScheduler/throttle.ts`); sub-homes own their own. */
   get planRebuildThrottle(): PlanRebuildThrottle;
-  /** Runtime device read. Select whether smart-task adjustment eligibility is included. */
-  getPlanInputSnapshot(purpose: DeviceControlProjectionPurpose): PlanInputSnapshotDevice[];
+  /** Runtime devices with their control decoration, as planner input and the host read them. */
+  getPlanInputSnapshot(): PlanInputSnapshotDevice[];
   /** Inventory metadata joined with accepted Observer state for consumers needing both. */
   getDeviceSurfaces(): DeviceSurfaces[];
   getUiPickerDevices(): DecoratedDeviceSnapshot[];

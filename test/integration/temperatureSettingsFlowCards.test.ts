@@ -238,27 +238,26 @@ describe('set_device_temperature_control_mode', () => {
     expect(settings.get(TEMPERATURE_CONTROL_MODES)).toBeNull();
   });
 
-  it.each(['external', 'update_mode'])('rejects %s while a Smart task is in progress', async (choice) => {
+  it('rejects external while a Smart task is in progress', async () => {
     const { run } = register('in_progress');
 
-    await expect(run('set_device_temperature_control_mode', { device: HEATER, choice }))
+    await expect(run('set_device_temperature_control_mode', { device: HEATER, choice: 'external' }))
       .rejects.toThrow('active Smart task');
     expect(settings.get(TEMPERATURE_CONTROL_MODES)).toBeNull();
     await expect(run('set_device_temperature_control_mode', { device: HEATER, choice: 'mode' })).resolves.toBe(true);
   });
 
-  it('allows the manual hold policy while a Smart task is active', async () => {
+  it.each(['hold_until_change', 'update_mode'] as const)('allows %s while a Smart task is active', async (choice) => {
     const { run } = register('in_progress');
 
-    await expect(run('set_device_temperature_control_mode', { device: HEATER, choice: 'hold_until_change' }))
-      .resolves.toBe(true);
-    expect(settings.get(TEMPERATURE_CONTROL_MODES)).toEqual({ heater: 'hold_until_change' });
+    await expect(run('set_device_temperature_control_mode', { device: HEATER, choice })).resolves.toBe(true);
+    expect(settings.get(TEMPERATURE_CONTROL_MODES)).toEqual({ heater: choice });
   });
 
-  it('refuses the other choices when it cannot tell whether a Smart task is in progress', async () => {
+  it('refuses Keep the new temperature when it cannot tell whether a Smart task is in progress', async () => {
     const { run } = register('unavailable');
 
-    await expect(run('set_device_temperature_control_mode', { device: HEATER, choice: 'update_mode' }))
+    await expect(run('set_device_temperature_control_mode', { device: HEATER, choice: 'external' }))
       .rejects.toThrow('could not save the choice');
     expect(settings.get(TEMPERATURE_CONTROL_MODES)).toBeNull();
   });

@@ -28,8 +28,28 @@ of four policies:
   asked is the device's OWNING home's, routed through
   `HomeRuntimeRegistry.getOwningHomeRouteForDevice`, because main's plan filters
   meter-area members out.
-  Temperature Smart tasks require full temperature control and cannot be created
-  with this policy.
+  Temperature Smart tasks work under this policy, and the device can switch to it
+  during an active task; only Keep the new temperature blocks them. Whenever the
+  task, not the mode target, decides what the thermostat is held at, the write
+  fence admits the task's setpoint and an outside change is not saved
+  (`observed_temperature_mode_update_skipped_while_task_holds_target`); the
+  executor converges the device back as ordinary drift. That is every decision
+  admission hands the thermostat owner the task's temperature with: a claimed
+  preparation target, and a task's floor on a planned or idle decision. So it
+  covers the interval the task heats in, its waiting and released intervals and
+  a met task up to its deadline, since the task's setpoint is the device's floor
+  in every hour (`admission.ts`). A user goal and a mode preparation make that
+  claim the same way, with no branch on origin
+  (`lib/objectives/deferredObjectives/temperatureClaim.ts`), read back through
+  `DeferredObjectiveDecorationController.readTaskTemperatureC`. The claim records
+  the value the thermostat owner writes for it (`resolveGoalSetpointC`: rounded
+  on the device's step toward more demand, or toward less under borrowed
+  authority), so the fence admits exactly what is written; a release setback is
+  admitted as a limit, as before. Price and solar offsets stay off. A decision
+  without the task's temperature leaves the setpoint to the mode target, and the
+  ordinary rules apply there: a preparation in a pause has no floor, so an
+  outside change is saved, and a new task before its first plan (`waiting`, or
+  no decision) leaves normal device control in place.
 - **Keep until the next change**: the temperature policy owner holds the latest
   admitted outside setpoint in memory. The resolver uses it as the unadjusted
   target until a plan sees a governing mode or price-level change or an active

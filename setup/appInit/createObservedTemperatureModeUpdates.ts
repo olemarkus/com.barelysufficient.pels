@@ -5,7 +5,7 @@ import type { HomeRuntimeRegistry } from '../homeRuntime/homeRuntimeRegistry';
 import { bindTemporaryTemperatureRead } from './temperatureSetpointsSeam';
 import type { AppServiceWiringDeps } from '../appServiceWiring';
 import type { MainHomeScope } from '../homeRuntime/homeScope';
-import { bindPreparedTemperatureAuthorization } from './modePreparationRuntime';
+import { bindTaskTemperatureAuthorization } from './modePreparationRuntime';
 export { bindCurrentPreparedModeTargets } from './modePreparationRuntime';
 
 export function createObservedTemperatureModeUpdates(
@@ -13,7 +13,7 @@ export function createObservedTemperatureModeUpdates(
   resolveOperatingModeForDevice: ResolveOperatingModeForDevice,
   getAreaCatalogs: () => ReturnType<HomeRuntimeRegistry['getLiveBundles']>,
   isDeviceLimited: (deviceId: string) => boolean,
-  readPreparedTemperatureC: (deviceId: string) => number | null,
+  readTaskTemperatureC: (deviceId: string) => number | null,
 ): ObservedTemperatureModeUpdates {
   return new ObservedTemperatureModeUpdates(
     ctx.homey.settings,
@@ -25,7 +25,7 @@ export function createObservedTemperatureModeUpdates(
     isDeviceLimited,
     (deviceId) => ctx.getShedLimitTemperaturesC(deviceId),
     bindTemporaryTemperatureRead(ctx.homey.settings, () => ctx.getNow()),
-    readPreparedTemperatureC,
+    readTaskTemperatureC,
     (deviceId) => resolveHomeIdForModeCatalogSeed(ctx.homeMembership, deviceId),
   );
 }
@@ -36,15 +36,15 @@ export function bindMainObservedTemperatureModeUpdates(
   isDeviceLimited: (deviceId: string) => boolean,
 ): ObservedTemperatureModeUpdates {
   const { ctx, handles } = deps;
-  const readPreparedTemperatureC = (deviceId: string): number | null => (
+  const readFixedStartTargetC = (deviceId: string): number | null => (
     handles.userGoals?.readPreparationGoals()?.readFixedStartTargets(ctx.getNow().getTime())
       .get(deviceId)?.targetC ?? null
   );
   return createObservedTemperatureModeUpdates(
     deps.ctx, deps.homeModeCatalog.resolveOperatingModeForDevice,
     () => deps.handles.homeRuntimeRegistry?.getLiveBundles() ?? [],
-    isDeviceLimited, bindPreparedTemperatureAuthorization(
-      ctx, scope.readPreparedTemperatureC, readPreparedTemperatureC,
+    isDeviceLimited, bindTaskTemperatureAuthorization(
+      ctx, scope.readTaskTemperatureC, readFixedStartTargetC,
     ),
   );
 }

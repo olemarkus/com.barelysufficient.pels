@@ -612,6 +612,10 @@ describe('device detail "Disable temperature control"', () => {
   it('blocks opt-in during an active Smart task but keeps opt-out reachable', async () => {
     await openPanel({ device: buildTemperatureBinaryDevice(), activeSmartTask: true });
     expect(temperatureControlToggle()?.querySelector('[value="external"]')?.hasAttribute('disabled')).toBe(true);
+    // A Smart task keeps writing its setpoint under Save as current mode target.
+    expect(temperatureControlToggle()?.querySelector('[value="update_mode"]')?.hasAttribute('disabled')).toBe(false);
+    expect(temperatureControlToggle()?.querySelector('[value="hold_until_change"]')?.hasAttribute('disabled'))
+      .toBe(false);
     expect(temperatureControlSmartTaskHint()?.hidden).toBe(false);
 
     vi.resetModules();
@@ -736,26 +740,25 @@ describe('device detail "Disable temperature control"', () => {
       .toContain('still limits');
   });
 
-  it('blocks saving an observed target as the mode target during an active Smart task', async () => {
-    const choice = 'update_mode';
+  it('blocks Keep the new temperature during an active Smart task', async () => {
     const { homey } = await openPanel({ device: buildTemperatureBinaryDevice(), activeSmartTask: true });
     const select = temperatureControlToggle()!;
-    expect(select.querySelector(`[value="${choice}"]`)?.hasAttribute('disabled')).toBe(true);
-    select.value = choice;
+    expect(select.querySelector('[value="external"]')?.hasAttribute('disabled')).toBe(true);
+    select.value = 'external';
     select.dispatchEvent(new Event('change', { bubbles: true }));
     await flushPromises();
     expect(homey.__settingsStore.temperature_control_modes).toBeUndefined();
   });
 
-  it('allows selecting Keep until the next change during an active Smart task', async () => {
+  it.each(['update_mode', 'hold_until_change'])('allows selecting %s during an active Smart task', async (choice) => {
     const { homey } = await openPanel({ device: buildTemperatureBinaryDevice(), activeSmartTask: true });
     const select = temperatureControlToggle()!;
-    expect(select.querySelector('[value="hold_until_change"]')?.hasAttribute('disabled')).toBe(false);
-    select.value = 'hold_until_change';
+    expect(select.querySelector(`[value="${choice}"]`)?.hasAttribute('disabled')).toBe(false);
+    select.value = choice;
     select.dispatchEvent(new Event('change', { bubbles: true }));
     await flushPromises();
 
-    expect(homey.__settingsStore.temperature_control_modes).toEqual({ 'heater-1': 'hold_until_change' });
+    expect(homey.__settingsStore.temperature_control_modes).toEqual({ 'heater-1': choice });
   });
 
   it('warns that a hand-set temperature is not saved while limited, and leaves everything saved on Cancel', async () => {

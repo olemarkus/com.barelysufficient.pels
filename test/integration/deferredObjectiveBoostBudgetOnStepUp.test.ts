@@ -31,6 +31,7 @@ import {
   DeferredObjectiveDecorationController,
   type DeferredObjectiveRoster,
 } from '../../lib/objectives/deferredObjectives';
+import { resolveGoalSetpointC } from '../../lib/thermostat/temperatureSetpoints';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import type { DevicePlanDevice, PlanInputDevice } from '../../lib/plan/planTypes';
 import {
@@ -309,7 +310,7 @@ const runCycleAtHour = async (hour: number): Promise<CycleResult> => {
   vi.setSystemTime(new Date(nowMs));
   powerTracker = buildPowerTracker(nowMs);
   powerTracker.lastPowerW = STEP_LOW_KW * 1000;
-  const deferredController = new DeferredObjectiveDecorationController(committedPlanning.source, buildSettings, () => false);
+  const deferredController = new DeferredObjectiveDecorationController(committedPlanning.source, buildSettings, () => false, resolveGoalSetpointC);
 
   const state = createPlanEngineState();
   state.shedDecisions.lastPlannedShedIds = new Set([LOWER_PRIORITY_ID]);

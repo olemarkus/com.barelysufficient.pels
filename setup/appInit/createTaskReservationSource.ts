@@ -11,7 +11,7 @@ export function createTaskReservationSource(
 ): TaskReservationSource {
   return new ObjectiveTaskReservationSource(
     taskEvaluationSource,
-    () => ctx.getPlanInputSnapshot('runtime_control'),
+    () => ctx.getPlanInputSnapshot(),
     (device) => toPlanDevice(ctx, device),
   );
 }

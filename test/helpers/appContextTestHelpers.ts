@@ -236,7 +236,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     getDeviceManager: () => undefined,
     getPlanEngine: () => undefined,
     getPlanService: () => undefined,
-    getRuntimeControlSnapshot: () => context.getPlanInputSnapshot('runtime_control'),
+    getRuntimeControlSnapshot: () => context.getPlanInputSnapshot(),
     resolveManagedState: () => false,
     isCapacityControlEnabled: () => false,
     getStructuredLogger: () => testLogger,
@@ -342,12 +342,11 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     // record, then decorated. It used to spread the whole fixture, which handed
     // the planner inventory metadata (the class) that production planner input
     // does not carry, and hid every consumer still reading it.
-    getPlanInputSnapshot: (purpose) => context.deviceControlHelpers.decorateTargetSnapshotList(
+    getPlanInputSnapshot: () => context.deviceControlHelpers.decorateTargetSnapshotList(
       readRuntimeDevices(
         getDeviceConfigurationStore().getAll(),
         (deviceId) => context.observer.getObservedRecord(deviceId),
       ),
-      purpose,
     ),
     surplusPool: surplusPoolReachability,
     observedTemperatureModeUpdates: new ObservedTemperatureModeUpdates(

@@ -40,6 +40,7 @@ import {
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import type { AppContext } from '../../lib/app/appContext';
 import { DeferredObjectiveDecorationController } from '../../lib/objectives/deferredObjectives';
+import { resolveGoalSetpointC } from '../../lib/thermostat/temperatureSetpoints';
 import { buildFixtureDiagnostics } from '../helpers/taskEvaluationFixture';
 import { objectiveRosterFor } from '../utils/objectiveRoster';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
@@ -852,7 +853,7 @@ describe('decoration controller: resolveDeviceExclusion dep threading', () => {
       getDeliveredEnergyKWh: noDeliveredEnergy,
     }, () => objectiveRosterFor({
       objectivesByDeviceId: { 'heater-sub': heaterEntry },
-    }), () => false);
+    }), () => false, resolveGoalSetpointC);
     const bundle = controller.decorate({
       temperatureHolds: new Map(), storageDischargeObservations: new Map(), devices: [buildHeaterDevice()],
       dailyBudgetSnapshot: null,

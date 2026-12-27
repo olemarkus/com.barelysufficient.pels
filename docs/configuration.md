@@ -212,9 +212,13 @@ Homey, or from another app or Flow.
   PELS still shows the measured temperature and setpoint, and can limit power
   with on/off controls or power levels where available. Your saved targets and
   adjustments apply again when you switch back to **Return to mode target**.
+  The device cannot take a Smart task with this choice.
 - **Save as current mode target** saves the changed temperature for the active
   mode. Price and solar adjustments pause under this choice. Power limiting
-  still applies, including by temperature where configured.
+  still applies, including by temperature where configured. Smart tasks work
+  too. From a Smart task's first plan until its ready-by time, a change made
+  outside PELS is not saved, also while the task waits for cheaper hours or has
+  reached its target.
 - **Keep until the next change** holds the changed temperature until the mode
   changes, the price level changes for a device that responds to prices, or a
   Smart task is set for the device. For example, if PELS lowers the target during
@@ -226,8 +230,8 @@ Power limiting still applies during a hold, including by setpoint. When a limit
 lifts, PELS can return to the held temperature if the hold is still in effect.
 Changes made while PELS is limiting the device's temperature or preparing it
 for a mode change do not start a hold. Starting a timed temperature override or
-restarting PELS clears the hold. With an active Smart task, the only choice you
-can switch to is **Return to mode target**.
+restarting PELS clears the hold. With an active Smart task, you can switch to
+any choice except **Keep the new temperature**.
 
 ### Leave off until turned on again
 

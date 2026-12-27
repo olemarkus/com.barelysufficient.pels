@@ -17,7 +17,7 @@ export const createAppSmartTaskApi = (
   new SmartTaskRequests<PlanInputSnapshotDevice>({
     isRuntimePlanned: isRuntimePlannedDevice,
     readCandidates: () => ctx.getCreateSmartTaskCandidateDevices(),
-    findPlanInputDevice: (deviceId) => ctx.getPlanInputSnapshot('smart_task_eligibility')
+    findPlanInputDevice: (deviceId) => ctx.getPlanInputSnapshot()
       .find((entry) => entry.id === deviceId),
     get store() { return ctx.readUserObjectiveStore(); },
     getNow: () => ctx.getNow(),

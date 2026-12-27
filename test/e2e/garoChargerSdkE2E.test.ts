@@ -120,7 +120,7 @@ it('leaves scheduled charging alone and distinguishes a deactivated connector fr
   mockHomeyInstance.settings.unset(DEVICE_TARGET_POWER_CONFIGS);
   const app = createApp();
   await app.onInit();
-  const snapshot = () => app.getPlanInputSnapshot('runtime_control').find((device) => device.id === ID);
+  const snapshot = () => app.getPlanInputSnapshot().find((device) => device.id === ID);
   await vi.advanceTimersByTimeAsync(125_000);
   expect(snapshot()?.controlAdapter?.unavailableStatus?.kind).toBe('manual');
   expect(charger.modeWrites).toEqual([]);

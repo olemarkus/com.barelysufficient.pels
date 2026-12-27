@@ -10,9 +10,10 @@ import {
 import {
   planGroupedDeviceGoals, type DeviceGoalPortfolio, type GroupedPlanningGoal,
 } from '../../lib/objectives/deferredObjectives/groupedDevicePlanning';
-import { groupedStandingPreparationEnd } from '../../lib/objectives/deferredObjectives/groupedAdmission';
-import type { DeferredAdmissionDecision } from '../../lib/objectives/deferredObjectives/admission';
-import type { CurrentDeviceAction } from '../../lib/objectives/deferredObjectives/taskEvaluationReport';
+import { resolveTemperatureClaimEnd } from '../../lib/objectives/deferredObjectives/temperatureClaim';
+import type {
+  CurrentDeviceAction, TaskEvaluationReport,
+} from '../../lib/objectives/deferredObjectives/taskEvaluationReport';
 import { NO_TASK_PERMISSIONS } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 import { partialDouble } from '../helpers/partialDouble';
@@ -237,20 +238,22 @@ describe('room heating with several goals', () => {
   });
 });
 
-it('bounds standing preparation by the exact ordinary action and never authorizes a sponsored action', () => {
-  const preparation = { scheduleId: 'home', mode: 'Home', at: '18:00', atMs: NOW + HOUR, targetC: 24 };
-  const decision: DeferredAdmissionDecision = {
-    kind: 'planned', budgetExempt: false, engageBoost: false, reservesStartupPower: false,
-    modePreparationTemperature: { kind: 'claimed', target: preparation },
-  };
+it('claims a joint setpoint for the action serving now, else until the deadline, whichever goal sponsors it', () => {
   const action: CurrentDeviceAction = {
     sourceBucketId: 'period', startMs: NOW, endMs: NOW + HOUR / 2,
     plannedKWh: 1, plannedAdmissionPowerKw: 2, stepId: 'heat',
     target: { kind: 'temperature', targetC: 24 }, permissions: NO_TASK_PERMISSIONS,
   };
-  expect(groupedStandingPreparationEnd(action, decision)).toBe(action.endMs);
-  expect(groupedStandingPreparationEnd({ ...action, sponsor: 0 }, decision)).toBeUndefined();
-  expect(groupedStandingPreparationEnd({ ...action, permissions: exempt }, decision)).toBeUndefined();
-  expect(groupedStandingPreparationEnd({ ...action, target: { kind: 'temperature', targetC: 22 } }, decision))
-    .toBeUndefined();
+  const deadlineAtMs = NOW + 4 * HOUR;
+  const joint = (currentAction: CurrentDeviceAction) => partialDouble<TaskEvaluationReport>({
+    joint: { kind: 'frozen' }, currentAction,
+    diagnostic: partialDouble<TaskEvaluationReport['diagnostic']>({
+      evaluation: partialDouble<TaskEvaluationReport['diagnostic']['evaluation']>({ deadlineAtMs }),
+    }),
+  });
+  expect(resolveTemperatureClaimEnd(joint(action), NOW)).toBe(action.endMs);
+  expect(resolveTemperatureClaimEnd(joint({ ...action, sponsor: 0, permissions: exempt }), NOW)).toBe(action.endMs);
+  // Between actions the task's floor still decides the setpoint, as plan authority does.
+  expect(resolveTemperatureClaimEnd(joint({ ...action, startMs: NOW + HOUR / 2, endMs: NOW + HOUR }), NOW))
+    .toBe(deadlineAtMs);
 });

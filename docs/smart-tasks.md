@@ -331,5 +331,6 @@ This is useful for rooms or water heaters where the exact ready time matters mor
 | The device starts in a period outside the plotted task plan | The task keeps that period without planned energy, because it is cheaper than the planned periods, the task cannot finish otherwise, or room heating has already started. It runs there when power is available. A deferred period is held off. With no active task controlling the device, **Power-limit control** on allows normal run-when-power-is-available behavior. |
 | The task cannot meet the target | Check target size, ready-by time, planning power/current, daily budget, and device priority. |
 | A completed task starts tracking again | This is expected if a fresh reading drops below the target before the ready-by time. |
+| A thermostat cannot be chosen for a Smart task | Check **When the temperature changes outside PELS** on the device's page. With **Keep the new temperature**, the device cannot take a Smart task. |
 
 For problems beyond Smart tasks — capacity, budget, or missing data — see the full [Troubleshooting guide](/troubleshooting).
