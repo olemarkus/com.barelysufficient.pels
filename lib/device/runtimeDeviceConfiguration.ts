@@ -1,6 +1,8 @@
 import type { ChargingCurrentControl } from './chargingCurrentControl';
 import { DeviceConfigurationStore } from './deviceConfiguration';
-import { EvChargingCurrentLimitPolicy, type ChargingCarIdentity } from './evChargingCurrentLimitPolicy';
+import {
+  EvChargingCurrentLimitPolicy, type CarOfferCapRead, type ChargingCarIdentity,
+} from './evChargingCurrentLimitPolicy';
 import type { DeviceControlSettings } from './deviceControlSettings';
 import type { TransportSnapshotStore } from './transport/transportSnapshotStore';
 
@@ -13,8 +15,9 @@ export class RuntimeDeviceConfiguration extends DeviceConfigurationStore {
     cars: ChargingCarIdentity,
     snapshots: TransportSnapshotStore,
     installations: ChargingCurrentControl,
+    carOffers: CarOfferCapRead,
   ) {
-    const currentLimitPolicy = new EvChargingCurrentLimitPolicy(settings, cars, snapshots, installations);
+    const currentLimitPolicy = new EvChargingCurrentLimitPolicy(settings, cars, snapshots, installations, carOffers);
     super(currentLimitPolicy);
     this.currentLimits = currentLimitPolicy;
   }

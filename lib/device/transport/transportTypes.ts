@@ -5,6 +5,7 @@ import type { AcceptedFlowConflictSlice } from '../../flowApi/acceptedFlowConfli
 import type { FlowCapabilityWrites } from '../../flowApi/userFlows';
 import type { RetainedPowerStore } from '../retainedPowerStore';
 import type { VirtualThermostatStore } from '../virtualThermostatStore';
+import type { EvCarOfferLimitStore } from '../evCarOfferLimitStore';
 /**
  * Public type contracts + pure helpers for the `DeviceTransport` leaf and its
  * homey-free collaborator modules. Extracted from `deviceTransport.ts` so the
@@ -206,6 +207,8 @@ export type DeviceTransportOptions = {
      * a Flow conflicts with stays held back from boot.
      */
     acceptedFlowWrites: AcceptedFlowConflictSlice<FlowCapabilityWrites>;
+    /** The limits cars keep to their charger's offer (`evCarOfferLimitStore.ts`), kept across a restart. */
+    evCarOfferLimitStore: EvCarOfferLimitStore;
     /** The owner's per-device configuration (`DeviceControlSettings`). */
     settings: DeviceParseSettings & Pick<
       DeviceControlSettings, 'resolveEvCarCurrentLimits' | 'resolveEvChargerCurrentLimits' | 'deviceStartPolicies'

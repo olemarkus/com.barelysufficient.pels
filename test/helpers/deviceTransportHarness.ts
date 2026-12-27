@@ -27,6 +27,7 @@ import { ControlContestRecord } from '../../lib/executor/controlContest';
  */
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import { createRetainedPowerStore } from '../../lib/device/retainedPowerStore';
+import { EvCarOfferLimitStore } from '../../lib/device/evCarOfferLimitStore';
 import { createVirtualThermostatStore } from '../../lib/device/virtualThermostatStore';
 import { createDeviceEventStore } from '../../lib/diagnostics/deviceEventStore';
 import { createChargingFlowWritesStore } from '../../lib/flowApi/acceptedFlowConflictStore';
@@ -75,6 +76,15 @@ export type TestTransportInputs = {
 };
 
 /** Every device managed and controllable, the filter on, and no per-device configuration. */
+const inMemorySettings = () => {
+  const values = new Map<string, unknown>();
+  return {
+    get: (key: string) => values.get(key),
+    getKeys: () => [...values.keys()],
+    set: (key: string, value: unknown) => { values.set(key, value); },
+  };
+};
+
 export const testParseSettings = (settings: Partial<DeviceTransportOptions['settings']> = {}): DeviceTransportOptions['settings'] => ({
   isManaged: () => true,
   isControllable: () => true,
@@ -196,7 +206,7 @@ export function createTestDeviceTransport(
   // dispatch AND a subscribe helper attached to an emitter nothing reaches.
   const {
     observedStateDispatcher: injected, retainedPowerStore, acceptedFlowWrites, deviceJournal,
-    virtualThermostatStore, controlContests, ...rest
+    virtualThermostatStore, controlContests, evCarOfferLimitStore, ...rest
   } = options ?? {};
   const onDeviceInventoryRefreshed = options?.onDeviceInventoryRefreshed ?? (() => undefined);
   const onSnapshotMutated = options?.onSnapshotMutated ?? (() => undefined);
@@ -209,6 +219,7 @@ export function createTestDeviceTransport(
   const contests = controlContests ?? new ControlContestRecord(journal, () => undefined, { onContestUpdated: () => undefined });
   const thermostats = virtualThermostatStore
     ?? createVirtualThermostatStore(openUserdataDatabase(IN_MEMORY_DATABASE));
+  const carOfferLimits = evCarOfferLimitStore ?? new EvCarOfferLimitStore(inMemorySettings());
   const owners = testTransportOwners(inputs);
   const externalPower = rest.externalPower ?? {
     settings: { devicePowerSources: {}, managedDevices: {}, isMeteringSocketReserved: () => false,
@@ -229,6 +240,7 @@ export function createTestDeviceTransport(
       deviceJournal: journal,
       controlContests: contests,
       virtualThermostatStore: thermostats,
+      evCarOfferLimitStore: carOfferLimits,
     });
   }
   const emitter = new ObservedStateEmitter();
@@ -244,6 +256,7 @@ export function createTestDeviceTransport(
     deviceJournal: journal,
     controlContests: contests,
     virtualThermostatStore: thermostats,
+    evCarOfferLimitStore: carOfferLimits,
   });
   emitterByTransport.set(transport, emitter);
   return transport;

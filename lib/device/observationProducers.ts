@@ -21,6 +21,8 @@ import { SolarProductionProducer } from './solarProductionProducer';
 import type { EvCarLinkEventEmitter, EvCarLinkProducer, EvCarLinkProducerDeps } from './evCarLinkProducer';
 import { carLinkEventDeviceIds, isJournalledCarLinkEvent } from './evCarLinkEvents';
 import { EvNoDrawWatch, isChargingLevelSet } from './evNoDrawWatch';
+import { EvCarOfferLimits } from './evCarOfferLimits';
+import type { ChargingCarIdentity } from './evChargingCurrentLimitPolicy';
 import { EvOfferResponseWatch } from './evOfferResponseWatch';
 import type { HomeyDeviceLike } from '../utils/types';
 import type { DeviceJournal } from '../ports/deviceJournal';
@@ -40,6 +42,7 @@ export type ObservationProducers = {
     evCarLink: EvCarLinkProducer;
     evNoDraw: EvNoDrawWatch;
     evOfferResponse: EvOfferResponseWatch;
+    evCarOfferLimits: EvCarOfferLimits;
     /** The elapsed-time decisions of both EV producers. */
     tickEv: (nowMs: number) => void;
     /** PELS told a charger to charge or to stop, whichever control carries it. */
@@ -77,15 +80,16 @@ const createCarLinkEventEmitter = (
 
 export const createObservationProducers = (
     emit: (payload: Record<string, unknown>) => void,
-    options: Pick<DeviceTransportOptions, 'deviceJournal' | 'evCarLinkSnapshotAccess'>,
+    options: Pick<DeviceTransportOptions, 'deviceJournal' | 'evCarLinkSnapshotAccess' | 'evCarOfferLimitStore'>,
     snapshots: CommittedDevices,
     onAssociatedCarStateOfCharge: EvCarLinkProducerDeps['onAssociatedCarStateOfCharge'],
     onAssociationEnded: EvCarLinkProducerDeps['onAssociationEnded'],
-    /** The cars the owner selected for a charger (`DeviceControlSettings`). */
-    getSelectedCarIds: (chargerId: string) => readonly string[],
+    /** The car matched on each charger, and the cars the owner selected for it (`DeviceControlSettings`). */
+    cars: ChargingCarIdentity & { getCarAssociationCarIds(chargerId: string): readonly string[] },
     /** The hub's position and the integration companions that place a car (`ChargingCurrentControl`). */
     carLocation: CarLocationSource,
 ): ObservationProducers => {
+    const getSelectedCarIds = (chargerId: string) => cars.getCarAssociationCarIds(chargerId);
     // Gated: battery and solar re-report the SAME value on every fetch (~1/min),
     // so an unchanged repeat carries nothing. The gate wraps them here rather
     // than inside either producer so their "retain nothing" contract stays
@@ -122,6 +126,7 @@ export const createObservationProducers = (
         getDriverId: (deviceId) => snapshots.getLatestRawDevices().find(({ id }) => id === deviceId)?.driverId,
     });
     const evOfferResponse = new EvOfferResponseWatch(getSnapshots);
+    const evCarOfferLimits = new EvCarOfferLimits(getSnapshots, options.evCarOfferLimitStore, cars);
     return {
         temperature: new TemperatureAdjustmentObserver(),
         battery: new BatteryStateProducer((payload) => observationEmit({ ...payload })),
@@ -129,6 +134,7 @@ export const createObservationProducers = (
         evCarLink,
         evNoDraw,
         evOfferResponse,
+        evCarOfferLimits,
         tickEv: (nowMs) => {
             evCarLink.tick(nowMs);
             evNoDraw.tick(nowMs);

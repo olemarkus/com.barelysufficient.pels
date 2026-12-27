@@ -40,6 +40,7 @@ const setup = (ranges: EvCarCurrentLimits, settings: Pick<DeviceControlSettings,
 }) => {
   const links = new Map<string, AssociatedCarSnapshot>();
   const confirmations = new Map<string, CarConfirmation>();
+  const carOfferCaps = new Map<string, number>();
   const snapshots = new TransportSnapshotStore();
   const owner = new EvChargingCurrentLimitPolicy(settings, {
     getAssociatedCar: (id) => links.get(id),
@@ -48,14 +49,14 @@ const setup = (ranges: EvCarCurrentLimits, settings: Pick<DeviceControlSettings,
     chargingInstallation: () => undefined,
     installationLevelW: () => undefined,
     installationWattsPerAmp: () => undefined,
-  });
+  }, { readCarOfferCapA: (id) => carOfferCaps.get(id) });
   const configurations = new DeviceConfigurationStore(owner);
   const planned = (id = 'charger') => {
     const configuration = configurations.get(id);
     if (configuration?.controlModel !== 'stepped_load') throw new Error('Expected a stepped charger');
     return resolveEvTargetPowerPlannerProfile(configuration.targetPowerConfig, configuration.steppedLoadProfile, 1);
   };
-  return { links, confirmations, snapshots, owner, configurations, planned };
+  return { links, confirmations, carOfferCaps, snapshots, owner, configurations, planned };
 };
 
 const persistedPolicy = (initialValue: unknown, listed = true) => {
@@ -104,6 +105,18 @@ describe('car charging current limits', () => {
     const configuration = runtime.configurations.get('charger');
     expect(configuration?.controlModel === 'stepped_load' && configuration.steppedLoadProfile.steps[1]?.id).toBe('6a');
     expect(runtime.planned().steps[1]?.id).toBe('16a');
+  });
+
+  it('narrows the range to a car\'s learnt limit from above, never below the chosen minimum', () => {
+    const unrestricted = persistedPolicies({}, {});
+    unrestricted.carOfferCaps.set('charger', 10);
+    expect(unrestricted.planned().steps.map((step) => step.id)).toEqual(['off', '6a', '8a', '10a']);
+
+    const ranged = persistedPolicies({}, { charger: { minA: 16, maxA: 32 } });
+    ranged.carOfferCaps.set('charger', 20);
+    expect(ranged.planned().steps.map((step) => step.id)).toEqual(['off', '16a', '20a']);
+    ranged.carOfferCaps.set('charger', 10);
+    expect(ranged.planned().steps.map((step) => step.id)).toEqual(['off', '16a']);
   });
 
   it('reports live associated and confirmed car sources, falling back to the charger without an override', () => {

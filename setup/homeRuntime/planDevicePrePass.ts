@@ -55,6 +55,7 @@ const runSnapshotPrePass = (
   ctx.deviceReads.pruneToHomeyDevices((homeyDeviceIds) => {
     pruneMissingLearnedPowerPeaks(ctx, homeyDeviceIds);
     ctx.deviceControlSettings.pruneSetupForMissingDevices(homeyDeviceIds);
+    ctx.deviceManager?.evCarOfferLimits.prune(homeyDeviceIds);
     options.pruneCommandability(homeyDeviceIds);
     // Once per boot, on the first accepted device read (`typedPowerFigureConversion.ts`).
     ctx.flowBacked.convertTypedPowerFigures();

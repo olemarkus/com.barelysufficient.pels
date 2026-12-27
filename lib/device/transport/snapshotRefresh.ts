@@ -650,6 +650,7 @@ export class SnapshotRefreshService {
     );
     // Before any plan is built on this read: the plan may raise the offer at once.
     this.observationProducers.evOfferResponse.observe(Date.now());
+    this.observationProducers.evCarOfferLimits.observeRead(presentSnapshot.map(({ id }) => id), Date.now());
     recordSnapshotRefreshObservations(
       this.observationBridge.state.getObservationState(),
       snapshot,

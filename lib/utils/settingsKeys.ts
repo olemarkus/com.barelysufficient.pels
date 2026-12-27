@@ -177,6 +177,8 @@ export const DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK = 'deferred_objective_obse
 export const DEFERRED_OBJECTIVE_HOURS_REMAINING_LATCH = 'deferred_objective_hours_remaining_latch';
 /** Runtime-owned per-device EV target-power reachability; never written by the settings UI. */
 export const DEVICE_TARGET_POWER_REACHABILITY = 'device_target_power_reachability';
+/** Runtime-owned limits cars keep to their charger's offer (`lib/device/evCarOfferLimitStore.ts`). */
+export const EV_CAR_OFFER_LIMITS = 'ev_car_offer_limits';
 // The combined prices live in the userdata price cache
 // (lib/price/priceCacheStore.ts), in a row of this name.
 export const COMBINED_PRICES = 'combined_prices';

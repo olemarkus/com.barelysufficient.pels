@@ -28,6 +28,28 @@ export type ChargingCarIdentity = {
   getCarConfirmation(deviceId: string): CarConfirmation | undefined;
 };
 
+/** The car on the charger: its associated car, else the car confirmed on it; absent for any other car. */
+export const resolveChargingCarId = (cars: ChargingCarIdentity, deviceId: string): string | undefined => (
+  cars.getAssociatedCar(deviceId)?.carId ?? cars.getCarConfirmation(deviceId)?.carId);
+
+/** The highest current per phase the car on a charger is offered (`EvCarOfferLimits`); absent for none. */
+export type CarOfferCapRead = { readCarOfferCapA(deviceId: string, nowMs: number): number | undefined };
+
+/**
+ * A car's learnt limit narrows the chosen range from above and never below its
+ * minimum; a charger the owner leaves unrestricted runs from its lowest level.
+ */
+const capPolicy = (
+  policy: EvChargingCurrentPolicy, capA: number | undefined, lowestA: number | undefined,
+): EvChargingCurrentPolicy => {
+  if (capA === undefined || policy.kind === 'hold') return policy;
+  if (policy.kind === 'unrestricted') {
+    return { kind: 'limited', limits: { minA: Math.min(lowestA ?? capA, capA), maxA: capA } };
+  }
+  const { minA, maxA } = policy.limits;
+  return { kind: 'limited', limits: { minA, maxA: Math.max(minA, Math.min(maxA, capA)) } };
+};
+
 type InstallationCurrent = Pick<ChargingCurrentControl,
   'chargingInstallation' | 'installationLevelW' | 'installationWattsPerAmp'>;
 
@@ -53,6 +75,7 @@ export class EvChargingCurrentLimitPolicy {
     private readonly cars: ChargingCarIdentity,
     private readonly snapshots: TransportSnapshotStore,
     private readonly installations: InstallationCurrent,
+    private readonly carOffers: CarOfferCapRead,
   ) {}
 
   resolve(deviceId: string): EvChargingCurrentPolicy {
@@ -60,12 +83,23 @@ export class EvChargingCurrentLimitPolicy {
   }
 
   private resolveWithSource(deviceId: string): { policy: EvChargingCurrentPolicy; source: EvChargingCurrentSource } {
-    const associatedCar = this.cars.getAssociatedCar(deviceId);
-    const carId = associatedCar?.carId ?? this.cars.getCarConfirmation(deviceId)?.carId;
+    const chosen = this.resolveChosen(deviceId);
+    const capA = this.carOffers.readCarOfferCapA(deviceId, Date.now());
+    if (capA === undefined) return chosen;
+    const currents = currentLadderSteps(this.snapshots.getSnapshotByDeviceId(deviceId)?.steppedLoadProfile)
+      .map((step) => step.planningCurrentA).filter((currentA) => currentA > 0);
+    const lowestA = currents.length > 0 ? Math.min(...currents) : undefined;
+    return { ...chosen, policy: capPolicy(chosen.policy, capA, lowestA) };
+  }
+
+  private resolveChosen(deviceId: string): { policy: EvChargingCurrentPolicy; source: EvChargingCurrentSource } {
+    const carId = resolveChargingCarId(this.cars, deviceId);
     if (carId !== undefined) {
       const carPolicy = this.settings.resolveEvCarCurrentLimits(carId);
       if (carPolicy.kind !== 'unrestricted') {
-        return { policy: carPolicy, source: associatedCar ? 'associated_car' : 'confirmed_car' };
+        return {
+          policy: carPolicy, source: this.cars.getAssociatedCar(deviceId) ? 'associated_car' : 'confirmed_car',
+        };
       }
     }
     return { policy: this.settings.resolveEvChargerCurrentLimits(deviceId), source: 'charger' };

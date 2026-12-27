@@ -27,25 +27,32 @@ import {
 /**
  * The earliest saved probe due among chargers PELS controls: present in the
  * device configuration, managed, and under capacity control. Scoped by the
- * saved target-power configs, so no device inventory scan is needed.
+ * saved target-power configs, so no device inventory scan is needed. A car's
+ * next try above its own limit (`EvCarOfferLimits.dueRetries`) is a probe of
+ * its charger too.
  */
 export function findNextTargetPowerProbe(
   configs: DeviceTargetPowerConfigsWithReachability,
   configuration: Pick<DeviceConfiguration, 'ids'>,
   isManaged: (deviceId: string) => boolean,
   isCapacityControlEnabled: (deviceId: string) => boolean,
+  carRetries: readonly DueTargetPowerProbe[],
 ): DueTargetPowerProbe | undefined {
   const targetPowerConfigs = Object.entries(configs);
   if (targetPowerConfigs.length === 0) return undefined;
   const eligibleDeviceIds = new Set(configuration.ids()
     .filter((deviceId) => isManaged(deviceId) && isCapacityControlEnabled(deviceId)));
+  const probes = [
+    ...targetPowerConfigs.flatMap(([deviceId, config]) => {
+      const dueAtMs = resolveValidTargetPowerReachability(config)?.nextProbeAtMs;
+      return dueAtMs === undefined ? [] : [{ deviceId, dueAtMs }];
+    }),
+    ...carRetries,
+  ];
   let earliest: DueTargetPowerProbe | undefined;
-  for (const [deviceId, config] of targetPowerConfigs) {
-    if (!eligibleDeviceIds.has(deviceId)) continue;
-    const dueAtMs = resolveValidTargetPowerReachability(config)?.nextProbeAtMs;
-    if (dueAtMs !== undefined && (earliest === undefined || dueAtMs < earliest.dueAtMs)) {
-      earliest = { deviceId, dueAtMs };
-    }
+  for (const probe of probes) {
+    if (!eligibleDeviceIds.has(probe.deviceId)) continue;
+    if (earliest === undefined || probe.dueAtMs < earliest.dueAtMs) earliest = probe;
   }
   return earliest;
 }

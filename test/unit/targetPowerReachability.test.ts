@@ -11,13 +11,12 @@ import {
 import { buildSyntheticTargetPowerCapabilityMap } from '../../lib/device/nativeSteppedLoadWiring';
 import {
   armTargetPowerProbeBackOff,
-  resolveTargetPowerProbeRetryAtMs,
   resolveTargetPowerReachabilityTransition,
 } from '../../lib/executor/targetPowerReachability';
 import type { TargetPowerReachabilityState, TargetPowerSteppedLoadConfig } from '../../packages/contracts/src/types';
 import { DeviceTargetPowerReachabilityOwner } from '../../lib/device/deviceTargetPowerReachabilityOwner';
 import type { CarLinkConnection } from '../../lib/ports/carLinkDiagnostics';
-import type { CarOfferAnswer } from '../../lib/ports/targetPowerReachabilityOwner';
+import { resolveTargetPowerProbeRetryAtMs, type CarOfferAnswer } from '../../lib/ports/targetPowerReachabilityOwner';
 
 const buildConfig = (maxReachedPowerW = 5_750): TargetPowerConfigWithReachability => {
   const base: TargetPowerSteppedLoadConfig = {
