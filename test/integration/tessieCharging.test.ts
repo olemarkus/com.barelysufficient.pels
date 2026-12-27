@@ -45,6 +45,24 @@ function charger(): HomeyDeviceLike {
       measure_power: { ...reading(0), value: 0 } } };
 }
 
+/** A Wallbox Charger added while its app filed chargers under Homey's `socket` class. */
+function socketClassCharger(): HomeyDeviceLike {
+  return { ...charger(), class: 'socket',
+    driverId: 'homey:app:nl.xseth.wallbox:wallbox', ownerUri: 'homey:app:nl.xseth.wallbox' };
+}
+
+/** The same car's charging device in Tesla Car & Energy: a route through the car, not a charger. */
+function teslaChargingDevice(): HomeyDeviceLike {
+  const capabilitiesObj = {
+    charging_on: writable(false),
+    measure_charge_current_max: { ...writable(16), min: 6, max: 16, step: 1 },
+    measure_power: { ...reading(0), value: 0 },
+  };
+  return { ...HOMEY_DEVICE_FIELDS, id: 'tesla-charging', name: 'Battery & charging', class: 'sensor',
+    driverId: 'homey:app:com.tesla.car:battery', ownerUri: 'homey:app:com.tesla.car',
+    capabilitiesObj, capabilities: Object.keys(capabilitiesObj) };
+}
+
 async function start(devices: HomeyDeviceLike[], physicalControl = false, sessionSinceMs?: number, manageCar = true) {
   let link: ReturnType<typeof createEmptyEvCarLinkSnapshot> = createEmptyEvCarLinkSnapshot();
   if (sessionSinceMs !== undefined) link = { ...link, sessions: { [chargerId]: { carId, sinceMs: sessionSinceMs } } };
@@ -113,6 +131,17 @@ test('revokes control when the car leaves home or loses charging-state evidence'
   expect(transport.getSnapshotByDeviceId(carId)?.available).toBe(true);
   await emitCapability(carId, 'charging_status', 'NoPower');
   expect(transport.getSnapshotByDeviceId(carId)?.available).toBe(false);
+});
+
+test('holds the car for a managed charger that Homey files under another class', async () => {
+  const transport = await start([car(), socketClassCharger()], true);
+  expect(transport.getSnapshotByDeviceId(carId)).toMatchObject({ available: false,
+    controlAdapter: { unavailableStatus: { reasonText: 'PELS controls charging through Wall charger' } } });
+});
+
+test('does not hold the car for a managed device that charges through a car', async () => {
+  const transport = await start([car(), teslaChargingDevice()], true);
+  expect(transport.getSnapshotByDeviceId(carId)?.available).toBe(true);
 });
 
 test.each(['car first', 'charger first'])('matches Tessie to its managed charger on plug-in (%s)', async (order) => {
