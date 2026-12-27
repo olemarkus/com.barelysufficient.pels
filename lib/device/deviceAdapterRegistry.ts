@@ -58,6 +58,8 @@ import { skodaCarAdapter } from './skoda';
 import { audiCarAdapter } from './audi';
 import { volvoCarAdapter } from './volvo';
 import { stellantisCarAdapter } from './stellantis';
+import { nissanCarAdapter } from './nissan';
+import { mercedesCarAdapter } from './mercedes';
 import { heatitFloorThermostatAdapter, heatitSettingsAdapter, heatitTfThermostatAdapter } from './heatit';
 import { namronThermostatAdapter } from './namron';
 import { homeConnectDishwasherAdapter } from './homeConnect';
@@ -93,7 +95,7 @@ const adapters: readonly DeviceAdapter[] = [
   homeWizardAdapter, hoiaxAdapter, lixeeZlinkyAdapter, nousEnergyMonitorAdapter, deyeLocalGridMeterAdapter,
   evaMeterReaderAdapter,
   tessieCarAdapter, polestarCarAdapter, hyundaiKiaCarAdapter, skodaCarAdapter,
-  audiCarAdapter, volvoCarAdapter, stellantisCarAdapter,
+  audiCarAdapter, volvoCarAdapter, stellantisCarAdapter, nissanCarAdapter, mercedesCarAdapter,
   homeConnectDishwasherAdapter, electroluxAegDishwasherAdapter,
 ];
 

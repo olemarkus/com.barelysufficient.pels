@@ -45,6 +45,30 @@ capabilities. Both classes share the same identity and device-read validation ru
 neither becomes a managed load. The older combined community app's custom charging
 capabilities and `measure_battery.EV` do not satisfy this contract.
 
+An adapter can also present as a car a device its app publishes under another class,
+reading the standard plug state from two booleans, one for the cable and one for
+charging (`carPlugStateProjection.ts`):
+
+| App (driver) | Class | Cable | Charging |
+|---|---|---|---|
+| MyNissan (`eu.nissanconnect:ev`) | `sensor` | `car_plugged` | `car_charging` |
+| Mercedes-Benz (`com.mercedes.mbapi:mercedes-vehicle`) | `other`, or `car` | `onoff_connector` | `onoff_charging` |
+
+A device that declares both booleans is read as class `car` with `ev_charging_state`
+in their place. Charging reads `plugged_in_charging`; otherwise an unplugged cable reads
+`plugged_out` and a plugged one `plugged_in`. Without a readable cable (a `null` or
+non-boolean reading) and without charging, the state has no value, and the read contract
+withholds the field alone; the car is then not offered until a full read reports it. The
+state is dated by the newest reading it rests on: charging alone, or the cable and a
+readable charging reading. A live
+report carries one boolean, so the adapter derives the state from that boolean and the
+plug state last accepted, never from the other boolean's copy in the read: an unplug reads
+`plugged_out`, a plug-in keeps `plugged_in_charging` or reads `plugged_in`, charging reads
+`plugged_in_charging`, and charging stopping reads `plugged_in` while plugged in and
+`plugged_out` while unplugged. A device that declares `ev_charging_state` itself, as the
+Mercedes-Benz app can, keeps that state as reported, and its booleans are not read. A
+Mercedes-Benz petrol or diesel car declares neither and is not presented as a car.
+
 Class admission does not guarantee a match: new sessions still require observed
 plug transitions within the 20-minute coincidence window. The official apps default
 to polling the server cache every 15 minutes (minimum configurable interval: 5),
@@ -461,6 +485,8 @@ contract:
 | Volvo Cars (`cvehicle`) | `location_latitude`, `location_longitude` | `pels_car_latitude`, `pels_car_longitude` |
 | Škoda (`car`) | `vehicle_latitude`, `vehicle_longitude` | `pels_car_latitude`, `pels_car_longitude` |
 | Tessie (`car`) | `measure_latitude`, `measure_longitude` | `pels_car_latitude`, `pels_car_longitude` |
+| MyNissan (`ev`) | `car_at_home` | `pels_car_at_home` |
+| Mercedes-Benz (`mercedes-vehicle`) | `measure_latitude`, `measure_longitude` | `pels_car_latitude`, `pels_car_longitude` |
 
 The Tesla app's Car device carries no position; its Location & navigation device with the
 same vehicle id does. The Tesla charging session already retains that device, so it answers
