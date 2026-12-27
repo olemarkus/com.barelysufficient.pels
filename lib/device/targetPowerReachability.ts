@@ -200,18 +200,29 @@ export const resolveEvMeasuredStep = (
   return isTopRung && measuredPowerW > below.planningPowerW * (1 + EV_RUNG_OVER_NOMINAL_RATIO) ? undefined : below;
 };
 
+/**
+ * Marks evidence saved since a charger starts at the top of its range. Evidence
+ * without it was a level climbed to from the bottom (`readCurrentEvidence`).
+ */
+const TOP_DEFAULT_FINGERPRINT_PREFIX = 'top/';
+
+/** The top rung of the candidate ladder: where a charger with nothing learned starts. */
+const resolveCandidateTopRungW = (config: TargetPowerSteppedLoadConfig): number => Math.max(
+  ...buildEvTargetPowerCandidateProfile(config).steps.map((step) => step.planningPowerW),
+);
+
 export const buildEvTargetPowerProfileFingerprint = (
   config: TargetPowerSteppedLoadConfig,
 ): string => {
   const candidate = buildEvTargetPowerCandidateProfile(config);
-  return `${config.preset ?? 'unknown'}:${candidate.steps
+  return `${TOP_DEFAULT_FINGERPRINT_PREFIX}${config.preset ?? 'unknown'}:${candidate.steps
     .map((step) => `${step.id}=${Math.round(step.planningPowerW)}`)
     .join(',')}`;
 };
 
 /**
- * A maximum saved from a reading just over a rung reads as that rung: the proven
- * maximum only ever rises, so it would otherwise stay an off-ladder step. Saved
+ * A maximum saved from a reading just over a rung reads as that rung, so it does
+ * not stay an off-ladder step. Saved
  * state does not record where a value came from, so this is bounded to mains
  * drift: under half the gap to the next rung and under one whole amp.
  */
@@ -257,6 +268,21 @@ const isNarrowedLadder = (savedFingerprint: string, activeFingerprint: string): 
   return [...active.rungs].every(([id, watts]) => saved.rungs.get(id) === watts);
 };
 
+/**
+ * Evidence saved while a charger climbed from the bottom of its range holds
+ * only where a try above it was refused (a failure count above zero); any
+ * other such level is dropped, so the charger starts at the top.
+ */
+const readCurrentEvidence = (
+  state: TargetPowerReachabilityState | undefined,
+): TargetPowerReachabilityState | undefined => {
+  if (!state || typeof state.profileFingerprint !== 'string') return undefined;
+  if (state.profileFingerprint.startsWith(TOP_DEFAULT_FINGERPRINT_PREFIX)) return state;
+  return state.probeFailureCount > 0
+    ? { ...state, profileFingerprint: `${TOP_DEFAULT_FINGERPRINT_PREFIX}${state.profileFingerprint}` }
+    : undefined;
+};
+
 const hasValidEvidenceFields = (state: TargetPowerReachabilityState): boolean => (
   isFiniteNonNegative(state.maxReachedPowerW)
   && Number.isInteger(state.probeFailureCount) && state.probeFailureCount >= 0
@@ -278,11 +304,11 @@ const resolveReachability = (
   ladder: 'saved' | 'active',
 ): TargetPowerReachabilityState | undefined => {
   if (!isEvTargetPowerConfig(config)) return undefined;
-  const state = config.reachability;
+  const state = readCurrentEvidence(config.reachability);
   const activeFingerprint = buildEvTargetPowerProfileFingerprint(config);
   if (state && config.currentLimits && state.profileFingerprint !== activeFingerprint) {
     const { currentLimits: _currentLimits, ...chargerConfig } = config;
-    const chargerEvidence = resolveReachability(chargerConfig, ladder);
+    const chargerEvidence = resolveReachability({ ...chargerConfig, reachability: state }, ladder);
     return chargerEvidence && projectChargerEvidence(config, chargerEvidence);
   }
   if (!state || !hasValidEvidenceFields(state)) return undefined;
@@ -332,18 +358,34 @@ export const resolveEvTargetPowerConfirmedMaxPowerW = (
   const persisted = resolveValidTargetPowerReachability(config)?.maxReachedPowerW;
   const observed = resolveObservedPowerW(config, observedPowerW);
   return Math.max(
-    persisted ?? resolveCandidateMinPowerW(config),
+    persisted ?? resolveCandidateTopRungW(config),
     observed ?? 0,
   );
 };
+
+/**
+ * The level a charger holds: the one its evidence saved, else the top of its
+ * range. It comes down only when the charger refuses a level.
+ */
+const resolveEvTargetPowerLevelW = (config: TargetPowerConfigWithReachability): number => (
+  resolveValidTargetPowerReachability(config)?.maxReachedPowerW ?? resolveCandidateTopRungW(config)
+);
 
 /** Confirmed ladder used by device snapshots, emulation, and UI. */
 export const resolveEvTargetPowerConfirmedProfile = (
   config: TargetPowerConfigWithReachability,
   observedPowerW?: number,
+): SteppedLoadProfile => resolveEvTargetPowerLadderTo(
+  config, resolveEvTargetPowerConfirmedMaxPowerW(config, observedPowerW), observedPowerW,
+);
+
+/** The candidate ladder up to `confirmedMaxW`, with the exact steps it and the observed power stand on. */
+export const resolveEvTargetPowerLadderTo = (
+  config: TargetPowerSteppedLoadConfig,
+  confirmedMaxW: number,
+  observedPowerW?: number,
 ): SteppedLoadProfile => {
   const candidate = buildEvTargetPowerCandidateProfile(config);
-  const confirmedMaxW = resolveEvTargetPowerConfirmedMaxPowerW(config, observedPowerW);
   const observed = resolveObservedPowerW(config, observedPowerW);
   let steps = candidate.steps.filter((step) => step.planningPowerW <= confirmedMaxW);
   if (observed !== undefined) steps = appendExactStep(config, steps, observed);
@@ -377,15 +419,22 @@ export const resolveEvTargetPowerPlannerProfile = (
     }),
   } : confirmedProfile;
   if (!isEvTargetPowerConfig(config)) return planningProfile;
+  // A level the charger reports above its saved level is device truth, not a
+  // level to plan on: a refused level is planned no higher than the level it left.
+  const levelW = resolveEvTargetPowerLevelW(config);
+  const levelProfile = {
+    ...planningProfile,
+    steps: planningProfile.steps.filter((step) => step.planningPowerW <= levelW),
+  };
   const reachability = resolveValidTargetPowerReachability(config);
-  if ((reachability?.nextProbeAtMs ?? 0) > nowMs) return planningProfile;
-  const confirmedMaxW = Math.max(...planningProfile.steps.map((step) => step.planningPowerW));
+  if ((reachability?.nextProbeAtMs ?? 0) > nowMs) return levelProfile;
+  const confirmedMaxW = Math.max(...levelProfile.steps.map((step) => step.planningPowerW));
   const nextCandidate = buildEvTargetPowerCandidateProfile(config).steps
     .find((step) => step.planningPowerW > confirmedMaxW);
-  if (!nextCandidate) return planningProfile;
+  if (!nextCandidate) return levelProfile;
   return {
-    ...planningProfile,
-    steps: sortSteps([...planningProfile.steps, nextCandidate]),
+    ...levelProfile,
+    steps: sortSteps([...levelProfile.steps, nextCandidate]),
   };
 };
 

@@ -682,6 +682,8 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
       }
     };
 
+    // The other load is already on when PELS starts.
+    easee.setBackgroundW(backgroundW);
     const app = createApp();
     await app.onInit();
     for (let count = 0; count < 60 && increases.length === 0; count += 1) await tick();
@@ -695,6 +697,38 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     const waitMs = second!.atMs - first!.atMs;
     if (takesNewCurrent) expect(waitMs).toBeLessThan(150_000);
     else expect(waitMs).toBeGreaterThanOrEqual(290_000);
+  });
+
+  it.each([
+    ['pauses and restarts at 6 A a charger whose car takes its top when another load comes on', true,
+      ['0s:32', '20s:6', '20s:0', '350s:6', '350s:6']],
+    ['keeps the top for a charger whose car does not take it when another load comes on', false, ['0s:32']],
+  ])('%s', async (_label, takesNewCurrent, expectedWrites) => {
+    const charger = await buildChargingEasee();
+    setMockDrivers({ driverA: new MockDriver('driverA', [charger]) });
+    configureRuntime(true);
+    mockHomeyInstance.settings.set('overshoot_behaviors', {});
+    // The car takes each new current 20 s after the charger offers it, or never.
+    const easee = simulateEasee(charger, { currentChangeDelayMs: 20_000, takesNewCurrent });
+    const startMs = Date.now();
+    const app = createApp();
+    await app.onInit();
+    // PELS starts with the charger alone on the meter and offers its top; a
+    // 5.5 kW load comes on with the first meter report after that.
+    const writes: string[] = [];
+    const noteWrites = (): void => {
+      for (const currentA of easee.writesTo(CHARGER_CURRENT_PATH).slice(writes.length)) {
+        writes.push(`${(Date.now() - startMs) / 1000}s:${String(currentA)}`);
+      }
+    };
+    noteWrites();
+    for (let tickCount = 1; tickCount <= 120; tickCount += 1) {
+      // A real meter's value moves a few watts between reports.
+      easee.setBackgroundW(5_500 + (tickCount % 3) * 10);
+      await vi.advanceTimersByTimeAsync(5_000);
+      noteWrites();
+    }
+    expect(writes).toEqual(expectedWrites);
   });
 
   it('keeps an existing Easee bridge Flow authoritative after upgrade', async () => {

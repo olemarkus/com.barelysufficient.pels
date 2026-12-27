@@ -87,7 +87,7 @@ describe('resolved device control composition and command lifecycle', () => {
       () => true, () => {}, () => null, testLogger);
     helpers.markSteppedLoadDesiredStepIssued({ deviceId: snapshot.id, desiredStepId: '8a',
       previousStepId: '6a', issuedAtMs: 1000 });
-    expect(stores.store.getDesired(snapshot.id)?.targetPowerProbeConfirmedMaxPowerW).toBe(1380);
+    expect(stores.store.getDesired(snapshot.id)?.targetPowerProbeConfirmedMaxPowerW).toBe(7360);
 
     config = change === 'disabled' ? { ...config, enabled: false } : undefined;
     snapshot.targetPowerConfig = undefined;
@@ -327,7 +327,7 @@ describe('resolved device control composition and command lifecycle', () => {
     dateNow.mockRestore();
   });
 
-  it('does not classify an ordinary increase inside the confirmed ladder as a probe', () => {
+  it('judges an ordinary increase inside the level without writing the level while it settles', () => {
     const baseConfig: TargetPowerSteppedLoadConfig = {
       enabled: true,
       preset: 'ev_charger_1_phase',
@@ -368,7 +368,7 @@ describe('resolved device control composition and command lifecycle', () => {
       status: 'pending',
     });
     expect(stores.store.getDesired('dev-1'))
-      .not.toHaveProperty('targetPowerProbeConfirmedMaxPowerW');
+      .toMatchObject({ targetPowerProbeConfirmedMaxPowerW: 7_360, targetPowerProbeStartedAtMs: 1_000 });
   });
 
   it.each([
@@ -538,31 +538,32 @@ describe('resolved device control composition and command lifecycle', () => {
     expect(stores.store.hasPriorStepCommand('dev-1')).toBe(true);
   });
 
-  it('logs a maximum a charger report raised, and once one it could not save', () => {
+  it('logs a maximum a charger report raised above a refused level, and once one it could not save', () => {
     const baseConfig: TargetPowerSteppedLoadConfig = { enabled: true, preset: 'ev_charger_3_phase', max: 11_040 };
-    let saved: TargetPowerConfigWithReachability | undefined;
+    const refused = { ...buildTargetPowerReachabilityState(baseConfig, 4_140)!, probeFailureCount: 1, nextProbeAtMs: 9e12 };
+    let saved: TargetPowerConfigWithReachability = { ...baseConfig, reachability: refused };
+    let writable = false;
     const snapshot = baseSnapshot({ name: 'EV charger', binaryControl: { on: true }, targetPowerConfig: baseConfig,
-      steppedLoadProfile: resolveEvTargetPowerConfirmedProfile(baseConfig, 4_140),
+      steppedLoadProfile: resolveEvTargetPowerConfirmedProfile(saved, 6_900),
       reportedStepId: '10a', reportedStepPowerW: 6_900, reportedStepObservedAtMs: 1_000 });
     const log = { info: vi.fn(), warn: vi.fn() };
     const helpers = createDeviceControlHelpersForTest(() => [snapshot], steppedStoresForTest(), () => saved,
-      (_deviceId, reachability) => { saved = { ...baseConfig, reachability }; return true; },
+      (_deviceId, reachability) => {
+        if (writable) saved = { ...baseConfig, reachability };
+        return writable;
+      },
       () => {}, () => null, log as never);
 
-    // No saved configuration to keep the evidence on: warned once, not on every reconcile.
+    // The write fails: warned once, not on every reconcile.
     helpers.reconcileTargetPowerReachability([snapshot], 1_100);
     helpers.reconcileTargetPowerReachability([snapshot], 1_200);
     expect(log.warn).toHaveBeenCalledTimes(1);
     expect(log.warn).toHaveBeenCalledWith({
-      event: 'target_power_reachability_not_saved', cause: 'no_saved_config', source: 'report',
+      event: 'target_power_reachability_not_saved', cause: 'write_failed', source: 'report',
       deviceId: 'dev-1', deviceName: 'EV charger', observedPowerW: 6_900, observedAtMs: 1_000,
     });
-    expect(helpers.describeTargetPowerReachability('dev-1')).toEqual({
-      kind: 'configured', savedConfig: false,
-      profileFingerprint: expect.stringMatching(/^ev_charger_3_phase:/u),
-    });
 
-    saved = { ...baseConfig };
+    writable = true;
     helpers.reconcileTargetPowerReachability([snapshot], 1_300);
     expect(log.info).toHaveBeenCalledWith({
       event: 'target_power_reachability_raised', source: 'report', deviceId: 'dev-1', deviceName: 'EV charger',

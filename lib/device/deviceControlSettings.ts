@@ -392,14 +392,16 @@ export class DeviceControlSettings {
    * it first: operational convergence is independent of Homey settings
    * availability. `applied` is false when the held reachability already says
    * the same. Reachability that no longer fits the config is not held, and the
-   * store drops any write still pending for the device.
+   * store drops any write still pending for the device. `undefined` is nothing
+   * learnt: the held and saved evidence are both removed.
    */
   updateTargetPowerReachability(
     deviceId: string,
-    reachability: TargetPowerReachabilityState,
+    reachability: TargetPowerReachabilityState | undefined,
   ): TargetPowerReachabilityApplyResult {
     const config = this.maps.targetPowerConfigs.configs[deviceId];
-    const resolution = config && this.reachabilityStore.resolve(config, reachability);
+    if (config && !reachability) return this.forgetTargetPowerReachability(deviceId, config);
+    const resolution = config && reachability && this.reachabilityStore.resolve(config, reachability);
     if (!config || !resolution) {
       this.reachabilityStore.discard(deviceId);
       return { applied: false, persistence: 'invalid' };
@@ -416,6 +418,22 @@ export class DeviceControlSettings {
       applied: resolution.changed,
       persistence: this.reachabilityStore.write(deviceId, resolution.reachability),
     };
+  }
+
+  private forgetTargetPowerReachability(
+    deviceId: string,
+    config: TargetPowerConfigWithReachability,
+  ): TargetPowerReachabilityApplyResult {
+    const { reachability: held, ...unlearnt } = config;
+    if (held) {
+      this.maps = {
+        ...this.maps,
+        targetPowerConfigs: { ...this.maps.targetPowerConfigs, configs: {
+          ...this.maps.targetPowerConfigs.configs, [deviceId]: unlearnt,
+        } },
+      };
+    }
+    return { applied: held !== undefined, persistence: this.reachabilityStore.write(deviceId, undefined) };
   }
 
   /**

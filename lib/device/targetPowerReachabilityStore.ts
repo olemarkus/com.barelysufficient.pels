@@ -46,13 +46,14 @@ const PERSISTENCE_RETRY_TIMER = 'targetPowerReachabilityPersistence';
  * writes it or discards it.
  */
 export class TargetPowerReachabilityStore {
-  private readonly pending = new Map<string, TargetPowerReachabilityState>();
+  /** Per charger, the evidence still to write; `undefined` is an entry still to remove. */
+  private readonly pending = new Map<string, TargetPowerReachabilityState | undefined>();
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly settings: SetupSettingsPort,
     private readonly timers: TimerRegistry,
-    private readonly reapply: (deviceId: string, reachability: TargetPowerReachabilityState) => void,
+    private readonly reapply: (deviceId: string, reachability: TargetPowerReachabilityState | undefined) => void,
   ) {}
 
   /**
@@ -92,8 +93,11 @@ export class TargetPowerReachabilityStore {
    * map, so another charger's evidence is never lost. A map that cannot be
    * read is not written over: the write is `unavailable`, and the store keeps
    * the evidence pending and retries it every minute until a write answers.
+   * `undefined` removes the charger's entry: nothing learnt.
    */
-  write(deviceId: string, reachability: TargetPowerReachabilityState): TargetPowerReachabilityPersistenceResult {
+  write(
+    deviceId: string, reachability: TargetPowerReachabilityState | undefined,
+  ): TargetPowerReachabilityPersistenceResult {
     const result = this.writeOnce(deviceId, reachability);
     if (result === 'unavailable') {
       this.pending.set(deviceId, reachability);
@@ -125,7 +129,7 @@ export class TargetPowerReachabilityStore {
 
   private writeOnce(
     deviceId: string,
-    reachability: TargetPowerReachabilityState,
+    reachability: TargetPowerReachabilityState | undefined,
   ): TargetPowerReachabilityPersistenceResult {
     let saved: Record<string, TargetPowerReachabilityState> | undefined;
     try {
@@ -134,9 +138,13 @@ export class TargetPowerReachabilityStore {
       return 'unavailable';
     }
     if (!saved || !this.settings.set) return 'unavailable';
-    if (isSameTargetPowerReachability(saved[deviceId], reachability)) return 'unchanged';
+    const { [deviceId]: current, ...others } = saved;
+    if (reachability ? isSameTargetPowerReachability(current, reachability) : current === undefined) {
+      return 'unchanged';
+    }
     try {
-      this.settings.set(DEVICE_TARGET_POWER_REACHABILITY, { ...saved, [deviceId]: reachability });
+      const next = reachability ? { ...others, [deviceId]: reachability } : others;
+      this.settings.set(DEVICE_TARGET_POWER_REACHABILITY, next);
     } catch (error) {
       logger.error({ event: 'target_power_reachability_write_failed', deviceId, err: error });
       return 'unavailable';

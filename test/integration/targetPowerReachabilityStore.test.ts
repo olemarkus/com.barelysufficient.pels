@@ -207,6 +207,36 @@ describe('target-power reachability persistence', () => {
     expect(store.set).toHaveBeenCalledTimes(1);
   });
 
+  it('forgets the held and saved evidence of one charger, leaving nothing learnt across a reload', () => {
+    const other = chargerReachability(5_520);
+    const store = settingsStore({
+      [DEVICE_TARGET_POWER_REACHABILITY]: { otherCharger: other, charger: chargerReachability() },
+    });
+    const owner = ownerOver(store);
+
+    expect(owner.updateTargetPowerReachability('charger', undefined))
+      .toEqual({ applied: true, persistence: 'persisted' });
+    expect(store.set).toHaveBeenCalledWith(DEVICE_TARGET_POWER_REACHABILITY, { otherCharger: other });
+    owner.reload();
+    expect(owner.getDeviceTargetPowerConfig('charger')?.reachability).toBeUndefined();
+    expect(owner.updateTargetPowerReachability('charger', undefined))
+      .toEqual({ applied: false, persistence: 'unchanged' });
+  });
+
+  it('retries forgetting saved evidence every minute while the saved map cannot be read', async () => {
+    vi.useFakeTimers();
+    const store = settingsStore({ [DEVICE_TARGET_POWER_REACHABILITY]: { charger: chargerReachability() } });
+    const owner = ownerOver(store);
+    store.throwOnRead = true;
+
+    expect(owner.updateTargetPowerReachability('charger', undefined))
+      .toEqual({ applied: true, persistence: 'unavailable' });
+    expect(owner.getDeviceTargetPowerConfig('charger')?.reachability).toBeUndefined();
+    store.throwOnRead = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(store.set).toHaveBeenCalledWith(DEVICE_TARGET_POWER_REACHABILITY, {});
+  });
+
   it('drops a pending write once the config no longer accepts the evidence', async () => {
     vi.useFakeTimers();
     const store = settingsStore();

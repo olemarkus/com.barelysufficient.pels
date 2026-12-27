@@ -1,9 +1,10 @@
 /**
  * SDK-boundary e2e for EV target-power reachability.
  *
- * The amp-controlled Easee is configured for 32 A and reports an exact 25 A target. PELS
- * admits the ordinary next ladder rung (28 A), but the Homey device silently
- * refuses to materialize that write and keeps reporting 25 A. Nothing inside
+ * The amp-controlled Easee is configured for 32 A and reports an exact 25 A target. With
+ * nothing learnt, PELS offers the 32 A top of the range, but the Homey device
+ * silently refuses to materialize that write and keeps reporting 25 A. PELS
+ * learns 25 A and later retries the rung above it (28 A). Nothing inside
  * PELS is mocked: inputs are Homey settings, capabilities, whole-home power and
  * the clock; outputs are SDK writes, persisted settings, and `/ui_devices`.
  */
@@ -33,7 +34,8 @@ import { decodeReportMessage } from '../helpers/supportReportEvidenceFixtures';
 const CHARGER_ID = 'ev-charger';
 const WATER_HEATER_ID = 'water-heater';
 const CONFIRMED_CURRENT_A = 25;
-const PROBE_CURRENT_A = 28;
+const TOP_CURRENT_A = 32;
+const RETRY_CURRENT_A = 28;
 const CONFIRMED_POWER_W = 5_750; // exact 25 A at 230 V
 const CHARGER_CURRENT_PATH = `manager/devices/device/${CHARGER_ID}/capability/target_charger_current`;
 const WATER_HEATER_ONOFF_PATH = `manager/devices/device/${WATER_HEATER_ID}/capability/onoff`;
@@ -147,9 +149,15 @@ describe('EV target-power reachability (SDK-boundary e2e)', () => {
     vi.useRealTimers();
   });
 
-  it('learns 25 A after an amp-controlled charger refuses a 28 A probe and retries later',
+  it('learns 25 A after an amp-controlled charger refuses its 32 A top level and retries 28 A later',
     async () => {
+      // The devices reported their values well before PELS starts, as Homey dates
+      // a value by its last change, so the charger's unchanged 25 A report is
+      // dated before PELS asks for more.
+      const startMs = Date.now();
+      vi.setSystemTime(startMs - 10 * 60 * 1000);
       const [charger, waterHeater] = await Promise.all([buildCharger(), buildWaterHeater()]);
+      vi.setSystemTime(startMs);
       setMockDrivers({ driverA: new MockDriver('driverA', [charger, waterHeater]) });
       configureRuntime();
       reportHomePower(CONFIRMED_POWER_W + 700);
@@ -161,7 +169,7 @@ describe('EV target-power reachability (SDK-boundary e2e)', () => {
       await drainUntilCalledWith(
         putSpy,
         CHARGER_CURRENT_PATH,
-        pelsCapabilityWrite(PROBE_CURRENT_A),
+        pelsCapabilityWrite(TOP_CURRENT_A),
       );
 
       // A second device turns off only after the exploratory command is already
@@ -179,20 +187,24 @@ describe('EV target-power reachability (SDK-boundary e2e)', () => {
       await drainPending();
       expect(putSpy).not.toHaveBeenCalledWith(WATER_HEATER_ONOFF_PATH, pelsCapabilityWrite(true));
 
-      // The UI remains honest while the probe is outstanding: configured 32 A
-      // is not exposed as reached, and the exact observed 25 A rung is retained.
+      // Nothing is learnt yet, so the ladder runs to the 32 A top of the range
+      // while the command is outstanding, and keeps the exact observed 25 A rung.
       const probingUiDevice = await readChargerFromUi();
       expect(probingUiDevice.steppedLoadProfile?.steps.at(-1)).toMatchObject({
+        id: '32a',
+        planningPowerW: TOP_CURRENT_A * 230,
+      });
+      expect(probingUiDevice.steppedLoadProfile?.steps).toContainEqual(expect.objectContaining({
         id: '25a',
         planningPowerW: CONFIRMED_POWER_W,
-      });
+      }));
       expect(await charger.getCapabilityValue('target_charger_current')).toBe(CONFIRMED_CURRENT_A);
 
       // Local target-power commands settle for 90 seconds. The refresh at that
-      // deadline must classify silence as a failed probe and persist the proven
-      // ceiling instead of leaving the restore attempt pending indefinitely.
+      // deadline must take the charger's 25 A report as its level and persist it
+      // instead of leaving the restore attempt pending indefinitely.
       await vi.advanceTimersByTimeAsync(90_000);
-      // A peer waiting on the restore timer must not replace the pending probe
+      // A peer waiting on the restore timer must not replace the pending command
       // with a fairness step-down or restart that timer with a longer back-off.
       expect(putSpy).not.toHaveBeenCalledWith(CHARGER_CURRENT_PATH, pelsCapabilityWrite(6));
       const settlingPlan = await api.ui_plan({ homey: mockHomeyInstance as never });
@@ -239,14 +251,14 @@ describe('EV target-power reachability (SDK-boundary e2e)', () => {
       // planner still sees an ordinary next rung; no probe metadata crosses in.
       const firstProbeCalls = putSpy.mock.calls.filter(
         ([path, body]) => path === CHARGER_CURRENT_PATH
-          && (body as { value?: unknown })?.value === PROBE_CURRENT_A,
+          && (body as { value?: unknown })?.value === RETRY_CURRENT_A,
       ).length;
       const retryAtMs = learned?.nextProbeAtMs;
       if (retryAtMs === undefined) throw new Error('probe retry was not scheduled');
       await vi.advanceTimersByTimeAsync(Math.max(0, retryAtMs - Date.now()));
       await drainUntil(() => putSpy.mock.calls.filter(
         ([path, body]) => path === CHARGER_CURRENT_PATH
-          && (body as { value?: unknown })?.value === PROBE_CURRENT_A,
+          && (body as { value?: unknown })?.value === RETRY_CURRENT_A,
       ).length > firstProbeCalls);
       await drainPending();
     },

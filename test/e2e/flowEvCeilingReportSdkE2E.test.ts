@@ -139,7 +139,11 @@ describe('bridge Flow EV power report (SDK-boundary e2e)', () => {
     if (!reportPower) throw new Error('Expected report_stepped_load_power to be registered.');
     const onTwentyAmps = {
       factText: 'Charging · level 20 A',
-      rail: { labels: ['Off', '6 A', '8 A', '10 A', '12 A', '14 A', '16 A', '20 A'], activeIndex: 7 },
+      // Nothing is learnt, so the rail runs to the 32 A top of the range.
+      rail: {
+        labels: ['Off', '6 A', '8 A', '10 A', '12 A', '14 A', '16 A', '20 A', '24 A', '28 A', '32 A'],
+        activeIndex: 7,
+      },
     };
 
     // The 20 A rung is 4600 W; at 230.7 V a car on it reads 4614 W.
@@ -148,7 +152,14 @@ describe('bridge Flow EV power report (SDK-boundary e2e)', () => {
 
     await vi.advanceTimersByTimeAsync(6 * 60 * 1000);
     await drainPending();
-    expect(await readChargerCard()).toMatchObject(onTwentyAmps);
+    // PELS asked the Flow for 32 A and no report followed, so the level falls
+    // to the 20 A the charger still reports, and the rail ends there.
+    expect(mockHomeyInstance.flow._triggerCardTriggers.desired_stepped_load_changed?.at(-1)?.tokens)
+      .toMatchObject({ step_id: '32a', previous_step_id: '20a' });
+    expect(await readChargerCard()).toMatchObject({
+      ...onTwentyAmps,
+      rail: { labels: ['Off', '6 A', '8 A', '10 A', '12 A', '14 A', '16 A', '20 A'], activeIndex: 7 },
+    });
   });
 
   it('reads a maximum saved just over a rung as that rung', async () => {

@@ -47,7 +47,7 @@ describe('targetPowerReachability', () => {
         'off', '9a', '10a', '12a', '14a', '16a', '20a', '24a', '25a',
       ]);
       const cold = resolveEvTargetPowerConfirmedProfile(config);
-      expect(cold.steps.map((step) => step.id)).toEqual(['off', '9a']);
+      expect(cold).toEqual(candidate);
       expect(resolveEvTargetPowerExactStepById(config, '8a')).toBeUndefined();
       expect(resolveEvTargetPowerExactStepById(config, '28a')).toBeUndefined();
       const phaseCount = preset === 'ev_charger_3_phase' ? 3 : 1;
@@ -92,7 +92,7 @@ describe('targetPowerReachability', () => {
 
     it('keeps the maximum the charger reached', () => {
       expect(resolveValidTargetPowerReachability(capped)).toEqual({
-        profileFingerprint: 'ev_charger_3_phase:off=0,6a=4140,8a=5520,10a=6900,12a=8280,14a=9660,16a=11040',
+        profileFingerprint: 'top/ev_charger_3_phase:off=0,6a=4140,8a=5520,10a=6900,12a=8280,14a=9660,16a=11040',
         maxReachedPowerW: 9_660,
         probeFailureCount: 0,
       });
@@ -114,7 +114,7 @@ describe('targetPowerReachability', () => {
 
     it('does not replace the saved maximum with a lower charger report', () => {
       let stored = { ...charger, reachability: saved };
-      const writes: TargetPowerReachabilityState[] = [];
+      const writes: (TargetPowerReachabilityState | undefined)[] = [];
       const owner = new DeviceTargetPowerReachabilityOwner(
         () => stored,
         () => ({ targetPowerConfig: { ...charger, currentLimits: { minA: 6, maxA: 16 }, max: 11_040 } }) as never,
@@ -130,7 +130,7 @@ describe('targetPowerReachability', () => {
       expect(owner.observeMaximum('charger', 5_520, 0)).toEqual({ kind: 'not_above_maximum' });
       expect(owner.observeMaximum('charger', 11_040, 0)).toEqual({ kind: 'raised', maxReachedPowerW: 11_040 });
       expect(owner.observeMaximum('charger', 11_040, 0)).toEqual({ kind: 'not_above_maximum' });
-      expect(writes.map((write) => write.maxReachedPowerW)).toEqual([11_040]);
+      expect(writes.map((write) => write?.maxReachedPowerW)).toEqual([11_040]);
     });
   });
 
@@ -194,7 +194,7 @@ describe('targetPowerReachability', () => {
     expect(due.steps.some((step) => step.id === '32a')).toBe(false);
   });
 
-  it('starts cold at the lowest safe rung and exposes only one planner probe', () => {
+  it('starts cold at the top rung of the range, with no rung above to probe', () => {
     const config: TargetPowerSteppedLoadConfig = {
       enabled: true,
       preset: 'ev_charger_1_phase',
@@ -203,8 +203,8 @@ describe('targetPowerReachability', () => {
     const confirmed = resolveEvTargetPowerConfirmedProfile(config);
     const planner = resolveEvTargetPowerPlannerProfile(config, confirmed, 1_000);
 
-    expect(confirmed.steps.map((step) => step.id)).toEqual(['off', '6a']);
-    expect(planner.steps.map((step) => step.id)).toEqual(['off', '6a', '8a']);
+    expect(confirmed).toEqual(buildEvTargetPowerCandidateProfile(config));
+    expect(planner).toEqual(confirmed);
   });
 
   it('retains an exact current rung below a higher persisted maximum', () => {
@@ -221,7 +221,7 @@ describe('targetPowerReachability', () => {
       max: 7_360,
     };
 
-    expect(resolveEvTargetPowerConfirmedProfile(config, 17_250).steps.at(-1)?.id).toBe('6a');
+    expect(resolveEvTargetPowerConfirmedProfile(config, 17_250)).toEqual(buildEvTargetPowerCandidateProfile(config));
   });
 
   it('does not offer the next candidate before its persisted retry time', () => {
@@ -236,7 +236,7 @@ describe('targetPowerReachability', () => {
     const confirmedProfile = resolveEvTargetPowerConfirmedProfile(config);
 
     expect(resolveEvTargetPowerPlannerProfile(config, confirmedProfile, 1_999))
-      .toBe(confirmedProfile);
+      .toEqual(confirmedProfile);
     expect(resolveEvTargetPowerPlannerProfile(config, confirmedProfile, 2_000).steps.at(-1)?.id)
       .toBe('28a');
   });
@@ -263,6 +263,47 @@ describe('targetPowerReachability', () => {
     expect(resolveTargetPowerProbeRetryAtMs(1_000, 1)).toBe(901_000);
     expect(resolveTargetPowerProbeRetryAtMs(1_000, 2)).toBe(1_801_000);
     expect(resolveTargetPowerProbeRetryAtMs(1_000, 9)).toBe(3_601_000);
+  });
+
+  describe('evidence saved before a charger started at the top of its range', () => {
+    const level = (probeFailureCount: number, profileFingerprint = buildConfig().reachability!.profileFingerprint) => ({
+      ...buildConfig(), reachability: { profileFingerprint, maxReachedPowerW: 2_300, probeFailureCount },
+    });
+    const oldFingerprint = buildConfig().reachability!.profileFingerprint.replace(/^top\//u, '');
+
+    it('drops a level climbed to without a refused try, so the charger starts at the top', () => {
+      expect(resolveValidTargetPowerReachability(level(0, oldFingerprint))).toBeUndefined();
+      expect(resolveEvTargetPowerConfirmedProfile(level(0, oldFingerprint)).steps.at(-1)?.id).toBe('32a');
+    });
+
+    it('keeps a level a refused try held', () => {
+      expect(resolveValidTargetPowerReachability(level(1, oldFingerprint))).toEqual({
+        profileFingerprint: buildConfig().reachability!.profileFingerprint, maxReachedPowerW: 2_300, probeFailureCount: 1,
+      });
+    });
+
+    it('keeps a level saved since then without a failure, as a plug-in leaves it', () => {
+      expect(resolveValidTargetPowerReachability(level(0))).toMatchObject({ maxReachedPowerW: 2_300 });
+    });
+  });
+
+  it.each([
+    ['reaches it: the level stands', { planningPowerW: 2_760, observedAtMs: 1_050 }, 1_050, { kind: 'step_confirmed' }],
+    ['does not answer by settlement: the level stands', undefined, 1_100, { kind: 'step_unanswered' }],
+    ['reports less by settlement: the level falls to what it reports', { planningPowerW: 1_840, observedAtMs: 1_050 },
+      1_100, {
+        kind: 'reported_below_request',
+        reachability: { maxReachedPowerW: 1_840, probeFailureCount: 1, nextProbeAtMs: 901_100 },
+      }],
+  ] as const)('judges a step-up within the level the charger %s', (_case, observation, nowMs, expected) => {
+    const config = buildConfig();
+    expect(resolveTargetPowerReachabilityTransition(
+      config.reachability!.profileFingerprint,
+      config.reachability,
+      { requestedPowerW: 2_760, confirmedMaxPowerW: 5_750, issuedAtMs: 1_000, settleWindowMs: 100 },
+      observation,
+      nowMs,
+    )).toMatchObject(expected);
   });
 
   it('reports a post-command target unchanged at settlement without lowering the proven maximum', () => {
@@ -366,9 +407,14 @@ describe('targetPowerReachability', () => {
 });
 
 describe('DeviceTargetPowerReachabilityOwner and the car on the charger', () => {
-  const setup = (answer: CarOfferAnswer, connection?: CarLinkConnection, saved?: TargetPowerReachabilityState) => {
-    let stored = saved ? { ...buildConfig(), reachability: saved } : buildConfig();
-    const writes: TargetPowerReachabilityState[] = [];
+  /** `null` saved is nothing learnt. */
+  const setup = (
+    answer: CarOfferAnswer, connection?: CarLinkConnection, saved?: TargetPowerReachabilityState | null,
+  ) => {
+    const { reachability: learnt, ...unlearnt } = buildConfig();
+    let stored: TargetPowerConfigWithReachability = saved === null
+      ? unlearnt : { ...unlearnt, reachability: saved ?? learnt };
+    const writes: (TargetPowerReachabilityState | undefined)[] = [];
     const state = { answer, connection };
     const owner = new DeviceTargetPowerReachabilityOwner(
       () => stored,
@@ -415,9 +461,39 @@ describe('DeviceTargetPowerReachabilityOwner and the car on the charger', () => 
     expect(writes).toEqual([]);
   });
 
+  it('judges no car on a report within the top of the range a charger with nothing learnt holds', () => {
+    const { owner, writes } = setup({ kind: 'refused' }, undefined, null);
+    expect(owner.observeMaximum('charger', 7_360, 0)).toEqual({ kind: 'not_above_maximum' });
+    expect(owner.observeMaximum('charger', 2_300, 0)).toEqual({ kind: 'not_above_maximum' });
+    expect(writes).toEqual([]);
+  });
+
+  it('puts back the evidence a settle replaced, or nothing learnt', () => {
+    const { owner, writes } = setup({ kind: 'no_verdict' });
+    const replaced = { ...buildConfig(6_440).reachability!, probeFailureCount: 1 };
+    expect(owner.restore('charger', replaced)).toBe('saved');
+    expect(owner.restore('charger', undefined)).toBe('saved');
+    expect(writes).toEqual([replaced, undefined]);
+    expect(owner.readProbeConfiguration('charger')).toMatchObject({ kind: 'unproven' });
+  });
+
   it('arms the 15-minute back-off from the level the car refused', () => {
     const level = { ...buildConfig().reachability!, probeFailureCount: 0 };
     expect(armTargetPowerProbeBackOff(level, 1_000)).toEqual({ ...level, probeFailureCount: 1, nextProbeAtMs: 901_000 });
+  });
+
+  it('puts back evidence only in the connection whose back-off the settle armed', () => {
+    const { owner, writes, state } = setup({ kind: 'no_verdict' }, { atMs: 1_000, seen: 'plug_in' });
+    const armed = { ...buildConfig().reachability!, probeFailureCount: 1, nextProbeAtMs: 901_000 };
+    owner.update('charger', armed);
+    state.connection = { atMs: 5_000, seen: 'plug_in' };
+    expect(owner.restore('charger', undefined)).toBe('other_connection');
+    state.connection = undefined;
+    expect(owner.restore('charger', undefined)).toBe('other_connection');
+    expect(writes).toEqual([armed]);
+    state.connection = { atMs: 1_000, seen: 'plug_in' };
+    expect(owner.restore('charger', undefined)).toBe('saved');
+    expect(writes).toEqual([armed, undefined]);
   });
 
   it('retries the level above at once on a plug-in after the back-off, and keeps the level', () => {

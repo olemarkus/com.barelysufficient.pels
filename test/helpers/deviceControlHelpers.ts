@@ -19,7 +19,7 @@ export function createDeviceControlHelpersForTest(
   readSnapshots: () => TransportDeviceSnapshot[],
   stores: ReturnType<typeof steppedStoresForTest>,
   readTargetPowerConfig: (deviceId: string) => TargetPowerConfigWithReachability | undefined,
-  updateReachability: (deviceId: string, state: TargetPowerReachabilityState) => boolean,
+  updateReachability: (deviceId: string, state: TargetPowerReachabilityState | undefined) => boolean,
   scheduleSettlement: (dueAtMs: number) => void,
   readPlan: () => DevicePlan | null,
   structuredLog: PinoLogger,
