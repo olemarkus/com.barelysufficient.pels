@@ -171,13 +171,16 @@ The answer has three outcomes (`decideCurrentPeriod`):
 1. Yes: the task gives the period up.
 2. No, but later meaningfully cheaper booked periods exist: the period is dear and the task keeps it.
    A stepped device runs up to the step booked here (`maximumStepId` and `maximumStepPowerW`). One
-   exception (`raiseLimitToCoverNeed`): the device runs above the booked step only when the task's
-   bookings together cannot cover the need. They count as the booked step here, the later dear
-   booked periods at what the plan books there (`plannedUsefulEnergyKWh`), and the later cheaper
-   booked periods at full reached power; the reserve hour never counts. Then the limit rises to the
-   lowest step at which they cover it, and is lifted when none does. A task that cannot finish
-   therefore runs as it needs. A later dear booking never makes the period yield; only the cheaper
-   periods can cover the rest.
+   exception (`raiseLimitToCoverNeed`): the device runs above the booked step only when the task
+   would otherwise miss: its bookings (expensive periods at their booking, cheaper periods at full
+   reached power) and the last hour before ready-by cannot cover the need. They count as the booked
+   step here, the later dear booked periods at what the plan books there
+   (`plannedUsefulEnergyKWh`), the later cheaper booked periods at full reached power, and the last
+   hour before ready-by (the reserve) at full reached power, booked or not, because an unfinished
+   task may use available power there. Then the limit rises to the lowest step at which they cover
+   it, and is lifted when none does. A task that cannot finish therefore runs as it needs. Neither a
+   later dear booking nor the reserve hour makes the period yield; only the cheaper periods can
+   cover the rest. In the reserve hour itself nothing follows, so the exception counts no reserve.
 3. No cheaper booked period follows (flat prices included): the period is the cheapest the task has
    left, and the device takes as much as it needs.
 
@@ -249,10 +252,10 @@ fills as one unit, from its start, and shrinks from its end.
 - `test/integration/smartTaskCurrentPeriodNeed.test.ts`: stepped and on/off water heaters over a
   whole task, including a shower after a skipped period and cheap hours that turn out too small.
 - `test/e2e/smartTaskPeriodStepLimitSdkE2E.test.ts`: a stepped heater kept to its booked step in
-  two dear hours, raised only as far as its need asks when all its bookings fall short, and a task
-  and preparation sharing the heater on flat prices.
-- `test/e2e/evChargerCheaperAheadCeilingSdkE2E.test.ts`: a stepped charger whose reached maximum
-  rises during the task.
+  two dear hours when the last hour can finish the task, raised only as far as its need asks when
+  the task would otherwise miss, and a task and preparation sharing the heater on flat prices.
+- `test/e2e/evChargerCheaperAheadCeilingSdkE2E.test.ts`: a stepped charger kept at its booked step
+  in dear hours, and one whose reached maximum rises during the task.
 - `test/e2e/deferredObjectiveColdStartSdkE2E.test.ts` and `deferredObjectiveColdStartDumpE2E.test.ts`:
   the cold tank, on fresh and saved plans.
 - `test/e2e/deferredObjectivePriceDeferralE2E.test.ts`: the relative price comparison.

@@ -150,28 +150,30 @@ describe('a Smart task heater in a period it keeps (SDK-boundary e2e)', () => {
     expect(run.statuses).not.toContain('cannot_meet');
   }, 120_000);
 
-  it('keeps both dear periods to their booked step and climbs in the cheaper ones', async () => {
-    // Created just after midnight: 40 degrees at 0.41 kWh per degree is 16.4 kWh. The cheaper
-    // 02:00 to 05:00 hours hold 15 kWh at 5000 W, and the two dear hours book 1250 W each.
-    vi.setSystemTime(DAY_MS + 30_000);
-    const run = await runHeaterTask({
-      prices: DEAR_FIRST, startC: 25, targetC: 65, kwhPerDegree: 0.41, preparation: false,
-    });
-    expect([run.peakW(0), run.peakW(1)]).toEqual([1250, 1250]);
-    expect(run.minutesAt(0, 1250) + run.minutesAt(1, 1250)).toBeGreaterThanOrEqual(75);
-    for (const hour of [2, 3]) expect(run.peakW(hour)).toBe(5000);
-    expect(run.temperature).toBeGreaterThanOrEqual(65);
-  }, 120_000);
-
-  it('raises a dear period only as far as all its bookings fall short', async () => {
-    // 18 kWh: the cheaper hours and both 1250 W bookings leave 0.5 kWh, which 3750 W covers.
+  it('keeps both dear periods to their booked step when the last hour can finish the task', async () => {
+    // Created just after midnight: 40 degrees at 0.45 kWh per degree is 18 kWh. The cheaper 02:00
+    // to 05:00 hours hold 15 kWh at 5000 W and the two dear hours book 1250 W each; the last hour
+    // before ready-by covers the rest, so neither dear hour climbs.
     vi.setSystemTime(DAY_MS + 30_000);
     const run = await runHeaterTask({
       prices: DEAR_FIRST, startC: 25, targetC: 65, kwhPerDegree: 0.45, preparation: false,
     });
-    expect([run.peakW(0), run.peakW(1)]).toEqual([3750, 1250]);
-    expect(run.minutesAt(0, 3750)).toBeGreaterThanOrEqual(30);
+    expect([run.peakW(0), run.peakW(1)]).toEqual([1250, 1250]);
     for (const hour of [2, 3]) expect(run.peakW(hour)).toBe(5000);
     expect(run.temperature).toBeGreaterThanOrEqual(65);
+  }, 120_000);
+
+  it('raises a dear period when the task would otherwise miss', async () => {
+    // 24 kWh: both dear bookings, the cheaper hours and the last hour at 5000 W hold 22.5 kWh.
+    // The first dear hour climbs to 3750 W, the lowest step that covers the rest.
+    vi.setSystemTime(DAY_MS + 30_000);
+    const run = await runHeaterTask({
+      prices: DEAR_FIRST, startC: 25, targetC: 65, kwhPerDegree: 0.6, preparation: false,
+    });
+    expect([run.peakW(0), run.peakW(1)]).toEqual([3750, 1250]);
+    expect(run.minutesAt(0, 3750)).toBeGreaterThanOrEqual(45);
+    for (const hour of [2, 3, 4]) expect(run.peakW(hour)).toBe(5000);
+    expect(run.temperature).toBeGreaterThanOrEqual(65);
+    expect(run.statuses).not.toContain('cannot_meet');
   }, 120_000);
 });

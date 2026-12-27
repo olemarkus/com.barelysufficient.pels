@@ -33,8 +33,9 @@ uses the pause margin of `continuousHeating.ts` here, and only bookings with ene
 its lowest step instead of stopping; other devices take their released state. The
 same answer limits a kept interval: where later cheaper booked intervals exist but
 do not hold the rest, a stepped device runs up to its booked step, and above it
-only when the task's bookings together (dear periods at their booking, cheaper
-periods at full reached power) cannot cover the need; where none follows, it takes what it needs. A device with
+only when the task would otherwise miss: its bookings (expensive periods at their
+booking, cheaper periods at full reached power) and the last hour before ready-by
+cannot cover the need; where none follows, it takes what it needs. A device with
 several goals takes its neediest goal's answer. Do not add a device- or
 kind-specific release or step condition beside it.
 

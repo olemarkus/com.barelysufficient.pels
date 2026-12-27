@@ -3,10 +3,10 @@
  * hours ahead.
  *
  * A charging task planned at the charger's 6 A floor books dearer hours now and
- * cheap hours later. The room allows 16 A. In a dear booked hour the charger may
- * climb until what is left fits the cheaper booked hours at the highest current it
- * has reached; then PELS holds it at its lowest step (6 A) instead of stopping it.
- * In the cheapest hour it climbs again.
+ * cheap hours later. The room allows 16 A. In a dear booked hour the charger runs
+ * at its booked 6 A, since its bookings and the last hour before ready-by cover the
+ * need. In the cheapest hour it climbs. Once it has reached a higher current, a
+ * dear booking made for the slower charger is no longer needed.
  * "Avoid charging breaks" joins the bookings into one run; the same rule applies.
  *
  * Nothing internal is mocked: the charger, the battery level, the prices and the
@@ -184,7 +184,7 @@ describe('stepped charger keeps energy for cheaper booked hours ahead', () => {
   it.each([
     { avoidBreaks: false, booked: [11, 12, 14, 15] },
     { avoidBreaks: true, booked: [11, 12, 13, 14] },
-  ])('holds a dear hour at the lowest step once cheaper hours cover the rest (avoid breaks: $avoidBreaks)', async ({
+  ])('keeps dear booked hours at the lowest step and climbs in the cheapest (avoid breaks: $avoidBreaks)', async ({
     avoidBreaks, booked,
   }) => {
     const { app, charger } = await bootCharger(avoidBreaks);
@@ -192,43 +192,39 @@ describe('stepped charger keeps energy for cheaper booked hours ahead', () => {
     await chargeMinutes(app, charger, car, 25);
 
     expect(bookedHourStarts(app)).toEqual(booked);
-    // 11:15: 14:00 alone cannot hold what is left, so the charger may climb above its booked 6 A.
-    const behind = await readCharger(charger);
-    expect(behind.charging).toBe(true);
-    expect(behind.amps).toBeGreaterThan(6);
-
-    // 12:05: the rest fits 14:00, much cheaper: the charger drops to its lowest step, without a break.
+    // 11:15 and 12:05: the dear bookings, 14:00 and the last hour cover what is left, so
+    // the charger keeps to its booked 6 A without a break.
+    expect(await readCharger(charger)).toEqual({ charging: true, amps: 6 });
     await chargeMinutes(app, charger, car, 50);
     expect(await readCharger(charger)).toEqual({ charging: true, amps: 6 });
 
-    // 14:08, the cheapest hour. Nothing cheaper lies ahead, so a charger with work left
-    // climbs; the unbroken run has finished the task at its lowest step by then.
+    // 14:08, the cheapest hour. Nothing cheaper lies ahead, so the charger climbs and finishes.
     await chargeMinutes(app, charger, car, 123);
     const cheapest = await readCharger(charger);
-    if (avoidBreaks) expect(car.percent).toBeGreaterThanOrEqual(56);
-    else expect(cheapest.amps).toBeGreaterThan(6);
+    expect(cheapest.charging).toBe(true);
+    expect(cheapest.amps).toBeGreaterThan(6);
+    await chargeMinutes(app, charger, car, 30);
+    expect(car.percent).toBeGreaterThanOrEqual(56);
   }, 60_000);
 
   it('keeps the work for the cheap hours once the charger has reached a higher maximum', async () => {
-    // Booked at the 6 A the charger has reached: two dear hours and two cheap ones.
-    const { app, charger } = await bootCharger(false, { 11: 2, 12: 2, 14: 1, 15: 1 });
+    // Booked at the 6 A the charger has reached: three cheap hours and a dear one at 12:00.
+    const { app, charger } = await bootCharger(false, { 11: 1, 12: 2, 14: 1, 15: 1 });
     const car = new Car(40);
     await chargeMinutes(app, charger, car, 15);
     expect(bookedHourStarts(app)).toEqual([11, 12, 14, 15]);
 
-    // By 12:05 the charger has reached far more than 6 A, and what is left fits 14:00
-    // and 15:00. The 12:00 booking, made for a slower charger, is no longer needed.
-    await chargeMinutes(app, charger, car, 60);
-    expect(await readCharger(charger)).toEqual({ charging: true, amps: 6 });
-
-    await chargeMinutes(app, charger, car, 50);
-    expect(await readCharger(charger)).toEqual({ charging: true, amps: 6 });
-
-    // The :58 replan has enough booked energy in the cheap hours, so it leaves 13:00 unbooked.
+    // 11:25: nothing cheaper than 11:00 lies ahead, so the charger climbs.
     await chargeMinutes(app, charger, car, 20);
+    expect((await readCharger(charger)).amps).toBeGreaterThan(6);
+
+    // By 12:05 the charger has reached far more than 6 A, and what is left fits 14:00
+    // and 15:00. The 11:58 replan drops the 12:00 booking, made for a slower charger.
+    await chargeMinutes(app, charger, car, 40);
+    expect(bookedHourStarts(app)).not.toContain(12);
     expect(await readCharger(charger)).toEqual({ charging: false, amps: 0 });
 
-    await chargeMinutes(app, charger, car, 60);
+    await chargeMinutes(app, charger, car, 130);
     const cheap = await readCharger(charger);
     expect(cheap.charging).toBe(true);
     expect(cheap.amps).toBeGreaterThan(6);
