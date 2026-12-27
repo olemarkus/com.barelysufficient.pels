@@ -4,7 +4,7 @@ import {
 import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
 import type { SteppedLoadStep } from '../../../packages/contracts/src/types';
 import type { ObjectiveDeviceInput } from '../types';
-import { planningGoalKey } from './deviceCommitment';
+import { keepsToBookedStep, planningGoalKey, type DeviceAllocation, type DeviceAction } from './deviceCommitment';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import {
   ENERGY_EPSILON_KWH, normalizeHorizonBuckets, resolveBucketStepCapacityKWh, selectBucketsInIntervals,
@@ -22,7 +22,9 @@ import { isMeaningfullyCheaper } from './priceBand';
 import type { CoordinatedDeferredObjective } from './priorityAllocation';
 import { getActiveObjectiveSteps, normalizeObjectiveSteps, resolveHighestStepWithinHeadroom } from './stepSelection';
 import type { TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationInputs';
-import { mapDeviceDiagnostic, type GoalReport, type TaskEvaluationReport } from './taskEvaluationReport';
+import {
+  mapDeviceDiagnostic, type CurrentDeviceAction, type GoalReport, type TaskEvaluationReport,
+} from './taskEvaluationReport';
 import { resolveTaskRemainingWork } from './taskCompletion';
 import { buildPolicyHorizonInputs } from './taskPricePlanning';
 import type {
@@ -179,24 +181,11 @@ const resolveLadderLimit = (device: ObjectiveDeviceInput, stepId: string): Curre
   return { kind: 'up_to_step', step };
 };
 
-/**
- * Whether the task needs the current period, and how much of it: the rest of the
- * need against the booked periods from `fromMs` on that are cheaper than the
- * current one by the task's margin, at the steps the device has reached and
- * within the house forecast and higher-priority bookings the planner books with.
- * The daily budget is a soft share, not room: running in a dear period does not
- * add to it, so it never keeps a task in one. The hour before ready-by is the
- * task's reserve: it never lets a period be given up, and counts only towards
- * raising the step limit. Null when there are no prices to compare.
- */
-const resolveCurrentPeriodAnswer = (
+function resolvePeriodHorizon(
   task: CoordinatedDeferredObjective & { device: ObjectiveDeviceInput },
-  plan: DeferredObjectiveHorizonPlan,
-  snapshot: TaskEvaluationSnapshot,
-  readers: TaskEvaluationReaders,
+  snapshot: TaskEvaluationSnapshot, readers: TaskEvaluationReaders,
   reservations: readonly DeferredObjectivePriorityReservation[],
-  fromMs: number,
-): CurrentPeriodAnswer | null => {
+) {
   const { device, objective } = task;
   const { nowMs } = snapshot;
   const { deadlineAtMs } = objective;
@@ -208,8 +197,30 @@ const resolveCurrentPeriodAnswer = (
   if (horizon.reasonCode !== null) return null;
   const buckets = normalizeHorizonBuckets(nowMs, deadlineAtMs, DEADLINE_RESERVE_MS, horizon.buckets);
   const current = buckets.find((bucket) => bucket.current);
-  const currentPrice = current?.price ?? null;
-  if (current === undefined || currentPrice === null) return null;
+  if (!current || current.price === null) return null;
+  const heatingPowerKw = resolveTaskHeatingPowerKw(device, objective.kind, snapshot.profiles, nowMs);
+  const [lowest, ...higher] = resolveReachedSteps(device, admitUnderPowerLimit(
+    getActiveObjectiveSteps(normalizeObjectiveSteps(resolveObjectiveSteps(device, heatingPowerKw))),
+    resolveDeferredObjectivePowerLimit(inputs.powerLimits, inputs.hasSolarProduction),
+  ));
+  if (lowest === undefined) return null;
+  const reached: [DeferredObjectiveStep, ...DeferredObjectiveStep[]] = [lowest, ...higher];
+  return { buckets, current, reached };
+}
+
+/** A single goal can count its last hour for raising the step even outside a booking. */
+const resolveCurrentPeriodAnswer = (
+  task: CoordinatedDeferredObjective & { device: ObjectiveDeviceInput },
+  plan: DeferredObjectiveHorizonPlan,
+  snapshot: TaskEvaluationSnapshot,
+  readers: TaskEvaluationReaders,
+  reservations: readonly DeferredObjectivePriorityReservation[],
+  fromMs: number,
+): CurrentPeriodAnswer | null => {
+  const horizon = resolvePeriodHorizon(task, snapshot, readers, reservations);
+  if (!horizon) return null;
+  const { buckets, current, reached } = horizon;
+  const currentPrice = current.price;
 
   // Room heating that has started pauses by its own rule: only a booking with
   // energy, clearly cheaper, is worth it. Its 0 kWh bookings keep warm, no more.
@@ -226,16 +237,10 @@ const resolveCurrentPeriodAnswer = (
     .reduce((sum, bucket) => sum + resolveBookedKWh(plan, bucket), 0);
   // The last hour before ready-by, booked or not; in that hour itself, nothing follows.
   const reserve = current.reserve ? [] : buckets.filter((bucket) => bucket.reserve);
-  const heatingPowerKw = resolveTaskHeatingPowerKw(device, objective.kind, snapshot.profiles, nowMs);
-  const [lowest, ...higher] = resolveReachedSteps(device, admitUnderPowerLimit(
-    getActiveObjectiveSteps(normalizeObjectiveSteps(resolveObjectiveSteps(device, heatingPowerKw))),
-    resolveDeferredObjectivePowerLimit(inputs.powerLimits, inputs.hasSolarProduction),
-  ));
-  if (lowest === undefined) return AS_NEEDED;
   const answer = decideCurrentPeriod(
-    plan.energyNeededKWh, current, cheaper, dearBookedKWh, reserve, [lowest, ...higher], resolveBookedStepId(plan),
+    plan.energyNeededKWh, current, cheaper, dearBookedKWh, reserve, reached, resolveBookedStepId(plan),
   );
-  return answer.kind === 'up_to_step' ? resolveLadderLimit(device, answer.step.id) : answer;
+  return answer.kind === 'up_to_step' ? resolveLadderLimit(task.device, answer.step.id) : answer;
 };
 
 // A long trip's timing, and the latest start of work without prices, are chosen
@@ -271,37 +276,114 @@ const isAllocatedPlan = (diagnostic: DeferredObjectiveDiagnostic): DeferredObjec
   diagnostic.evaluation.planning.kind === 'allocated' ? diagnostic.evaluation.planning.plan : undefined
 );
 
-/** A goal's answer on a device whose saved actions cannot make up a released period. */
-const answerForGoal = (
+/** Capacity within one served action, at a step allowed for the overlapping span. */
+function actionEnergy(
+  action: DeviceAction, bucket: NormalizedBucket, step: DeferredObjectiveStep, bookedOnly: boolean,
+): number {
+  const overlapMs = Math.min(bucket.endMs, action.endMs) - Math.max(bucket.startMs, action.startMs);
+  if (overlapMs <= 0) return 0;
+  const capacity = resolveBucketStepCapacityKWh(bucket, step) * overlapMs / (bucket.endMs - bucket.startMs);
+  return bookedOnly ? Math.min(capacity, action.plannedKWh * overlapMs / (action.endMs - action.startMs)) : capacity;
+}
+
+function laterActionEnergy(
+  action: DeviceAction, bucket: NormalizedBucket,
+  reached: readonly [DeferredObjectiveStep, ...DeferredObjectiveStep[]], bookedOnly: boolean,
+): number {
+  const step = bookedOnly
+    ? reached.find(({ id }) => id === action.stepId)
+    : resolveHighestStepWithinHeadroom(reached, bucket.room, reached.at(-1)!);
+  return step ? actionEnergy(action, bucket, step, bookedOnly) : 0;
+}
+
+function canReachBookedStep(
+  action: DeviceAction, reached: readonly DeferredObjectiveStep[], device: ObjectiveDeviceInput,
+): boolean {
+  return device.steppedLoadProfile === undefined || reached.some(
+    ({ id, admissionPowerKw }) => id === action.stepId && admissionPowerKw <= action.plannedAdmissionPowerKw + 1e-9,
+  );
+}
+
+const overlapsAction = (bucket: NormalizedBucket, action: DeviceAction): boolean => (
+  bucket.startMs < action.endMs && bucket.endMs > action.startMs
+);
+
+function resolveLaterActionCapacity(
+  allocation: DeviceAllocation, action: CurrentDeviceAction, buckets: readonly NormalizedBucket[],
+  reached: readonly [DeferredObjectiveStep, ...DeferredObjectiveStep[]], device: ObjectiveDeviceInput,
+  isCheaper: (bucket: NormalizedBucket) => boolean, servesTarget: (later: DeviceAction) => boolean,
+) {
+  let hasCheaperBooking = false;
+  let cheaperKWh = 0;
+  let otherKWh = 0;
+  // All current work belongs to the one action, even when it crosses a price edge.
+  const laterActions = allocation.actions.filter((later) => later.startMs >= action.endMs && later.plannedKWh > 0);
+  for (const later of laterActions) {
+    const keepsStep = keepsToBookedStep(later, device.control);
+    const usable = servesTarget(later) && canReachBookedStep(later, reached, device);
+    for (const bucket of buckets.filter((bucket) => overlapsAction(bucket, later))) {
+      const cheaper = isCheaper(bucket);
+      hasCheaperBooking ||= cheaper;
+      if (!usable) continue;
+      const energy = laterActionEnergy(later, bucket, reached, keepsStep || (!cheaper && !bucket.reserve));
+      if (cheaper) cheaperKWh += energy;
+      else otherKWh += energy;
+    }
+  }
+  return { hasCheaperBooking, cheaperKWh, otherKWh };
+}
+
+function answerForGoal(
   goal: GoalReport, task: CoordinatedDeferredObjective & { device: ObjectiveDeviceInput },
   snapshot: TaskEvaluationSnapshot, readers: TaskEvaluationReaders,
   reservations: readonly DeferredObjectivePriorityReservation[],
-): CurrentPeriodAnswer | null => {
+  action: CurrentDeviceAction, allocation: DeviceAllocation,
+): CurrentPeriodAnswer {
   const { objective, diagnostic } = goal;
-  const plan = isAllocatedPlan(diagnostic)!;
-  const continuousHeating = resolveContinuousHeating(task, objective, readers);
-  const answer = resolveCurrentPeriodAnswer(
-    { ...task, objective, continuousHeating }, plan, snapshot, readers, reservations, snapshot.nowMs,
+  const { progress } = diagnostic.evaluation;
+  if (objective.kind !== 'temperature' || progress.kind !== 'known') return AS_NEEDED;
+  const { device } = task;
+  const horizon = resolvePeriodHorizon({ ...task, objective }, snapshot, readers, reservations);
+  if (!horizon || horizon.current.reserve) return AS_NEEDED;
+  const { buckets, current, reached } = horizon;
+  const isCheaper = resolveContinuousHeating(task, objective, readers) === 'started'
+    ? isWorthPausingFor : isMeaningfullyCheaper;
+  const servesTarget = ({ target }: DeviceAction) => target !== undefined
+    && (progress.direction === 'decreasing'
+      ? target.targetC <= objective.targetTemperatureC : target.targetC >= objective.targetTemperatureC);
+  const { hasCheaperBooking, cheaperKWh, otherKWh } = resolveLaterActionCapacity(
+    allocation, action, buckets, reached, device,
+    (bucket) => !bucket.reserve && isCheaper(bucket.price, current.price), servesTarget,
   );
-  if (answer?.kind !== 'covered_later') return answer;
-  const stepId = resolveBookedStepId(plan);
-  return stepId === null ? AS_NEEDED : resolveLadderLimit(task.device, stepId);
-};
+  const need = isAllocatedPlan(diagnostic)!.energyNeededKWh;
+  if (!hasCheaperBooking) return AS_NEEDED;
+  if (need - cheaperKWh <= ENERGY_EPSILON_KWH) return COVERED_LATER;
+  const booked = reached.find(({ id }) => id === action.stepId);
+  if (!booked || !servesTarget(action)) return AS_NEEDED;
+  const limit = reached.find((step) => step.admissionPowerKw >= booked.admissionPowerKw
+    && need - cheaperKWh - otherKWh - buckets.reduce(
+      (energy, bucket) => energy + actionEnergy(action, bucket, step, false), 0,
+    ) <= ENERGY_EPSILON_KWH);
+  return limit ? resolveLadderLimit(device, limit.id) : AS_NEEDED;
+}
 
-/** The device runs as high as its neediest goal. Null when a goal has no prices to compare. */
-const answerForGoals = (
+/** A device can yield only when every claiming goal can yield. */
+function answerForGoals(
   goals: readonly GoalReport[], task: CoordinatedDeferredObjective & { device: ObjectiveDeviceInput },
   snapshot: TaskEvaluationSnapshot, readers: TaskEvaluationReaders,
   reservations: readonly DeferredObjectivePriorityReservation[],
-): CurrentPeriodAnswer | null => {
+  action: CurrentDeviceAction, allocation: DeviceAllocation,
+): CurrentPeriodAnswer {
   let limit: SteppedLoadStep | undefined;
   for (const goal of goals) {
-    const answer = answerForGoal(goal, task, snapshot, readers, reservations);
-    if (answer?.kind !== 'up_to_step') return answer;
-    if (!limit || answer.step.planningPowerW > limit.planningPowerW) limit = answer.step;
+    const answer = answerForGoal(goal, task, snapshot, readers, reservations, action, allocation);
+    if (answer.kind === 'as_needed') return answer;
+    if (answer.kind === 'up_to_step' && (!limit || answer.step.planningPowerW > limit.planningPowerW)) {
+      limit = answer.step;
+    }
   }
-  return limit ? { kind: 'up_to_step', step: limit } : AS_NEEDED;
-};
+  return limit ? { kind: 'up_to_step', step: limit } : COVERED_LATER;
+}
 
 /**
  * One home's answers to "does this task need the current period, and how much of it?".
@@ -370,14 +452,7 @@ export class CurrentPeriodNeedChecks {
     return withPlan(diagnostic, adjustCurrentClaim(plan, { kind: 'cheaper_periods', lowestStepId }));
   }
 
-  /**
-   * The same rule for a device whose goals are planned together, asked of each goal
-   * that claims the period, with its own need, deadline and booked actions. The
-   * device runs as high as its neediest goal: as it needs when one goal does, else
-   * up to the highest step a goal keeps to. Its saved actions cannot make up a
-   * released period, so a goal that later periods cover keeps to the booked step.
-   * The device's own plan carries the limit.
-   */
+  /** Apply the shared action's live decision while keeping its saved booking. */
   applyToGoals(
     report: TaskEvaluationReport,
     task: CoordinatedDeferredObjective,
@@ -389,16 +464,38 @@ export class CurrentPeriodNeedChecks {
     const { nowMs } = snapshot;
     const devicePlan = isAllocatedPlan(report.diagnostic);
     const goals = report.goals.filter((goal) => claimsCurrentPeriod(goal, nowMs));
-    if (device === undefined || devicePlan === undefined || goals.length === 0) return report;
+    const { currentAction, allocation } = report;
+    if (!device || !devicePlan || !currentAction || !allocation || goals.length === 0) return report;
+    // A hold keeps its own target warm, even when another goal has work left.
+    if (currentAction.plannedKWh <= 0 || keepsToBookedStep(currentAction, device.control)) return report;
+    // A withdrawn action can remove cheaper capacity without changing the saved revision.
+    const servedEnergyStarts = report.replan
+      ? allocation.actions.filter(({ plannedKWh }) => plannedKWh > 0).map(({ startMs }) => startMs)
+      : null;
     const revisionKey = JSON.stringify([
-      currentPeriodRevisionKey(task, devicePlan, nowMs), ...goals.map(({ objective }) => planningGoalKey(objective)),
+      currentPeriodRevisionKey(task, devicePlan, nowMs), servedEnergyStarts,
+      ...goals.map(({ objective }) => planningGoalKey(objective)),
     ]);
     const answer = this.hold(
       task.deviceId, { objective: task.objective, revisionKey }, nowMs,
-      () => answerForGoals(goals, { ...task, device }, snapshot, readers, reservations),
+      () => answerForGoals(goals, { ...task, device }, snapshot, readers, reservations, currentAction, allocation),
     );
-    if (answer.kind !== 'up_to_step') return report;
-    const limited = adjustCurrentClaim(devicePlan, { kind: 'booked_step', step: answer.step });
-    return mapDeviceDiagnostic(report, (diagnostic) => withPlan(diagnostic, limited));
+    if (answer.kind === 'as_needed') return report;
+    if (answer.kind === 'up_to_step') {
+      const limited = adjustCurrentClaim(devicePlan, { kind: 'booked_step', step: answer.step });
+      return mapDeviceDiagnostic(report, (diagnostic) => withPlan(diagnostic, limited));
+    }
+    const release = (plan: DeferredObjectiveHorizonPlan) => adjustCurrentClaim(
+      plan, { kind: 'cheaper_periods', lowestStepId: null },
+    );
+    return {
+      ...report,
+      diagnostic: withPlan(report.diagnostic, release(devicePlan)),
+      goals: report.goals.map((goal) => {
+        const plan = isAllocatedPlan(goal.diagnostic);
+        return plan?.currentHourClaim === 'claimed'
+          ? { ...goal, diagnostic: withPlan(goal.diagnostic, release(plan)) } : goal;
+      }),
+    };
   }
 }

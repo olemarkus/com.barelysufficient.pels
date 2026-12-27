@@ -129,9 +129,7 @@ function jointGoalPlanner(
     // The saved read of a joint plan cannot restore a cause the solver did not
     // book, so its fresh shortfall keeps the solver's own status.
     attributeContention: (report) => report,
-    // Its admission serves only the saved actions. A released period would leave
-    // energy that those later actions cannot make up, and final-hour recovery would
-    // not change what the device does, so the answer only limits the current step.
+    // Joint admission serves saved actions, including in the deadline reserve.
     adjustCurrentPeriod: (report, checks, reservations) => (
       live ? checks.applyToGoals(report, device, snapshot, readers, reservations) : report
     ),

@@ -4,11 +4,14 @@ import { ORDINARY_CONTROL, type DeferredAdmissionDecision } from './admission';
 import { resolvedTrajectoryStatus, type DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import { resolveEvaluationClaimEnd } from './temperatureClaim';
 
+const isClaimedNow = (until: number | undefined, nowMs: number): boolean => until !== undefined && until > nowMs;
+
 /** Preparation only asks a heater with standing authority for a higher setpoint. */
 export function resolveModePreparationAdmission(
   diagnostic: DeferredObjectiveDiagnostic,
   device: PlanInputDevice | undefined,
   nowMs: number,
+  claimedUntilMs?: number,
 ): Extract<DeferredAdmissionDecision, { kind: 'mode_preparation' | 'ordinary' | 'waiting' }> | undefined {
   const { evaluation } = diagnostic;
   if (!diagnostic.preparation || evaluation.targetControl.kind !== 'temperature'
@@ -23,8 +26,7 @@ export function resolveModePreparationAdmission(
   const target: PreparedModeTarget = {
     scheduleId, atMs, mode, at: occurrenceKey.slice(11), targetC: evaluation.targetControl.value,
   };
-  const until = resolveEvaluationClaimEnd(evaluation, nowMs);
-  if (until !== undefined && until > nowMs) {
+  if (isClaimedNow(claimedUntilMs ?? resolveEvaluationClaimEnd(evaluation, nowMs), nowMs)) {
     return {
       kind: 'mode_preparation', budgetExempt: false,
       temperature: { kind: 'claimed', target: atRisk ? { ...target, atRisk: true } : target },
