@@ -274,7 +274,8 @@ figures, because Activity logs each new line and the draw moves all the time.
 charger's last device read, the same reading it judges the car on
 (`lib/device/evCarOfferJudgement.ts`). Once the draw has stopped climbing, a car
 under 85 % of its offer is offered the highest level it takes in full, and
-keeps its offer when it takes no level in full. A car
+is held at the lowest level of its range, with nothing saved, when it takes no
+level in full. A car
 whose draw follows that lowering takes a share of any offer and goes back to the
 top of its range; one whose draw stays has found its limit, which is saved in
 `ev_car_offer_limits` and holds the car's current range from above. The plan

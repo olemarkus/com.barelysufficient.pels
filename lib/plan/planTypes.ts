@@ -557,7 +557,7 @@ type CarriedInputKey =
   | 'commandableNow' | 'commandabilityReason' | 'objectiveKind' | 'hasStandingDemand'
   | 'priority' | 'expectedPowerSource' | 'control' | 'budgetExempt' | 'available'
   | 'maximumStepId' | 'maximumStepPowerW' | 'surplusOnly' | 'surplusTracking' | 'externalOffHoldActive'
-  | 'targetPowerClaimNeeded' | 'residualKw' | 'chargerCurrentHandoff'
+  | 'targetPowerClaimNeeded' | 'residualKw' | 'chargerCurrentHandoff' | 'stepUpSparePowerOnly'
   | 'phaseFootprint' | 'binarySwitchGeneration' | 'lastResort' | 'usesAvailablePower';
 
 type DevicePlanDeviceBase = Pick<PlanInputDeviceBase, CarriedInputKey> & {

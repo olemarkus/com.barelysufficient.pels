@@ -4,7 +4,7 @@ import {
   getSteppedLoadLowestActiveStep, isSteppedLoadStepOff,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
 import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
-import type { PlanInputProjectionSource, ToPlanDeviceInput } from './planInputDeviceTypes';
+import type { PlanInputProjectionSource, ResolvedPlanInputFacts, ToPlanDeviceInput } from './planInputDeviceTypes';
 
 /**
  * The ladder PELS plans a charger on while its car has finished the session
@@ -49,15 +49,37 @@ const resolveUnansweredOfferProfile = (
   source.isCarNotTakingPower(device.id) ? endLadderAtReportedStep(device, profile) : profile
 );
 
+type SessionProfile = { profile: SteppedLoadProfile } & Pick<ResolvedPlanInputFacts, 'stepUpSparePowerOnly'>;
+
+/**
+ * Whether the ladder ends at the level above the car's saved limit while its
+ * retry is open (`EvCarOfferLimits.readCarOfferRetryA`): a trial, which takes
+ * spare capacity only, or solar surplus at the charger's rank on Charge on
+ * solar surplus.
+ */
+const endsAtCarOfferRetry = (
+  source: PlanInputProjectionSource, device: ToPlanDeviceInput, profile: SteppedLoadProfile,
+): boolean => {
+  const retryA = source.readCarOfferRetryA(device.id);
+  const top = profile.steps.filter((step) => !isSteppedLoadStepOff(step))
+    .reduce<SteppedLoadProfile['steps'][number] | undefined>(
+      (highest, step) => (highest && highest.planningPowerW >= step.planningPowerW ? highest : step), undefined);
+  return retryA !== undefined && top?.planningCurrentA === retryA;
+};
+
 /**
  * The ladder for the car's session as it is now: the minimum once it has
  * finished, up to the running step while it takes nothing. A car that takes
  * less than its offer is held by its charger's current range, which carries
- * the limit it keeps (`lib/device/evCarOfferLimits.ts`).
+ * the limit it keeps (`lib/device/evCarOfferLimits.ts`); the level above that
+ * limit, while it is tried, is a trial.
  */
 export const resolveSessionProfile = (
   source: PlanInputProjectionSource, device: ToPlanDeviceInput, profile: SteppedLoadProfile,
-): SteppedLoadProfile => {
-  if (device.chargingInstallationLoad) return profile;
-  return resolveUnansweredOfferProfile(source, device, resolveFinishedSessionProfile(device, profile));
+): SessionProfile => {
+  if (device.chargingInstallationLoad) return { profile };
+  const offered = resolveFinishedSessionProfile(device, profile);
+  const answered = resolveUnansweredOfferProfile(source, device, offered);
+  if (answered !== offered || !endsAtCarOfferRetry(source, device, answered)) return { profile: answered };
+  return { profile: answered, stepUpSparePowerOnly: true };
 };
