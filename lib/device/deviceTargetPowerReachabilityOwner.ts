@@ -84,7 +84,8 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
   constructor(
     private readonly getConfig: (deviceId: string) => TargetPowerConfigWithReachability | undefined,
     private readonly getConfiguration: (deviceId: string) => DeviceConfigurationRead | undefined,
-    private readonly persist: (deviceId: string, reachability: TargetPowerReachabilityState) => boolean,
+    /** Holds and saves a charger's evidence; `undefined` removes it, leaving nothing learnt. */
+    private readonly persist: (deviceId: string, reachability: TargetPowerReachabilityState | undefined) => boolean,
     private readonly onApplied: (deviceId: string) => void,
     private readonly answerCarOffer: (deviceId: string, nowMs: number) => CarOfferAnswer,
     private readonly readConnection: ChargerConnectionRead,
@@ -142,10 +143,11 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
   observeMaximum(deviceId: string, planningPowerW: number, nowMs: number): TargetPowerObservedMaximum {
     const config = this.activeConfig(deviceId);
     if (!isEvTargetPowerConfig(config)) return { kind: 'unconfigured' };
-    const current = resolveValidTargetPowerReachability(config);
-    if (planningPowerW <= 0 || (current && current.maxReachedPowerW >= planningPowerW)) {
+    // The level includes the top of the range a charger with nothing learnt holds.
+    if (planningPowerW <= 0 || resolveEvTargetPowerConfirmedMaxPowerW(config) >= planningPowerW) {
       return { kind: 'not_above_maximum' };
     }
+    const current = resolveValidTargetPowerReachability(config);
     const answer = this.answerCarOffer(deviceId, nowMs);
     if (answer.kind === 'settling' || answer.kind === 'unanswered') return { kind: 'waiting_for_car' };
     if (answer.kind === 'refused') return describeRefusedRaise(config, current);
@@ -166,6 +168,20 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
       this.backOffConnectionAtMs.set(deviceId, this.readConnection(deviceId)?.atMs);
     }
     return this.persistEvidence(deviceId, reachability);
+  }
+
+  restore(
+    deviceId: string, replaced: TargetPowerReachabilityState | undefined,
+  ): 'saved' | 'unconfigured' | 'other_connection' | TargetPowerEvidenceNotSavedCause {
+    if (this.activeConfig(deviceId) === undefined) return 'unconfigured';
+    // A report from a later connection (a charger that sets its own current at
+    // plug-in) does not answer the command the back-off was armed for.
+    if (this.readConnection(deviceId)?.atMs !== this.backOffConnectionAtMs.get(deviceId)) return 'other_connection';
+    if (replaced) return this.persistEvidence(deviceId, replaced);
+    if (!this.getConfig(deviceId)) return 'no_saved_config';
+    if (!this.persist(deviceId, undefined)) return 'write_failed';
+    this.onApplied(deviceId);
+    return 'saved';
   }
 
   readCarOfferAnswer(deviceId: string, nowMs: number): CarOfferAnswer {
@@ -198,10 +214,15 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
     const profile = resolveEvTargetPowerPlannerProfile(config, confirmedProfile, command.issuedAtMs ?? Date.now());
     const desiredPowerW = profile.steps.find((step) => step.id === command.desiredStepId)?.planningPowerW;
     const confirmedMaxPowerW = Math.max(...confirmedProfile.steps.map((step) => step.planningPowerW));
+    const isPrevious = (step: { id: string }): boolean => step.id === command.previousStepId;
+    const previousPlanningPowerW = (profile.steps.find(isPrevious) ?? confirmedProfile.steps.find(isPrevious))
+      ?.planningPowerW ?? 0;
     return {
       planningPowerW: desiredPowerW,
-      previousPlanningPowerW: profile.steps.find((step) => step.id === command.previousStepId)?.planningPowerW ?? 0,
-      ...(desiredPowerW !== undefined && desiredPowerW > confirmedMaxPowerW
+      previousPlanningPowerW,
+      // Every step-up is judged: one above the level probes it, and one the
+      // charger does not reach lowers the level to what the charger reports.
+      ...(desiredPowerW !== undefined && desiredPowerW > previousPlanningPowerW
         ? { targetPowerProbeConfirmedMaxPowerW: confirmedMaxPowerW }
         : {}),
     };

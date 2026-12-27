@@ -1,14 +1,15 @@
 /**
- * SDK-boundary e2e: a charger level counts as reached only once the car took it.
+ * SDK-boundary e2e: a charger level starts at the top of its range and comes
+ * down only when the charger refuses a level. A car that takes less than its
+ * offer leaves the level where it is.
  *
- * An amp-controlled Easee on the EV 1-phase control mode starts at 6 A with
- * nothing learned, and PELS climbs it one level at a time, probing each level
- * above the highest one reached. The charger reports every current PELS sets.
- * The car answers through the charger's phase currents (`measure_current.l1`
- * to `l3`): it takes its whole offer, a fixed share of it, or no more than a
- * cap. Nothing inside PELS is mocked: inputs are Homey settings, capabilities,
- * whole-home power and the clock; outputs are SDK writes and the persisted
- * learned maximum.
+ * An amp-controlled Easee on the EV 1-phase control mode (6 to 32 A) starts a
+ * session at 6 A with nothing learned. The charger reports every current PELS
+ * sets, or the highest it takes when a case gives it a ceiling. The car answers
+ * through the charger's phase currents (`measure_current.l1` to `l3`): it takes
+ * its whole offer, a fixed share of it, or no more than a cap. Nothing inside
+ * PELS is mocked: inputs are Homey settings, capabilities, whole-home power and
+ * the clock; outputs are SDK writes and the persisted learned level.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -30,7 +31,10 @@ import { drainPending } from '../utils/asyncDrain';
 const CHARGER_ID = 'ev-charger';
 const CHARGER_CURRENT_PATH = `manager/devices/device/${CHARGER_ID}/capability/target_charger_current`;
 const PHASES = ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'] as const;
-const BACKGROUND_W = 1_000;
+/** The rest of the home; a case may raise it to leave the charger less room. */
+let backgroundW = 1_000;
+/** The highest current the charger takes; above it, it keeps this current and reports it. */
+let chargerCeilingA = Number.POSITIVE_INFINITY;
 
 type Car = (offeredA: number) => number;
 
@@ -67,13 +71,16 @@ const simulate = (charger: MockDevice, initialCar: Car, reportsPhaseCurrents: bo
   const originalPut = mockHomeyInstance.api.put.bind(mockHomeyInstance.api);
   const putSpy = vi.spyOn(mockHomeyInstance.api, 'put').mockImplementation(async (path, body) => {
     await originalPut(path, body);
-    if (path === CHARGER_CURRENT_PATH) await draw((body as { value: number }).value);
+    if (path !== CHARGER_CURRENT_PATH) return;
+    const offeredA = Math.min((body as { value: number }).value, chargerCeilingA);
+    if (offeredA !== (body as { value: number }).value) await charger.setCapabilityValue('target_charger_current', offeredA);
+    await draw(offeredA);
   });
   const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
   vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation(async (path: string) => {
     if (path === 'manager/energy/live') {
       const chargerW = Number(charger.getActualCapabilityValue('measure_power') ?? 0);
-      return { items: [{ type: 'cumulative', id: 'meter-main', values: { W: BACKGROUND_W + chargerW } }] };
+      return { items: [{ type: 'cumulative', id: 'meter-main', values: { W: backgroundW + chargerW } }] };
     }
     if (path === 'manager/flow/flow/' || path === 'manager/flow/advancedflow/') return {};
     return originalGet(path);
@@ -113,14 +120,21 @@ const readReachability = (): TargetPowerReachabilityState | undefined => {
   return (stored as Record<string, TargetPowerReachabilityState>)[CHARGER_ID];
 };
 
-/** Starts a charging session at 6 A with nothing learned, and runs it for `forMs`. */
-const runSession = async (car: Car, reportsPhaseCurrents: boolean, forMs: number) => {
+/** Starts a charging session at `startA` with `saved` as the learned evidence, and runs it for `forMs`. */
+const runSession = async (
+  car: Car, reportsPhaseCurrents: boolean, forMs: number, saved?: TargetPowerReachabilityState, startA = 6,
+) => {
+  // The charger reported its values well before PELS starts, as Homey dates a value by its last change.
+  const startMs = Date.now();
+  vi.setSystemTime(startMs - 10 * 60_000);
   const charger = await buildCharger(reportsPhaseCurrents);
-  await charger.setCapabilityValue('target_charger_current', 6);
+  await charger.setCapabilityValue('target_charger_current', startA);
   setMockDrivers({ driverA: new MockDriver('driverA', [charger]) });
   configureRuntime();
+  if (saved) mockHomeyInstance.settings.set(DEVICE_TARGET_POWER_REACHABILITY, { [CHARGER_ID]: saved });
   const easee = simulate(charger, car, reportsPhaseCurrents);
-  await easee.draw(6);
+  await easee.draw(startA);
+  vi.setSystemTime(startMs);
   const app = createApp();
   await app.onInit();
   await vi.advanceTimersByTimeAsync(forMs);
@@ -148,6 +162,8 @@ describe('EV probe judged on the car draw (SDK-boundary e2e)', () => {
     vi.setSystemTime(Date.UTC(2026, 11, 27, 22, 2, 0));
     resetMockHomey();
     setMockDrivers({});
+    backgroundW = 1_000;
+    chargerCeilingA = Number.POSITIVE_INFINITY;
   });
 
   afterEach(async () => {
@@ -156,64 +172,126 @@ describe('EV probe judged on the car draw (SDK-boundary e2e)', () => {
     vi.useRealTimers();
   });
 
-  it.each([
-    ['draws its whole offer', (offeredA: number) => offeredA],
-    ['always draws 80 % of its offer and follows each raise', (offeredA: number) => offeredA * 0.8],
-  ] as const)('raises the learned maximum for a car that %s', async (_case, car) => {
-    const { easee } = await runSession(car, true, 60 * 60_000);
-    expect(easee.currents()).toEqual([8, 10, 12, 14, 16, 20, 24, 28, 32]);
-    expect(readReachability()).toMatchObject({ maxReachedPowerW: 7_360, probeFailureCount: 0 });
-    expect(readReachability()?.nextProbeAtMs).toBeUndefined();
+  const unplug = async (charger: MockDevice, easee: { draw: (offeredA: number) => Promise<void> }) => {
+    await charger.setCapabilityValue('evcharger_charging', false);
+    await charger.setCapabilityValue('evcharger_charging_state', 'plugged_out');
+    await easee.draw(0);
+  };
+  const plugIn = async (charger: MockDevice, easee: { draw: (offeredA: number) => Promise<void> }, atA: number) => {
+    await charger.setCapabilityValue('target_charger_current', atA);
+    await charger.setCapabilityValue('evcharger_charging', true);
+    await charger.setCapabilityValue('evcharger_charging_state', 'plugged_in_charging');
+    await easee.draw(atA);
+  };
+
+  it('runs a car that takes its whole offer at the top of the range at once, and saves nothing', async () => {
+    const { easee } = await runSession((offeredA) => offeredA, true, 60 * 60_000);
+    expect(easee.currents()).toEqual([32]);
+    expect(readReachability()).toBeUndefined();
   });
 
-  it('keeps the learned maximum where a capped car stopped taking more, and retries at once on a plug-in',
-    async () => {
-      const capped: Car = (offeredA) => Math.min(offeredA, 10);
-      const { app, charger, easee } = await runSession(capped, true, 0);
-      await advanceUntil(() => readReachability()?.probeFailureCount === 1, 360);
-      const refused = readReachability();
-      expect(amps(refused?.maxReachedPowerW)).toBe(10);
-      expect(easee.currents()).toEqual([8, 10, 12]);
-      const failedAtMs = Date.now();
-      expect(refused?.nextProbeAtMs).toBeGreaterThan(failedAtMs + 14 * 60_000);
+  it('never lowers the level for a car that always draws 80 % of its offer and follows each raise', async () => {
+    const { easee } = await runSession((offeredA) => offeredA * 0.8, true, 60 * 60_000);
+    expect(easee.currents()).toEqual([8, 10, 12, 14, 16, 20, 24, 28, 32]);
+    expect(readReachability()).toBeUndefined();
+  });
 
-      // The car leaves; a new session starts on the same charger at 6 A, as the first one did.
-      await charger.setCapabilityValue('evcharger_charging', false);
-      await charger.setCapabilityValue('evcharger_charging_state', 'plugged_out');
-      await easee.draw(0);
-      await app.refreshTargetDevicesSnapshot();
-      await vi.advanceTimersByTimeAsync(60_000);
-      expect(amps(readReachability()?.maxReachedPowerW)).toBe(10);
-      await charger.setCapabilityValue('target_charger_current', 6);
-      await charger.setCapabilityValue('evcharger_charging', true);
-      await charger.setCapabilityValue('evcharger_charging_state', 'plugged_in_charging');
-      await easee.draw(6);
-      await app.refreshTargetDevicesSnapshot();
-      await drainPending();
-      expect(readReachability()).toEqual({ ...refused, probeFailureCount: 0, nextProbeAtMs: undefined });
+  it('keeps the top for a car capped at 10 A, and saves nothing', async () => {
+    const { easee } = await runSession((offeredA) => Math.min(offeredA, 10), true, 60 * 60_000);
+    expect(easee.currents()).toEqual([32]);
+    expect(readReachability()).toBeUndefined();
+  });
 
-      const writesBefore = easee.currents().length;
-      await advanceUntil(() => easee.currents().slice(writesBefore).includes(12), 60);
-      expect(Date.now()).toBeLessThan(failedAtMs + 14 * 60_000);
-    });
-
-  it('raises the learned maximum and ends the back-off when the car on the charger starts taking more', async () => {
-    const { easee } = await runSession((offeredA) => Math.min(offeredA, 10), true, 0);
-    await advanceUntil(() => readReachability()?.probeFailureCount === 1, 360);
-    expect(amps(readReachability()?.maxReachedPowerW)).toBe(10);
+  it.each([
+    ['reports phase currents', true],
+    ['reports no phase currents', false],
+  ] as const)('lowers the level to what a charger that %s keeps when it refuses a current', async (_case, phases) => {
+    chargerCeilingA = 16;
+    const { easee } = await runSession((offeredA) => offeredA, phases, 0);
+    expect(easee.currents()).toEqual([32]);
+    await advanceUntil(() => readReachability()?.probeFailureCount === 1, 30);
     const refusedAtMs = Date.now();
+    expect(amps(readReachability()?.maxReachedPowerW)).toBe(16);
+    expect(readReachability()?.nextProbeAtMs).toBeGreaterThan(refusedAtMs + 14 * 60_000);
 
-    await easee.changeCar((offeredA) => offeredA);
-    await advanceUntil(() => amps(readReachability()?.maxReachedPowerW) === 12, 30);
-    expect(Date.now() - refusedAtMs).toBeLessThan(5 * 60_000);
+    await advanceUntil(() => readReachability()?.probeFailureCount === 2, 120);
+    expect(easee.currents()).toEqual([32, 20]);
+    expect(amps(readReachability()?.maxReachedPowerW)).toBe(16);
+  });
+
+  it('leaves a charger that sets itself to 32 A at plug-in at the top for a capped car, and saves nothing', async () => {
+    const { app, charger, easee } = await runSession(
+      (offeredA) => Math.min(offeredA, 10), true, 5 * 60_000, undefined, 32,
+    );
+    await unplug(charger, easee);
+    await app.refreshTargetDevicesSnapshot();
+    await vi.advanceTimersByTimeAsync(60_000);
+    // The charger starts the session at 32 A itself; it is already at the top of the range.
+    await plugIn(charger, easee, 32);
+    await app.refreshTargetDevicesSnapshot();
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    await drainPending();
+    expect(easee.currents()).toEqual([]);
+    expect(await charger.getCapabilityValue('target_charger_current')).toBe(32);
+    expect(readReachability()).toBeUndefined();
+  });
+
+  it('keeps a level the charger refused when it sets itself to the refused current at the next plug-in', async () => {
+    chargerCeilingA = 16;
+    const { app, charger, easee } = await runSession((offeredA) => Math.min(offeredA, 10), true, 0);
+    await advanceUntil(() => readReachability()?.probeFailureCount === 1, 30);
+    expect(amps(readReachability()?.maxReachedPowerW)).toBe(16);
+    await unplug(charger, easee);
+    await app.refreshTargetDevicesSnapshot();
+    await vi.advanceTimersByTimeAsync(60_000);
+    // The new session starts at the 32 A PELS asked for before; it answers no command.
+    await plugIn(charger, easee, 32);
+    await app.refreshTargetDevicesSnapshot();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await drainPending();
+    expect(readReachability()).toMatchObject({ maxReachedPowerW: 3_680, probeFailureCount: 0 });
+  });
+
+  it('judges a charger that reports no phase currents on its report alone', async () => {
+    const { easee } = await runSession((offeredA) => Math.min(offeredA, 10), false, 60 * 60_000);
+    expect(easee.currents()).toEqual([32]);
+    expect(readReachability()).toBeUndefined();
+  });
+
+  it('raises the level again, one level per try, once the charger takes more and its car takes it', async () => {
+    chargerCeilingA = 16;
+    await runSession((offeredA) => offeredA, true, 0);
+    await advanceUntil(() => readReachability()?.probeFailureCount === 1, 30);
+    expect(amps(readReachability()?.maxReachedPowerW)).toBe(16);
+    chargerCeilingA = Number.POSITIVE_INFINITY;
+    await advanceUntil(() => amps(readReachability()?.maxReachedPowerW) === 20, 120);
     expect(readReachability()).toMatchObject({ probeFailureCount: 0 });
     expect(readReachability()?.nextProbeAtMs).toBeUndefined();
+    await advanceUntil(() => amps(readReachability()?.maxReachedPowerW) === 24, 60);
   });
 
-  it('judges the probe on the charger report alone when the charger reports no phase currents', async () => {
-    const capped: Car = (offeredA) => Math.min(offeredA, 10);
-    const { easee } = await runSession(capped, false, 60 * 60_000);
-    expect(easee.currents()).toEqual([8, 10, 12, 14, 16, 20, 24, 28, 32]);
-    expect(readReachability()).toMatchObject({ maxReachedPowerW: 7_360, probeFailureCount: 0 });
+  it('steps a charger with room up to the top of its range within one meter cycle', async () => {
+    backgroundW = 17_000;
+    const { easee } = await runSession((offeredA) => offeredA, true, 10 * 60_000);
+    expect(easee.currents()).toEqual([14]);
+    backgroundW = 1_000;
+    const roomAtMs = Date.now();
+    await advanceUntil(() => easee.currents().includes(32), 30);
+    expect(Date.now() - roomAtMs).toBeLessThanOrEqual(30_000);
+    expect(easee.currents()).toEqual([14, 32]);
+  });
+
+  it.each([
+    ['climbed to without a refused try is dropped, so the charger starts at the top', 0, [32]],
+    ['held by a refused try is kept', 1, [10]],
+  ] as const)('reads a level saved before: one %s', async (_case, probeFailureCount, currents) => {
+    const { easee } = await runSession((offeredA) => offeredA, true, 60_000, {
+      profileFingerprint: 'ev_charger_1_phase:off=0,6a=1380,8a=1840,10a=2300,12a=2760,14a=3220,16a=3680,'
+        + '20a=4600,24a=5520,28a=6440,32a=7360',
+      maxReachedPowerW: 2_300,
+      probeFailureCount,
+      ...(probeFailureCount > 0 ? { nextProbeAtMs: Date.now() + 15 * 60_000 } : {}),
+    });
+    expect(easee.currents()).toEqual(currents);
   });
 });

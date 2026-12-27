@@ -802,10 +802,13 @@ describe('native stepped-load wiring', () => {
       controlAdapter: expect.objectContaining({ activationAvailable: false }),
       controlModel: 'stepped_load',
       targetPowerConfig: { enabled: true, preset: 'ev_charger_1_phase' },
+      // Nothing learned: the ladder runs to the top of the 6-32 A range.
       steppedLoadProfile: expect.objectContaining({
         steps: [
           { id: 'off', planningPowerW: 0, planningCurrentA: 0 },
-          { id: '6a', planningPowerW: 1380, planningCurrentA: 6 },
+          ...[6, 8, 10, 12, 14, 16, 20, 24, 28, 32].map((amps) => ({
+            id: `${amps}a`, planningPowerW: amps * 230, planningCurrentA: amps,
+          })),
         ],
       }),
     }));

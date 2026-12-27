@@ -626,11 +626,24 @@ the EV probe evidence (`profileFingerprint`, `maxReachedPowerW`,
 is its only reader and writer, and does the one comparison of those fields.
 `DeviceControlSettings` constructs the store and holds the evidence joined into
 each charger's config. The settings UI never writes it.
-`maxReachedPowerW` is the highest level the charger reported. Where the charger
-reports phase currents, a level counts only once the offer watch says the car
-took it (`DeviceTargetPowerReachabilityOwner.observeMaximum`), and a level the
-car took ends the back-off as a reached probe does. A refusal keeps the level
-and arms the same back-off as a failed probe (`TargetPowerCommandLifecycle`). A plug-in the car-link producer saw clears
+`maxReachedPowerW` is the charger's level, the highest rung PELS plans on. With
+no entry the level is the top rung of the charger's candidate ladder. The level
+comes down only when the charger refuses a level: a charger still reporting a
+lower level than PELS asked for when the command settles sets it to that
+report, also a report dated before the command, as Homey dates a value by its
+last change, and the back-off is armed (`TargetPowerCommandLifecycle`). The
+executor holds that verdict in memory with the request and the evidence it
+replaced; a report at or above the request in the same connection, before the
+evidence changes or the next step-up is judged, puts that evidence back, and
+removes the entry when nothing was learnt. A retry above the level counts only
+once the offer watch says the car took it
+(`DeviceTargetPowerReachabilityOwner.observeMaximum`); a car that refuses it
+leaves the level and arms the same back-off, and a level the car took ends the
+back-off as a reached probe does. Fingerprints carry a `top/` prefix: an entry
+without it was saved under the old rule, where the level was the highest one
+reached, and is kept, re-stamped, only when it records a refusal
+(`probeFailureCount` above 0); otherwise it reads as no entry.
+A plug-in the car-link producer saw clears
 `nextProbeAtMs` and `probeFailureCount` and keeps the level; a connection PELS
 found already plugged in at start does not.
 At reload, evidence held in memory wins over the saved map, saved evidence that

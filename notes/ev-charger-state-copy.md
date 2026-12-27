@@ -274,8 +274,8 @@ figures, because Activity logs each new line and the draw moves all the time.
 card and for the plan, which then holds the current unless the draw has followed
 the last change of offer (`lib/planInput/chargerSessionProfile.ts`).
 
-The same watch tells the learned charger maximum whether the car took a level
-(`answerOffer`). Once the offer has settled (`EV_OFFER_SETTLE_MS`), a car under
+The same watch tells the learned charger level whether the car took a retry
+above it (`answerOffer`). Once the offer has settled (`EV_OFFER_SETTLE_MS`), a car under
 85 % of it that did not follow the last change of offer refused it; one that
 followed took it, as did one at or above 85 %. A car under 85 % on the first
 offer of its connection, or a charger with no car charging, has not answered. A

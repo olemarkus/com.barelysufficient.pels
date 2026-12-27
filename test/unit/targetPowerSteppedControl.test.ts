@@ -16,13 +16,14 @@ describe('resolveTargetPowerSteppedControl', () => {
     ]);
   });
 
-  it('builds the EV preset ladder from the confirmed reach', () => {
+  it('builds the EV preset ladder to the top of the range when nothing is learned', () => {
     const control = resolveTargetPowerSteppedControl(
       { enabled: true, preset: 'ev_charger_1_phase' },
       3680,
     );
 
-    expect(control?.profile.steps.at(-1)?.planningPowerW).toBe(3680);
+    expect(control?.profile.steps.at(-1)?.planningPowerW).toBe(7360);
+    expect(control?.profile.steps.some((step) => step.planningPowerW === 3680)).toBe(true);
     expect(control?.profile.steps.some((step) => step.planningPowerW > 0)).toBe(true);
   });
 

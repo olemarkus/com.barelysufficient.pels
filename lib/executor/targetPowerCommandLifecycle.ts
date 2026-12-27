@@ -25,6 +25,23 @@ const isIssuedTargetPowerProbe = (
   && desired.planningPowerW !== undefined && desired.planningPowerW > 0
   && desired.targetPowerProbeConfirmedMaxPowerW !== undefined && desired.targetPowerProbeStartedAtMs !== undefined;
 
+/**
+ * A settle's verdict that the charger did not reach a step: the step's power,
+ * the evidence the verdict replaced (absent: nothing learnt) and the evidence
+ * it saved. Held in memory until the charger reports the step after all, the
+ * evidence changes, or the next step-up is judged.
+ */
+type ChargerVerdict = {
+  requestedPowerW: number;
+  replaced?: TargetPowerReachabilityState;
+  saved: TargetPowerReachabilityState;
+};
+
+const isSameEvidence = (a: TargetPowerReachabilityState, b: TargetPowerReachabilityState): boolean => (
+  a.maxReachedPowerW === b.maxReachedPowerW && a.probeFailureCount === b.probeFailureCount
+  && a.nextProbeAtMs === b.nextProbeAtMs
+);
+
 type ReachabilityDevice = Pick<import('./executorDeviceRead').ExecutorDeviceRead, 'id' | 'name'>
   & ReportedStepObservedProbe;
 
@@ -37,6 +54,7 @@ export class TargetPowerCommandLifecycle {
   /** Per device, the last unarmed probe and unsaved maximum logged; each logs again only when it changes. */
   private readonly loggedProbeNotArmed = new Map<string, string>();
   private readonly loggedMaximumNotSaved = new Map<string, string>();
+  private readonly chargerVerdicts = new Map<string, ChargerVerdict>();
 
   constructor(
     private readonly store: SteppedCommandStore,
@@ -58,6 +76,7 @@ export class TargetPowerCommandLifecycle {
       ...(command.unacknowledged === true ? planningPowers : powers),
     });
     this.logProbeNotArmed(command, powers);
+    if (powers.targetPowerProbeConfirmedMaxPowerW !== undefined) this.chargerVerdicts.delete(command.deviceId);
     const desired = this.store.getDesired(command.deviceId);
     if (desired?.targetPowerProbeConfirmedMaxPowerW !== undefined
       && desired.targetPowerProbeStartedAtMs !== undefined) {
@@ -69,7 +88,8 @@ export class TargetPowerCommandLifecycle {
     command: MarkSteppedLoadDesiredStepIssuedParams,
     powers: ReturnType<TargetPowerReachabilityOwner['resolveIssuedStepPowers']>,
   ): void {
-    if (command.unacknowledged !== true || powers.targetPowerProbeConfirmedMaxPowerW === undefined) {
+    if (command.unacknowledged !== true || powers.targetPowerProbeConfirmedMaxPowerW === undefined
+      || (powers.planningPowerW ?? 0) <= powers.targetPowerProbeConfirmedMaxPowerW) {
       this.loggedProbeNotArmed.delete(command.deviceId);
       return;
     }
@@ -148,6 +168,7 @@ export class TargetPowerCommandLifecycle {
     if (isIssuedTargetPowerProbe(desired)
       && this.reconcileProbe(device, configuration, desired, evidence, nowMs)) return;
     if (!evidence) return;
+    this.refuteChargerVerdict(device, evidence);
     const outcome = this.owner.observeMaximum(device.id, evidence.planningPowerW, nowMs);
     if (outcome.kind === 'refused_by_car') this.backOffRefusedRaise(device, outcome.level, evidence, nowMs);
     else this.logObservedMaximum(device, evidence, outcome);
@@ -169,6 +190,34 @@ export class TargetPowerCommandLifecycle {
     this.structuredLog.warn({
       event: 'target_power_probe_not_taken_by_car', deviceId: device.id, deviceName: device.name,
       observedPowerW: observation.planningPowerW, observedAtMs: observation.observedAtMs, ...reachability,
+      ...(saved !== 'saved' ? { notSavedCause: saved } : {}),
+    });
+  }
+
+  /**
+   * The charger reports the step a settle judged it not to reach: the verdict
+   * was wrong, so the evidence it replaced comes back, without its back-off.
+   * Only a report answering that command counts: once the evidence changed, a
+   * later step-up was judged, or the charger is in a new connection, the
+   * verdict stands.
+   */
+  private refuteChargerVerdict(device: ReachabilityDevice, evidence: TargetPowerExactObservation): void {
+    const verdict = this.chargerVerdicts.get(device.id);
+    if (!verdict) return;
+    // Read again: a plug-in seen this cycle may have released the back-off.
+    const configuration = this.owner.readProbeConfiguration(device.id);
+    if (configuration.kind !== 'proven' || !isSameEvidence(configuration.reachability, verdict.saved)) {
+      this.chargerVerdicts.delete(device.id);
+      return;
+    }
+    if (evidence.planningPowerW < verdict.requestedPowerW - 1) return;
+    this.chargerVerdicts.delete(device.id);
+    const saved = this.owner.restore(device.id, verdict.replaced);
+    if (saved === 'other_connection') return;
+    this.structuredLog.info({
+      event: 'target_power_step_reached_after_settle', deviceId: device.id, deviceName: device.name,
+      requestedPowerW: verdict.requestedPowerW, observedPowerW: evidence.planningPowerW,
+      observedAtMs: evidence.observedAtMs, restoredMaxReachedPowerW: verdict.replaced?.maxReachedPowerW ?? null,
       ...(saved !== 'saved' ? { notSavedCause: saved } : {}),
     });
   }
@@ -208,7 +257,8 @@ export class TargetPowerCommandLifecycle {
       evidence,
       nowMs,
     );
-    if (transition.kind === 'waiting') return false;
+    if (transition.kind === 'waiting' || transition.kind === 'step_confirmed'
+      || transition.kind === 'step_unanswered') return false;
     if (transition.kind === 'confirmed' && this.leaveRungToCar(device, desired, nowMs)) return false;
     const saved = this.owner.update(device.id, transition.reachability);
     if (saved !== 'saved' && saved !== 'unconfigured') {
@@ -225,6 +275,7 @@ export class TargetPowerCommandLifecycle {
       }
     } else {
       this.store.deleteDesired(device.id);
+      this.holdChargerVerdict(device.id, configuration, desired.planningPowerW, saved);
       const probeDetails = {
         deviceId: device.id,
         deviceName: device.name,
@@ -247,4 +298,21 @@ export class TargetPowerCommandLifecycle {
     return true;
   }
 
+  private holdChargerVerdict(
+    deviceId: string,
+    before: Exclude<TargetPowerProbeConfiguration, { kind: 'unconfigured' }>,
+    requestedPowerW: number,
+    saved: ReturnType<TargetPowerReachabilityOwner['update']>,
+  ): void {
+    const after = this.owner.readProbeConfiguration(deviceId);
+    if (saved !== 'saved' || after.kind !== 'proven') {
+      this.chargerVerdicts.delete(deviceId);
+      return;
+    }
+    this.chargerVerdicts.set(deviceId, {
+      requestedPowerW,
+      ...(before.kind === 'proven' ? { replaced: before.reachability } : {}),
+      saved: after.reachability,
+    });
+  }
 }

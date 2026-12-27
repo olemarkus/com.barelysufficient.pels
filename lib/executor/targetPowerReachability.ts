@@ -13,6 +13,9 @@ export type TargetPowerProbeCommand = {
 
 export type TargetPowerReachabilityTransition =
   | { kind: 'waiting' }
+  /** A step-up within the level that the charger reached, or did not answer: the level stands. */
+  | { kind: 'step_confirmed' }
+  | { kind: 'step_unanswered' }
   | { kind: 'confirmed'; reachability: TargetPowerReachabilityState }
   | { kind: 'reported_below_request'; reachability: TargetPowerReachabilityState; observation: ExactObservation }
   | { kind: 'no_post_command_report'; reachability: TargetPowerReachabilityState };
@@ -84,8 +87,11 @@ const buildFailedTransition = (
 };
 
 /**
- * Executor-owned convergence for one explicitly admitted reachability probe.
- * Ordinary in-ladder step changes never enter this state machine.
+ * Executor-owned convergence for one judged step-up. A step-up above the level
+ * probes it: reached, the level rises; refused or unanswered, the back-off is
+ * armed. A step-up within the level the charger still reports below at the
+ * settle falls to what it reports and arms the back-off; reached, or with no
+ * report at all, the level stands.
  */
 export const resolveTargetPowerReachabilityTransition = (
   profileFingerprint: string,
@@ -95,12 +101,28 @@ export const resolveTargetPowerReachabilityTransition = (
   nowMs: number,
 ): TargetPowerReachabilityTransition => {
   const postCommandObservation = resolveObservationAtOrAfter(observation, command.issuedAtMs);
+  const probesLevel = command.requestedPowerW > resolveProvenMaximum(currentReachability, command);
   if (postCommandObservation && postCommandObservation.planningPowerW >= command.requestedPowerW - 1) {
-    return buildConfirmedTransition(profileFingerprint, currentReachability, command, postCommandObservation);
+    return probesLevel
+      ? buildConfirmedTransition(profileFingerprint, currentReachability, command, postCommandObservation)
+      : { kind: 'step_confirmed' };
   }
 
   const settleAtMs = command.issuedAtMs + command.settleWindowMs;
   if (nowMs < settleAtMs) return { kind: 'waiting' };
+  if (!probesLevel) {
+    // A report unchanged since the command still states the charger's level: a
+    // charger that silently keeps it has refused the step.
+    const reported = postCommandObservation ?? observation;
+    if (!reported || reported.planningPowerW <= 0) return { kind: 'step_unanswered' };
+    if (reported.planningPowerW >= command.requestedPowerW - 1) return { kind: 'step_confirmed' };
+    const reachability = armTargetPowerProbeBackOff({
+      profileFingerprint,
+      maxReachedPowerW: reported.planningPowerW,
+      probeFailureCount: currentReachability?.probeFailureCount ?? 0,
+    }, nowMs);
+    return { kind: 'reported_below_request', reachability, observation: reported };
+  }
 
   // Homey may only date changes. At settlement the latest post-command report
   // still describes the reported target even if its value did not change again.

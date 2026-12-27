@@ -78,5 +78,13 @@ export type TargetPowerReachabilityOwner = {
   update(
     deviceId: string, reachability: TargetPowerReachabilityState,
   ): 'saved' | 'unconfigured' | TargetPowerEvidenceNotSavedCause;
+  /**
+   * Puts back the evidence a settle's verdict replaced, `undefined` being
+   * nothing learnt, while the charger is in the connection that verdict's
+   * back-off was armed in; anything but `saved` left the saved evidence as it was.
+   */
+  restore(
+    deviceId: string, replaced: TargetPowerReachabilityState | undefined,
+  ): 'saved' | 'unconfigured' | 'other_connection' | TargetPowerEvidenceNotSavedCause;
   resolveIssuedStepPowers(command: MarkSteppedLoadDesiredStepIssuedParams): IssuedTargetPowerStepPowers;
 };
