@@ -9,7 +9,7 @@ import type {
 } from '../../../packages/contracts/src/batteryPlan';
 import {
   batteryAcTransitionKWh, batteryEnergyFlow, chargeLimitKW, deferredImportKWh,
-  ENERGY_EPSILON_KWH, ENERGY_INTERVALS, periodNetDemandKWh,
+  ENERGY_EPSILON_KWH, ENERGY_INTERVALS, periodNetDemandKWh, transitionPowerKW,
 } from './batteryEnergyFlow';
 
 type PlannedBatteryEnergy = Extract<BatteryEnergyPlan, { status: 'planned' }>;
@@ -51,7 +51,7 @@ type Route =
     energyKWh: number;
     cost: number;
     throughputKWh: number;
-    flow: BatteryEnergyPlanPeriod;
+    period: BatteryEnergyPeriod;
     previous: Route;
   };
 
@@ -60,15 +60,16 @@ type Route =
  * ascending) and then the exact initial energy and reserve when they fall off
  * it. This order is the visiting order, which settles equal-cost ties.
  */
-type EnergyStates = { gridStepKWh: number; grid: readonly number[]; extra: readonly number[] };
+const GRID_SIZE = ENERGY_INTERVALS + 1;
+type EnergyStates = { gridStepKWh: number; energies: readonly number[] };
 
 const energyStates = (battery: BatteryEnergyModel): EnergyStates => {
   const grid = Array.from(
-    { length: ENERGY_INTERVALS + 1 }, (_, index) => battery.capacityKWh * index / ENERGY_INTERVALS,
+    { length: GRID_SIZE }, (_, index) => battery.capacityKWh * index / ENERGY_INTERVALS,
   );
   const onGrid = new Set(grid);
   const extra = [...new Set([battery.storedEnergyKWh, battery.minimumEnergyKWh])].filter(value => !onGrid.has(value));
-  return { gridStepKWh: battery.capacityKWh / ENERGY_INTERVALS, grid, extra };
+  return { gridStepKWh: battery.capacityKWh / ENERGY_INTERVALS, energies: [...grid, ...extra] };
 };
 
 /**
@@ -91,7 +92,7 @@ function estimateTransitions(
 ): number {
   const { battery } = horizon;
   const states = energyStates(battery);
-  const originCount = states.grid.length + states.extra.length;
+  const originCount = states.energies.length;
   const efficiency = Math.sqrt(battery.roundTripEfficiency);
   return horizon.periods.reduce((total, period) => {
     const hours = period.durationMs / 3_600_000;
@@ -103,9 +104,9 @@ function estimateTransitions(
     // reachableStates pads both ends by one state. An off-grid origin may
     // require one further rounded state, in addition to the inclusive end.
     const gridTargets = Math.min(
-      states.grid.length, Math.ceil((chargeKWh + dischargeKWh) / states.gridStepKWh) + 4,
+      GRID_SIZE, Math.ceil((chargeKWh + dischargeKWh) / states.gridStepKWh) + 4,
     );
-    return total + originCount * (gridTargets + states.extra.length);
+    return total + originCount * (gridTargets + originCount - GRID_SIZE);
   }, 0);
 }
 
@@ -124,31 +125,35 @@ function periodEnergyRoom(period: BatteryEnergyPeriod, policy: BatteryEnergyExpo
 /** Visit the reachable portion of the grid in its original order. The final
  * transition check still owns feasibility. The band only rules out states
  * outside power, import, household demand and export bounds. */
-function* reachableStates(
+function reachableStates(
   battery: BatteryEnergyModel,
   period: BatteryEnergyPeriod,
   states: EnergyStates,
   room: ReturnType<typeof periodEnergyRoom>,
   beforeKWh: number,
-): Generator<number> {
+): { first: number; last: number } {
   const hours = period.durationMs / 3_600_000;
   const efficiency = Math.sqrt(battery.roundTripEfficiency);
   const chargeKWh = Math.min(room.chargeKWh, chargeLimitKW(battery, period, beforeKWh) * hours) * efficiency;
   const dischargeKWh = Math.min(room.dischargeKWh, Math.max(0, battery.maxDischargeKW) * hours) / efficiency;
   const first = Math.max(0, Math.floor((beforeKWh - dischargeKWh) / states.gridStepKWh) - 1);
-  const last = Math.min(states.grid.length - 1, Math.ceil((beforeKWh + chargeKWh) / states.gridStepKWh) + 1);
-  for (let index = first; index <= last; index += 1) {
-    const state = states.grid[index];
-    if (state !== undefined) yield state;
-  }
-  yield* states.extra;
+  const last = Math.min(GRID_SIZE - 1, Math.ceil((beforeKWh + chargeKWh) / states.gridStepKWh) + 1);
+  return { first, last };
 }
+
+// Both passes visit the grid band first, then any exact off-grid states.
+const nextState = (index: number, last: number): number => (index === last ? GRID_SIZE : index + 1);
 
 const energyValue = (battery: BatteryEnergyModel, energyKWh: number): number => (
   Math.max(0, energyKWh - battery.minimumEnergyKWh) * battery.terminalValuePerKWh
 );
 
-const periodCost = (flow: BatteryEnergyPlanPeriod): number => flow.importCost - flow.exportRevenue + flow.wearCost;
+function periodCost(
+  battery: BatteryEnergyModel, period: BatteryEnergyPeriod, ac: number, grid: number,
+): number {
+  const bill = Math.max(0, grid) * period.importPrice - Math.max(0, -grid) * period.exportPrice;
+  return bill + Math.max(0, -ac) * battery.wearCostPerKWh;
+}
 
 type SuffixCost = { money: number; deferredKWh: number };
 
@@ -164,19 +169,21 @@ function precedingCosts(
   const prior = new Map<number, SuffixCost>();
   const room = periodEnergyRoom(period, HOUSEHOLD_ONLY);
   const netDemand = periodNetDemandKWh(period);
-  for (const before of [...states.grid, ...states.extra]) {
+  const tails = states.energies.map(energy => costs.get(energy));
+  for (const before of states.energies) {
     let bestRank = Infinity;
     let bestMoney = Infinity;
     let bestDeferredKWh = 0;
-    for (const after of reachableStates(battery, period, states, room, before)) {
-      const tail = costs.get(after);
+    const { first, last } = reachableStates(battery, period, states, room, before);
+    for (let index = first; index < states.energies.length; index = nextState(index, last)) {
+      const after = states.energies[index]!;
+      const tail = tails[index];
       if (tail === undefined) continue;
       const ac = batteryAcTransitionKWh(battery, period, before, after, HOUSEHOLD_ONLY);
       if (ac === false) continue;
       const grid = netDemand + ac;
       const imported = Math.max(0, grid);
-      const bill = imported * period.importPrice - Math.max(0, -grid) * period.exportPrice;
-      const money = bill + Math.max(0, -ac) * battery.wearCostPerKWh + tail.money;
+      const money = periodCost(battery, period, ac, grid) + tail.money;
       const deferredKWh = deferredImportKWh(period, imported) + tail.deferredKWh;
       const rank = money + deferredKWh * deferredCost;
       if (rank >= bestRank) continue;
@@ -194,7 +201,7 @@ function remainingEnergyCosts(horizon: BatteryEnergyHorizon): ReadonlyMap<number
   const { battery, periods } = horizon;
   const states = energyStates(battery);
   const deferredCost = deferredImportCostPerKWh(horizon);
-  let costs = new Map([...states.grid, ...states.extra].map(
+  let costs = new Map(states.energies.map(
     energy => [energy, { money: -energyValue(battery, energy), deferredKWh: 0 }],
   ));
   for (const period of periods.slice(1).reverse()) {
@@ -238,11 +245,11 @@ export function priceActiveBatteryPeriod(
   if (period === undefined || active === undefined) return plan;
 
   const { battery } = horizon;
-  const { grid, extra, gridStepKWh } = energyStates(battery);
+  const { energies, gridStepKWh } = energyStates(battery);
   // Measured export has already displaced a scheduled discharge. Value the
   // additional charge from the stock that is still in the battery.
   const energy = Math.max(active.energyBeforeKWh, active.energyAfterKWh);
-  const states = [...grid, ...extra].sort((left, right) => left - right);
+  const states = [...energies].sort((left, right) => left - right);
   const costs = remainingEnergyCosts(horizon);
   const efficiency = Math.sqrt(battery.roundTripEfficiency);
   const avoidedCost = (period.importPrice - battery.wearCostPerKWh) * efficiency;
@@ -296,6 +303,12 @@ const isBetter = (cost: number, throughputKWh: number, previous: Route | undefin
   || (Math.abs(cost - previous.cost) <= ENERGY_EPSILON_KWH && throughputKWh < previous.throughputKWh)
 );
 
+// Only later batteries can cover deferred demand. A lone battery ranks routes
+// solely by the money spent.
+function deferredImportCost(period: BatteryEnergyPeriod, imported: number, costPerKWh: number): number {
+  return period.laterSupplyKW > 0 ? deferredImportKWh(period, imported) * costPerKWh : 0;
+}
+
 function advancePeriod(
   battery: BatteryEnergyModel,
   period: BatteryEnergyPeriod,
@@ -304,21 +317,37 @@ function advancePeriod(
   exportPolicy: BatteryEnergyExportPolicy,
   deferredCostPerKWh: number,
 ): ReadonlyMap<number, Route> {
+  // First reach determines iteration order for ties. Index the same winners
+  // by state so the inner loop never hashes a floating-point energy.
   const next = new Map<number, Route>();
+  const winners = new Array<Extract<Route, { kind: 'step' }>>(states.energies.length);
   const room = periodEnergyRoom(period, exportPolicy);
+  const netDemand = periodNetDemandKWh(period);
   for (const before of current.values()) {
-    for (const afterKWh of reachableStates(battery, period, states, room, before.energyKWh)) {
-      const flow = batteryEnergyFlow(battery, period, before.energyKWh, afterKWh, exportPolicy);
-      if (flow === false) continue;
-      // Only a period later batteries can cover carries the penalty, so a
-      // battery planned alone ranks routes exactly by its own costs.
-      const deferredCost = period.laterSupplyKW > 0
-        ? deferredImportKWh(period, flow.gridImportKWh) * deferredCostPerKWh
-        : 0;
-      const cost = before.cost + periodCost(flow) + deferredCost;
-      const throughputKWh = before.throughputKWh + Math.abs(flow.batteryPowerKW) * period.durationMs / 3_600_000;
-      if (!isBetter(cost, throughputKWh, next.get(afterKWh))) continue;
-      next.set(afterKWh, { kind: 'step', energyKWh: afterKWh, cost, throughputKWh, flow, previous: before });
+    const { first, last } = reachableStates(battery, period, states, room, before.energyKWh);
+    for (let index = first; index < states.energies.length; index = nextState(index, last)) {
+      const energyKWh = states.energies[index]!;
+      const ac = batteryAcTransitionKWh(battery, period, before.energyKWh, energyKWh, exportPolicy);
+      if (ac === false) continue;
+      const grid = netDemand + ac;
+      const imported = Math.max(0, grid);
+      const deferredCost = deferredImportCost(period, imported, deferredCostPerKWh);
+      const cost = before.cost + periodCost(battery, period, ac, grid) + deferredCost;
+      const powerKW = transitionPowerKW(battery, period, ac, imported);
+      const throughputKWh = before.throughputKWh + Math.abs(powerKW) * period.durationMs / 3_600_000;
+      const winner = winners[index];
+      if (!isBetter(cost, throughputKWh, winner)) continue;
+      /* eslint-disable functional/immutable-data -- Only this period's private frontier is mutable. */
+      if (winner) {
+        winner.cost = cost;
+        winner.throughputKWh = throughputKWh;
+        winner.previous = before;
+      } else {
+        const step = { kind: 'step' as const, energyKWh, cost, throughputKWh, period, previous: before };
+        winners[index] = step;
+        next.set(energyKWh, step);
+      }
+      /* eslint-enable functional/immutable-data */
     }
   }
   return next;
@@ -342,13 +371,17 @@ function chooseTerminal(battery: BatteryEnergyModel, current: ReadonlyMap<number
   return selected;
 }
 
-function materializePlan(battery: BatteryEnergyModel, terminal: Route): PlannedBatteryEnergy {
+function materializePlan(
+  battery: BatteryEnergyModel, terminal: Route, policy: BatteryEnergyExportPolicy,
+): PlannedBatteryEnergy {
   // Each live frontier retains only its winning predecessor per energy state.
   // The route is unwound without mutating a shared plan or input horizon.
   const reversed = new Map<number, BatteryEnergyPlanPeriod>();
   let route = terminal;
   while (route.kind === 'step') {
-    reversed.set(reversed.size, route.flow);
+    const flow = batteryEnergyFlow(battery, route.period, route.previous.energyKWh, route.energyKWh, policy);
+    if (flow === false) throw new Error('A selected battery transition must be feasible.');
+    reversed.set(reversed.size, flow);
     route = route.previous;
   }
   const periods = Array.from(reversed.values()).reverse();
@@ -384,7 +417,7 @@ export function planBatteryEnergy(horizon: BatteryEnergyHorizon): BatteryEnergyP
   const frontier = buildFrontier(horizon, HOUSEHOLD_ONLY);
   return frontier.status === 'infeasible'
     ? frontier
-    : materializePlan(horizon.battery, chooseTerminal(horizon.battery, frontier.routes));
+    : materializePlan(horizon.battery, chooseTerminal(horizon.battery, frontier.routes), HOUSEHOLD_ONLY);
 }
 
 function buildFrontier(horizon: BatteryEnergyHorizon, exportPolicy: BatteryEnergyExportPolicy): BatteryPlanFrontier {
@@ -428,7 +461,7 @@ export function compareBatteryExportEconomics(
   if (frontier.status === 'infeasible') return { kind: 'candidate_infeasible' };
   const terminal = frontier.routes.get(baseline.terminalEnergyKWh);
   if (terminal === undefined) return { kind: 'candidate_infeasible' };
-  const candidate = materializePlan(horizon.battery, terminal);
+  const candidate = materializePlan(horizon.battery, terminal, policy);
   const savings = baseline.energyCost - candidate.energyCost;
   const selected = savings > COST_COMPARISON_TOLERANCE;
   const exportPeriods = candidate.periods.flatMap(period => {

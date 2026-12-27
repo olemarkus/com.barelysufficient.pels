@@ -1,5 +1,6 @@
 import v8 from 'node:v8';
 import { resolveSmapsSummary } from '../diagnostics/smapsRollup';
+import { recentBatterySolves } from '../utils/batteryPlanTrace';
 import { getPerfSnapshot } from '../utils/perfCounters';
 import { getRecentPlanRebuildTraces, summarizeRecentPlanRebuildTraces } from '../utils/planRebuildTrace';
 import { listRecentRuntimeSpans, listRuntimeSpans } from '../utils/runtimeTrace';
@@ -282,7 +283,7 @@ const readWarningCount = (payload: unknown): number | null => (
 // info under its own event, without the context: it still shows when a run
 // began and, for CPU, how busy PELS was when it did.
 //
-// Every CPU warning carries the CPU samples and any recent Settings requests
+// Every CPU warning carries the CPU samples, recent Settings requests and battery solves
 // even when the full context budget is unavailable.
 const createWarnLogger = (
   kind: 'cpuwarn' | 'memwarn',
@@ -298,6 +299,7 @@ const createWarnLogger = (
     const cpu = kind === 'cpuwarn' ? {
       cpu: cpuHistory.summarize(readProcessCpuUsage()),
       settingsApi: readSettingsApiSpans(nowMs),
+      batterySolves: recentBatterySolves(nowMs),
     } : {};
     if (count === 1) {
       resourceWarningLogger.info({ event: 'homey_resource_warning_first', kind, limit, ...cpu });

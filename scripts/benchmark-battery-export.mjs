@@ -20,7 +20,7 @@ const bundle = await build({
   format: 'esm',
   target: 'node22',
 });
-const { planBatteryEnergy, compareBatteryExportEconomics } = await import(
+const { planBatteryEnergy, compareBatteryExportEconomics, priceActiveBatteryPeriod } = await import(
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`
 );
 
@@ -33,6 +33,7 @@ function createHorizon(capacityKWh, maxPowerKW) {
       minimumEnergyKWh: capacityKWh * 0.2,
       maxChargeKW: maxPowerKW,
       chargeTaper: [],
+      gridCharge: { kind: 'any' },
       maxDischargeKW: maxPowerKW,
       roundTripEfficiency: 0.9,
       wearCostPerKWh: 0.02,
@@ -72,7 +73,9 @@ function measureSolve(horizon) {
   const candidateMs = performance.now() - candidateStartedAt;
   assert.equal(comparison.kind, 'compared', 'Relaxed candidate must preserve baseline feasibility');
   assert.equal(comparison.terminalEnergyKWh, baseline.terminalEnergyKWh);
-  return { baselineMs, candidateMs };
+  const valueStartedAt = performance.now();
+  priceActiveBatteryPeriod(horizon, baseline);
+  return { baselineMs, candidateMs, activeValueMs: performance.now() - valueStartedAt };
 }
 
 function durations(samples) {
@@ -93,6 +96,7 @@ function benchmark(name, horizon) {
     capacityKWh: horizon.battery.capacityKWh,
     maxPowerKW: horizon.battery.maxDischargeKW,
     baseline: durations(samples.map(sample => sample.baselineMs)),
+    activeValue: durations(samples.map(sample => sample.activeValueMs)),
     candidate: durations(samples.map(sample => sample.candidateMs)),
     combined: durations(samples.map(sample => sample.baselineMs + sample.candidateMs)),
     memorySnapshots: {
