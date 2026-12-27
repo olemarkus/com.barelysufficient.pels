@@ -10,7 +10,7 @@
  * phase, the highest phase, so a limit means the same on a 1-phase and a
  * 3-phase charger.
  */
-import { EV_OFFER_SETTLE_MS, FULL_DRAW_SHARE, followsChange, type EvOfferDraw } from './evOfferResponseWatch';
+import { EV_OFFER_SETTLE_MS, FULL_DRAW_SHARE, followsChange, type EvOfferDraw } from './evOfferReading';
 
 /** One reading of the charger: its offer and its car's draw, or why there is none. */
 export type CarOfferReading =
@@ -22,8 +22,14 @@ export type CarOfferReading =
 
 export type CarOfferVerdict =
     | { kind: 'no_verdict' }
-    | { kind: 'not_answered'; reason: 'not_charging' | 'settling' | 'below_lowest_level' | 'climbing' }
+    | { kind: 'not_answered'; reason: 'not_charging' | 'settling' | 'climbing' }
     | { kind: 'taken' }
+    /**
+     * The car's draw takes no level in full, not even the lowest: it is held at
+     * the lowest level `levelA` until a reading credits one. Not a limit PELS
+     * can name: nothing is saved for it.
+     */
+    | { kind: 'held_at_lowest'; levelA: number }
     /** The car takes `levelA` in full and no more; offered it, its answer `confirmed` the limit. */
     | { kind: 'limited'; levelA: number; confirmed: boolean };
 
@@ -39,7 +45,9 @@ type Stage =
     /** Limited to `levelA`; judged once the offer has been `levelA` for one settle, against `from`. */
     | { kind: 'lowering'; levelA: number; from: EvOfferDraw }
     | { kind: 'follows' }
-    | { kind: 'confirmed'; levelA: number };
+    | { kind: 'confirmed'; levelA: number }
+    /** Held at the lowest level `levelA` since the draw at `from` credited no level. */
+    | { kind: 'holding'; levelA: number; from: EvOfferDraw };
 
 type NotAnsweredReason = Extract<CarOfferVerdict, { kind: 'not_answered' }>['reason'];
 
@@ -66,13 +74,18 @@ export const startCarOfferJudgement = (): CarOfferJudgement => ({ maxDrawA: 0, s
 
 /**
  * What the connection holds its car's offer to: the level a lowering waits on,
- * nothing for a car found to take a share of any offer, or else whatever is
- * saved for it.
+ * the lowest level for a car that takes no level in full, nothing for a car
+ * found to take a share of any offer, or else whatever is saved for it.
  */
-export type CarOfferHold = { kind: 'lowering'; levelA: number } | { kind: 'takes_share' } | { kind: 'saved' };
+export type CarOfferHold =
+    | { kind: 'lowering'; levelA: number }
+    | { kind: 'held_at_lowest'; levelA: number }
+    | { kind: 'takes_share' }
+    | { kind: 'saved' };
 
 export const resolveCarOfferHold = ({ stage }: CarOfferJudgement): CarOfferHold => {
     if (stage.kind === 'lowering') return { kind: 'lowering', levelA: stage.levelA };
+    if (stage.kind === 'holding') return { kind: 'held_at_lowest', levelA: stage.levelA };
     return stage.kind === 'follows' ? { kind: 'takes_share' } : { kind: 'saved' };
 };
 
@@ -85,7 +98,32 @@ export const resolveCreditedLevelA = (ladderA: readonly number[], drawA: number)
     return credited.length > 0 ? Math.max(...credited) : undefined;
 };
 
+const resolveLowestLevelA = (ladderA: readonly number[]): number | undefined => {
+    const levels = ladderA.filter((levelA) => levelA > 0);
+    return levels.length > 0 ? Math.min(...levels) : undefined;
+};
+
 type ChargingReading = Extract<CarOfferReading, { kind: 'charging' }>;
+
+/**
+ * A car held at the lowest level stays held until a reading credits a level.
+ * At the settled lowest offer, a draw that followed the lowering takes a share
+ * of any offer; a draw of 85 % of the offer takes it. Either way PELS offers
+ * what fits again, and judges it as any other offer.
+ */
+const judgeHeldCar = (
+    stage: Extract<Stage, { kind: 'holding' }>, offer: OfferWatch, reading: ChargingReading,
+    ladderA: readonly number[],
+): { stage: Stage; verdict: CarOfferVerdict; change?: CarOfferChange } => {
+    const held = { stage, verdict: { kind: 'held_at_lowest', levelA: stage.levelA } as const };
+    const settled = reading.offeredA === stage.levelA && reading.atMs - offer.sinceMs >= EV_OFFER_SETTLE_MS;
+    if (settled && followsChange(stage.from, reading)) {
+        return { stage: { kind: 'follows' }, verdict: TAKEN, change: 'follows_offer' };
+    }
+    if (resolveCreditedLevelA(ladderA, reading.drawA) === undefined) return held;
+    const taken = reading.drawA >= reading.offeredA * FULL_DRAW_SHARE;
+    return { stage: { kind: 'judging' }, verdict: taken ? TAKEN : notAnswered('climbing') };
+};
 
 const watchOffer = (offer: OfferWatch | undefined, reading: ChargingReading): OfferWatch => (
     offer?.offeredA === reading.offeredA ? offer : {
@@ -98,9 +136,9 @@ const watchOffer = (offer: OfferWatch | undefined, reading: ChargingReading): Of
 /**
  * The car's answer to the present offer once it has run one settle: taken
  * when the car draws 85 % of it now or did at any time this connection.
- * Otherwise judged one settle apart: not answered while the draw credits no
- * level or a higher level than at the last checkpoint, else limited to the
- * level it credits.
+ * Otherwise judged one settle apart: held at the lowest level while the draw
+ * credits no level, not answered while it credits a higher level than at the
+ * last checkpoint, else limited to the level it credits.
  */
 const judgeOffer = (
     offer: OfferWatch, reading: ChargingReading, maxDrawA: number, ladderA: readonly number[],
@@ -124,7 +162,15 @@ const judgeOffer = (
     const unanswered = (reason: NotAnsweredReason) => ({
         offer: { ...offer, checkpoint, reason }, stage: judging, verdict: notAnswered(reason),
     });
-    if (levelA === undefined) return unanswered('below_lowest_level');
+    const lowestA = resolveLowestLevelA(ladderA);
+    if (levelA === undefined && lowestA !== undefined) {
+        return {
+            offer: { ...offer, checkpoint },
+            stage: { kind: 'holding', levelA: lowestA, from: { offeredA: offer.offeredA, drawA: reading.drawA } },
+            verdict: { kind: 'held_at_lowest', levelA: lowestA },
+        };
+    }
+    if (levelA === undefined) return unanswered('settling');
     if (earlierLevelA === undefined || levelA > earlierLevelA) return unanswered('climbing');
     return {
         offer: { ...offer, checkpoint },
@@ -158,6 +204,10 @@ export const judgeCarOffer = (
     });
     const { stage } = judgement;
     if (stage.kind === 'follows') return at(stage, TAKEN);
+    if (stage.kind === 'holding') {
+        const judged = judgeHeldCar(stage, offer, reading, ladderA);
+        return at(judged.stage, judged.verdict, judged.change);
+    }
     if (stage.kind === 'confirmed' && reading.offeredA <= stage.levelA) {
         return at(stage, { kind: 'limited', levelA: stage.levelA, confirmed: true });
     }

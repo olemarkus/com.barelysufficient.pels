@@ -1,6 +1,6 @@
 import {
   followsChange, isDrawBelowOffer, readEvOfferDraw, type OfferResponseCharger,
-} from '../../lib/device/evOfferResponseWatch';
+} from '../../lib/device/evOfferReading';
 
 const steppedLoadProfile = {
   model: 'stepped_load' as const,

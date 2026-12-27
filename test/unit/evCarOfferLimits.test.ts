@@ -1,6 +1,6 @@
 import { EvCarOfferLimits } from '../../lib/device/evCarOfferLimits';
 import { EvCarOfferLimitStore } from '../../lib/device/evCarOfferLimitStore';
-import type { OfferResponseCharger } from '../../lib/device/evOfferResponseWatch';
+import type { OfferResponseCharger } from '../../lib/device/evOfferReading';
 import { EV_CAR_OFFER_LIMITS } from '../../lib/utils/settingsKeys';
 import type { CarConfirmation } from '../../packages/contracts/src/types';
 
@@ -99,6 +99,29 @@ describe('EvCarOfferLimits', () => {
     expect(charger.saved()).toMatchObject({
       chargers: { charger: { limitA: 10, retryCount: 1, nextRetryAtMs: 1_240_000 + 30 * MINUTE_MS } },
     });
+  });
+
+  it('opens the level above the limit as a trial only while its retry is due', () => {
+    const charger = runCharger(capped(10));
+    charger.run(5 * MINUTE_MS);
+    expect(charger.limits.readCarOfferRetryA('charger', charger.nowMs())).toBeUndefined();
+    charger.jumpTo(200_000 + 15 * MINUTE_MS);
+    expect(charger.limits.readCarOfferRetryA('charger', charger.nowMs())).toBe(12);
+    charger.run(5 * MINUTE_MS);
+    expect(charger.limits.readCarOfferRetryA('charger', charger.nowMs())).toBeUndefined();
+  });
+
+  it('holds a car drawing under the lowest level at 6 A, and leaves its saved limit alone', () => {
+    const charger = runCharger(capped(10));
+    charger.run(5 * MINUTE_MS);
+    const saved = charger.saved();
+    charger.changeCar(() => 4.6);
+    charger.run(30 * MINUTE_MS);
+    // The retry due at 1,100 s finds it held at 6 A just the same.
+    expect(charger.offers).toEqual([32, 10, 12, 6]);
+    expect(charger.limits.readCarOfferCapA('charger', charger.nowMs())).toBe(6);
+    expect(charger.limits.dueRetries()).toEqual([]);
+    expect(charger.saved()).toEqual(saved);
   });
 
   it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])(
