@@ -99,11 +99,13 @@ const resolveRunEndMs = (plan: DeferredObjectiveHorizonPlan): number => {
 };
 
 /**
- * The one exception to the booked-step limit: where the task's bookings together
- * (the booked step here, the later dear periods at what they book, the cheaper
- * periods at the top step) still leave work, the limit rises to the lowest step at
- * which they do not, and is lifted where none does. A task that cannot finish
- * therefore runs as it needs. Without this the limit is the booked step.
+ * The one exception to the booked-step limit: where the task would otherwise miss,
+ * because its bookings (the booked step here, the later dear periods at what they
+ * book, the cheaper periods at the top step) and the last hour before ready-by at
+ * the top step still leave work, the limit rises to the lowest step at which they
+ * do not, and is lifted where none does. An unfinished task may use available power
+ * in that last hour, booked or not. A task that cannot finish therefore runs as it
+ * needs. Without this the limit is the booked step.
  */
 const raiseLimitToCoverNeed = (
   booked: DeferredObjectiveStep, reached: readonly DeferredObjectiveStep[], current: NormalizedBucket,
@@ -112,27 +114,39 @@ const raiseLimitToCoverNeed = (
   .filter((step) => step.admissionPowerKw >= booked.admissionPowerKw)
   .find((step) => needKWh - laterKWh - resolveBucketStepCapacityKWh(current, step) <= ENERGY_EPSILON_KWH) ?? null;
 
+/** What periods hold when each runs at the highest reached step its room allows. */
+const resolveFullReachedKWh = (
+  buckets: readonly NormalizedBucket[], reached: readonly [DeferredObjectiveStep, ...DeferredObjectiveStep[]],
+): number => {
+  const highest = reached.at(-1)!;
+  let kWh = 0;
+  for (const bucket of buckets) {
+    kWh += resolveBucketStepCapacityKWh(bucket, resolveHighestStepWithinHeadroom(reached, bucket.room, highest));
+  }
+  return kWh;
+};
+
 /**
  * The answer from the resolved quantities: the need, the current period, the later
  * meaningfully cheaper booked periods, the energy the later dear periods book, the
- * reached steps, and the step booked here. Each cheaper period counts at the highest
- * reached step its room allows. Only the cheaper periods can cover the rest.
+ * last hour before ready-by, the reached steps, and the step booked here. Cheaper
+ * periods and the last hour count at full reached power. Only the cheaper periods
+ * can cover the rest; the others count only towards raising the limit.
  */
 export function decideCurrentPeriod(
   needKWh: number, current: NormalizedBucket, cheaper: readonly NormalizedBucket[], dearBookedKWh: number,
+  reserve: readonly NormalizedBucket[],
   reached: readonly [DeferredObjectiveStep, ...DeferredObjectiveStep[]], bookedStepId: string | null,
 ): { kind: 'covered_later' } | { kind: 'up_to_step'; step: DeferredObjectiveStep } | { kind: 'as_needed' } {
   if (cheaper.length === 0) return AS_NEEDED;
   const highest = reached.at(-1)!;
-  let cheaperKWh = 0;
-  for (const bucket of cheaper) {
-    cheaperKWh += resolveBucketStepCapacityKWh(bucket, resolveHighestStepWithinHeadroom(reached, bucket.room, highest));
-  }
+  const cheaperKWh = resolveFullReachedKWh(cheaper, reached);
   if (needKWh - cheaperKWh <= ENERGY_EPSILON_KWH) return COVERED_LATER;
   const booked = reached.find(({ id }) => id === bookedStepId);
   // A period booked at 0 kWh, or claimed without a booking, has no step to keep to.
   if (booked === undefined) return AS_NEEDED;
-  const limit = raiseLimitToCoverNeed(booked, reached, current, cheaperKWh + dearBookedKWh, needKWh);
+  const laterKWh = cheaperKWh + dearBookedKWh + resolveFullReachedKWh(reserve, reached);
+  const limit = raiseLimitToCoverNeed(booked, reached, current, laterKWh, needKWh);
   return limit === null || limit === highest ? AS_NEEDED : { kind: 'up_to_step', step: limit };
 }
 
@@ -172,7 +186,8 @@ const resolveLadderLimit = (device: ObjectiveDeviceInput, stepId: string): Curre
  * within the house forecast and higher-priority bookings the planner books with.
  * The daily budget is a soft share, not room: running in a dear period does not
  * add to it, so it never keeps a task in one. The hour before ready-by is the
- * task's reserve and never counts. Null when there are no prices to compare.
+ * task's reserve: it never lets a period be given up, and counts only towards
+ * raising the step limit. Null when there are no prices to compare.
  */
 const resolveCurrentPeriodAnswer = (
   task: CoordinatedDeferredObjective & { device: ObjectiveDeviceInput },
@@ -209,6 +224,8 @@ const resolveCurrentPeriodAnswer = (
   const cheaper = later.filter((bucket) => isCheaper(bucket.price, currentPrice));
   const dearBookedKWh = later.filter((bucket) => !isCheaper(bucket.price, currentPrice))
     .reduce((sum, bucket) => sum + resolveBookedKWh(plan, bucket), 0);
+  // The last hour before ready-by, booked or not; in that hour itself, nothing follows.
+  const reserve = current.reserve ? [] : buckets.filter((bucket) => bucket.reserve);
   const heatingPowerKw = resolveTaskHeatingPowerKw(device, objective.kind, snapshot.profiles, nowMs);
   const [lowest, ...higher] = resolveReachedSteps(device, admitUnderPowerLimit(
     getActiveObjectiveSteps(normalizeObjectiveSteps(resolveObjectiveSteps(device, heatingPowerKw))),
@@ -216,7 +233,7 @@ const resolveCurrentPeriodAnswer = (
   ));
   if (lowest === undefined) return AS_NEEDED;
   const answer = decideCurrentPeriod(
-    plan.energyNeededKWh, current, cheaper, dearBookedKWh, [lowest, ...higher], resolveBookedStepId(plan),
+    plan.energyNeededKWh, current, cheaper, dearBookedKWh, reserve, [lowest, ...higher], resolveBookedStepId(plan),
   );
   return answer.kind === 'up_to_step' ? resolveLadderLimit(device, answer.step.id) : answer;
 };

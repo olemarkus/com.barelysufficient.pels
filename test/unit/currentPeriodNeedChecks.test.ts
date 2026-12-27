@@ -55,7 +55,8 @@ describe('the current period answer', () => {
   // Three cheaper hours that hold 15 kWh at the 5 kW top step, after a dear hour booked at 1.25 kW.
   const decide = (
     needKWh: number, cheaper = [hour(2), hour(3), hour(4)], booked: string | null = 'low', dearBookedKWh = 0,
-  ) => decideCurrentPeriod(needKWh, hour(0, true), cheaper, dearBookedKWh, [...STEPS], booked);
+    reserve: NormalizedBucket[] = [],
+  ) => decideCurrentPeriod(needKWh, hour(0, true), cheaper, dearBookedKWh, reserve, [...STEPS], booked);
 
   it('gives the period up when the cheaper booked periods hold the rest', () => {
     expect(decide(15)).toEqual({ kind: 'covered_later' });
@@ -68,6 +69,14 @@ describe('the current period answer', () => {
   it('keeps to the booked step when a later dear booking covers what the cheaper periods leave', () => {
     // 1.25 kWh here and 1.25 kWh booked in a later dear hour hold the 17 kWh with the cheaper 15.
     expect(decide(17, undefined, 'low', 1.25)).toEqual({ kind: 'up_to_step', step: STEPS[0] });
+  });
+
+  it('keeps to the booked step when the reserve hour covers what the bookings leave', () => {
+    // The last hour before ready-by holds 5 kWh at the top step, booked or not, but never lets
+    // the period be given up.
+    const reserve = [{ ...hour(5), reserve: true }];
+    expect(decide(19, undefined, 'low', 0, reserve)).toEqual({ kind: 'up_to_step', step: STEPS[0] });
+    expect(decide(15.5, undefined, 'low', 0, reserve)).toEqual({ kind: 'up_to_step', step: STEPS[0] });
   });
 
   it('raises the limit only to the step the need asks for', () => {
