@@ -19,6 +19,8 @@ export const createDeviceControlHelpers = (
     (deviceId) => ctx.deviceConfiguration.get(deviceId),
     (deviceId, reachability) => ctx.deviceControlSettings.updateTargetPowerReachability(deviceId, reachability).applied,
     onReachabilityApplied,
+    (deviceId, nowMs) => requireDeviceManager(ctx).evOfferResponse.answerOffer(deviceId, nowMs),
+    (deviceId) => requireDeviceManager(ctx).readChargerConnection(deviceId),
   );
   const targetPower = new TargetPowerCommandLifecycle(ctx.steppedCommandStore, reachabilityOwner,
     scheduleSettlement, structuredLog);

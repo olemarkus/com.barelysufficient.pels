@@ -27,6 +27,15 @@ export const resolveTargetPowerProbeRetryAtMs = (
   return nowMs + (PROBE_RETRY_DELAYS_MS[index] ?? PROBE_RETRY_DELAYS_MS[0]);
 };
 
+/** The level as it stands, with one more failed probe and the back-off that failure arms. */
+export const armTargetPowerProbeBackOff = (
+  level: TargetPowerReachabilityState,
+  nowMs: number,
+): TargetPowerReachabilityState => {
+  const probeFailureCount = level.probeFailureCount + 1;
+  return { ...level, probeFailureCount, nextProbeAtMs: resolveTargetPowerProbeRetryAtMs(nowMs, probeFailureCount) };
+};
+
 type ExactObservation = { planningPowerW: number; observedAtMs: number };
 
 const resolveObservationAtOrAfter = (
@@ -62,15 +71,13 @@ const buildFailedTransition = (
   postCommandObservation: ExactObservation | undefined,
   nowMs: number,
 ): TargetPowerReachabilityTransition => {
-  const failureCount = (currentReachability?.probeFailureCount ?? 0) + 1;
   const provenMaximum = resolveProvenMaximum(currentReachability, command);
-  const reachability: TargetPowerReachabilityState = {
+  const reachability = armTargetPowerProbeBackOff({
     profileFingerprint,
     maxReachedPowerW: postCommandObservation
       ? Math.max(provenMaximum, postCommandObservation.planningPowerW) : provenMaximum,
-    probeFailureCount: failureCount,
-    nextProbeAtMs: resolveTargetPowerProbeRetryAtMs(nowMs, failureCount),
-  };
+    probeFailureCount: currentReachability?.probeFailureCount ?? 0,
+  }, nowMs);
   return postCommandObservation
     ? { kind: 'reported_below_request', reachability, observation: postCommandObservation }
     : { kind: 'no_post_command_report', reachability };

@@ -4,6 +4,8 @@ import type { DeviceConfiguration } from './deviceConfiguration';
 import type { DueTargetPowerProbe } from './targetPowerProbeScheduler';
 import type { MarkSteppedLoadDesiredStepIssuedParams } from '../ports/steppedCommand';
 import type {
+  CarOfferAnswer,
+  ChargerConnectionRead,
   IssuedTargetPowerStepPowers,
   TargetPowerEvidenceNotSavedCause,
   TargetPowerObservedMaximum,
@@ -15,6 +17,7 @@ import {
   buildEvTargetPowerProfileFingerprint,
   buildTargetPowerReachabilityState,
   isEvTargetPowerConfig,
+  resolveEvTargetPowerConfirmedMaxPowerW,
   resolveEvTargetPowerPlannerProfile,
   resolveValidTargetPowerReachability,
   type DeviceTargetPowerConfigsWithReachability,
@@ -47,16 +50,44 @@ export function findNextTargetPowerProbe(
   return earliest;
 }
 
+/** The level as it stands, for the executor to arm the back-off a refused raise owes. */
+const describeRefusedRaise = (
+  config: TargetPowerConfigWithReachability,
+  current: TargetPowerReachabilityState | undefined,
+): TargetPowerObservedMaximum => {
+  const level = buildTargetPowerReachabilityState(
+    config, resolveEvTargetPowerConfirmedMaxPowerW(config), current?.probeFailureCount, current?.nextProbeAtMs,
+  );
+  return level ? { kind: 'refused_by_car', level } : { kind: 'not_above_maximum' };
+};
+
+/** A level the car took ends the back-off, as a probe that reached it does; a report alone keeps it. */
+const buildRaisedLevel = (
+  config: TargetPowerConfigWithReachability,
+  planningPowerW: number,
+  takenByCar: boolean,
+  current: TargetPowerReachabilityState | undefined,
+): TargetPowerReachabilityState | undefined => (takenByCar
+  ? buildTargetPowerReachabilityState(config, planningPowerW)
+  : buildTargetPowerReachabilityState(config, planningPowerW, current?.probeFailureCount, current?.nextProbeAtMs));
+
 /**
  * Resolves saved EV evidence beside the device's authoritative confirmed ladder.
- * `onApplied` hears of each probe result the held config took.
+ * `onApplied` hears of each probe result the held config took. A level counts
+ * as reached only once the charger reports it and its car took it
+ * (`answerCarOffer`, the offer watch's verdict).
  */
 export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabilityOwner {
+  /** Per charger, the connection it was in when its probe back-off was last armed. */
+  private readonly backOffConnectionAtMs = new Map<string, number | undefined>();
+
   constructor(
     private readonly getConfig: (deviceId: string) => TargetPowerConfigWithReachability | undefined,
     private readonly getConfiguration: (deviceId: string) => DeviceConfigurationRead | undefined,
     private readonly persist: (deviceId: string, reachability: TargetPowerReachabilityState) => boolean,
     private readonly onApplied: (deviceId: string) => void,
+    private readonly answerCarOffer: (deviceId: string, nowMs: number) => CarOfferAnswer,
+    private readonly readConnection: ChargerConnectionRead,
   ) {}
 
   private activeConfig(deviceId: string): TargetPowerConfigWithReachability | undefined {
@@ -108,19 +139,17 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
       : { kind: 'unproven', profileFingerprint };
   }
 
-  observeMaximum(deviceId: string, planningPowerW: number): TargetPowerObservedMaximum {
+  observeMaximum(deviceId: string, planningPowerW: number, nowMs: number): TargetPowerObservedMaximum {
     const config = this.activeConfig(deviceId);
     if (!isEvTargetPowerConfig(config)) return { kind: 'unconfigured' };
     const current = resolveValidTargetPowerReachability(config);
     if (planningPowerW <= 0 || (current && current.maxReachedPowerW >= planningPowerW)) {
       return { kind: 'not_above_maximum' };
     }
-    const next = buildTargetPowerReachabilityState(
-      config,
-      planningPowerW,
-      current?.probeFailureCount,
-      current?.nextProbeAtMs,
-    );
+    const answer = this.answerCarOffer(deviceId, nowMs);
+    if (answer.kind === 'settling' || answer.kind === 'unanswered') return { kind: 'waiting_for_car' };
+    if (answer.kind === 'refused') return describeRefusedRaise(config, current);
+    const next = buildRaisedLevel(config, planningPowerW, answer.kind === 'taken', current);
     // A report off the active ladder is not a new maximum.
     if (!next) return { kind: 'not_above_maximum' };
     const outcome = this.persistEvidence(deviceId, next);
@@ -132,7 +161,33 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
   update(
     deviceId: string, reachability: TargetPowerReachabilityState,
   ): 'saved' | 'unconfigured' | TargetPowerEvidenceNotSavedCause {
-    return this.activeConfig(deviceId) === undefined ? 'unconfigured' : this.persistEvidence(deviceId, reachability);
+    if (this.activeConfig(deviceId) === undefined) return 'unconfigured';
+    if (reachability.nextProbeAtMs !== undefined) {
+      this.backOffConnectionAtMs.set(deviceId, this.readConnection(deviceId)?.atMs);
+    }
+    return this.persistEvidence(deviceId, reachability);
+  }
+
+  readCarOfferAnswer(deviceId: string, nowMs: number): CarOfferAnswer {
+    return this.answerCarOffer(deviceId, nowMs);
+  }
+
+  /**
+   * The level above is retried at once on a plug-in after its back-off was
+   * armed: the next car may take what the last one refused. A connection PELS
+   * found already plugged in at start is the one the back-off may belong to.
+   */
+  observeConnection(deviceId: string): void {
+    const connection = this.readConnection(deviceId);
+    if (connection?.seen !== 'plug_in') return;
+    if (this.backOffConnectionAtMs.has(deviceId)
+      && this.backOffConnectionAtMs.get(deviceId) === connection.atMs) return;
+    const config = this.activeConfig(deviceId);
+    const current = isEvTargetPowerConfig(config) ? resolveValidTargetPowerReachability(config) : undefined;
+    if (current?.nextProbeAtMs === undefined) return;
+    this.backOffConnectionAtMs.set(deviceId, connection.atMs);
+    const { nextProbeAtMs: _released, ...level } = current;
+    this.persistEvidence(deviceId, { ...level, probeFailureCount: 0 });
   }
 
   resolveIssuedStepPowers(command: MarkSteppedLoadDesiredStepIssuedParams): IssuedTargetPowerStepPowers {

@@ -10,6 +10,7 @@ import type {
     EvObservedProbe, ReportedStepObservedProbe, SteppedLoadDescriptorProbe,
 } from '../../packages/contracts/src/types';
 import { isEvPlugStateConnected, resolveEvChargeAction } from '../../packages/shared-domain/src/evPlugState';
+import type { CarOfferAnswer } from '../ports/targetPowerReachabilityOwner';
 
 /** An offer shorter than this may end before the car has answered it (14-30 s on an Easee). */
 export const EV_OFFER_SETTLE_MS = 60 * 1000;
@@ -28,6 +29,16 @@ export type OfferResponseCharger = { id: string } & Partial<EvObservedProbe>
 
 /** Whether the car leaves a clear part of its offer untaken; the plan and the card share this answer. */
 export const isDrawBelowOffer = (offer: EvOfferDraw): boolean => offer.drawA < offer.offeredA * FULL_DRAW_SHARE;
+
+/** Whether the draw moved with the change from `previous` to `now`. */
+const followsChange = (previous: EvOfferDraw, now: EvOfferDraw): boolean => {
+    const offerChangeA = now.offeredA - previous.offeredA;
+    return offerChangeA !== 0 && (now.drawA - previous.drawA) / offerChangeA >= FOLLOWING_SHARE;
+};
+
+const NO_VERDICT: CarOfferAnswer = { kind: 'no_verdict' };
+const TAKEN: CarOfferAnswer = { kind: 'taken' };
+const UNANSWERED: CarOfferAnswer = { kind: 'unanswered' };
 
 type OfferRecord = EvOfferDraw & {
     /** When the offer began; absent when it already ran as PELS first read the charger. */
@@ -60,10 +71,32 @@ export class EvOfferResponseWatch {
     followsOffer(chargerId: string, now: EvOfferDraw): boolean {
         const record = this.records.get(chargerId);
         if (record === undefined || record === 'idle' || record.offeredA !== now.offeredA) return false;
-        const { previous } = record;
-        if (previous === undefined) return false;
-        const offerChangeA = now.offeredA - previous.offeredA;
-        return offerChangeA !== 0 && (now.drawA - previous.drawA) / offerChangeA >= FOLLOWING_SHARE;
+        return record.previous !== undefined && followsChange(record.previous, now);
+    }
+
+    /**
+     * Whether the car takes the charger's present offer. It refused it only
+     * when, once the offer has settled, it draws clearly less than the offer and
+     * its draw did not follow the last change of offer: a car that always takes
+     * a share of its offer, or a fixed amount less, follows and takes it. A car
+     * that draws clearly less on the first offer of its connection has not
+     * answered yet, and so has a charger with no car charging. A charger that
+     * reports no phase currents or no charging state gives no verdict, and is
+     * judged on its report alone.
+     */
+    answerOffer(chargerId: string, nowMs: number): CarOfferAnswer {
+        const charger = this.getChargers().find(({ id }) => id === chargerId);
+        if (!charger?.chargerPhaseCurrentsA || charger.evChargingState === undefined) return NO_VERDICT;
+        if (!readEvOfferDraw(charger)) return UNANSWERED;
+        this.observeCharger(charger, nowMs);
+        const record = this.records.get(chargerId);
+        if (record === undefined || record === 'idle') return UNANSWERED;
+        if (record.sinceMs !== undefined && nowMs - record.sinceMs < EV_OFFER_SETTLE_MS) {
+            return { kind: 'settling', settlesAtMs: record.sinceMs + EV_OFFER_SETTLE_MS };
+        }
+        if (!isDrawBelowOffer(record)) return TAKEN;
+        if (!record.previous) return UNANSWERED;
+        return followsChange(record.previous, record) ? TAKEN : { kind: 'refused' };
     }
 
     /** Whether the charger's car, while it charges, takes clearly less than it is offered. */

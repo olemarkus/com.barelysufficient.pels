@@ -626,6 +626,13 @@ the EV probe evidence (`profileFingerprint`, `maxReachedPowerW`,
 is its only reader and writer, and does the one comparison of those fields.
 `DeviceControlSettings` constructs the store and holds the evidence joined into
 each charger's config. The settings UI never writes it.
+`maxReachedPowerW` is the highest level the charger reported. Where the charger
+reports phase currents, a level counts only once the offer watch says the car
+took it (`DeviceTargetPowerReachabilityOwner.observeMaximum`), and a level the
+car took ends the back-off as a reached probe does. A refusal keeps the level
+and arms the same back-off as a failed probe (`TargetPowerCommandLifecycle`). A plug-in the car-link producer saw clears
+`nextProbeAtMs` and `probeFailureCount` and keeps the level; a connection PELS
+found already plugged in at start does not.
 At reload, evidence held in memory wins over the saved map, saved evidence that
 no longer fits the saved config is not joined, a malformed map joins nothing,
 and a read that throws keeps the previous configs. A probe result is held first and then merged into a fresh read

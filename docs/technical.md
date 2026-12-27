@@ -272,7 +272,7 @@ For standard Homey EV charging control, PELS uses `evcharger_charging` and `evch
 
 PELS combines the estimate with measured power on every cycle, so the actual control loop is anchored in reality:
 - Raises running stepped loads directly to the highest level that fits the allowance above, or the highest level when every power limit is off; otherwise it considers the next level using ordinary admission. Grid import control keeps increases to one level at a time. The resume cooldown, including its measurement-based early exit, follows each increase
-- An EV charger on a 1-phase or 3-phase amp preset climbs no higher than the highest level it has reached, plus the next level when a probe for it is due, so unfamiliar levels are still learned gradually
+- An EV charger on a 1-phase or 3-phase amp preset climbs no higher than the highest level it has reached, plus the next level when a probe for it is due, so unfamiliar levels are still learned gradually. A level is reached when the charger reports it. On a charger that reports its phase currents, the car must also take it: a car that stays clearly below a raised level and does not follow the raise leaves the level unreached, and the next try waits 15, 30, then 60 minutes. A charger with no car charging holds its report until a car answers. Plugging a car in makes the next try due at once
 - Waits for the next measurement before considering another resume
 - Adds a hysteresis buffer so a restart never relies on a single estimate alone
 
