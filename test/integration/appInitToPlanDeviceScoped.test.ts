@@ -250,8 +250,9 @@ describe('toPlanDevice — R7b per-home options', () => {
     ['plugged_in_charging', [9.6, 9.7, 9.5], ['off', '6a', '10a', '16a']],
     // A single-phase car at its full 10 A draws a third of the step's watts, and still uses the step.
     ['plugged_in_charging', [9.8, 0, 0], ['off', '6a', '10a', '16a']],
-    // The car draws 4.6 A on each phase at 10 A: a higher step would offer current it does not take.
-    ['plugged_in_charging', [4.5, 4.7, 4.6], ['off', '6a', '10a']],
+    // The car draws 4.6 A on each phase at 10 A: the limit it keeps narrows the charger's
+    // current range once judged (`lib/device/evCarOfferLimits.ts`), not the session ladder.
+    ['plugged_in_charging', [4.5, 4.7, 4.6], ['off', '6a', '10a', '16a']],
     // Not charging: the trim judges only a car that is drawing.
     ['plugged_in_paused', [0, 0, 0], ['off', '6a', '10a', '16a']],
   ] as const)('plans a charger in %s with phase currents %j on %j', (evChargingState, currents, stepIds) => {
@@ -300,15 +301,6 @@ describe('toPlanDevice — R7b per-home options', () => {
     // What the car takes now says nothing about the hours a task books ahead.
     const full = ['off', '6a', '10a', '16a'];
     expect(planned()).toEqual({ live: stepIds, booking: stepIds.length === full.length ? undefined : full });
-
-    // A car whose draw follows the offer may take more of the next one.
-    if (stepIds.at(-1) === '10a') {
-      ctx.deviceManager!.evOfferResponse.followsOffer = (_id, now) => now.offeredA === 10 && now.drawA === 4.7;
-      const drawing = { ...charger, measuredPowerKw: 3.2 };
-      const planDevice = toPlanDevice(ctx, withDeviceConfiguration(drawing)) as { steppedLoadProfile?: SteppedLoadProfile };
-      expect(idsOf(planDevice.steppedLoadProfile)).toEqual(full);
-      expect(toPlanDevice(ctx, withDeviceConfiguration(drawing)).stepUpSparePowerOnly).toBe(true);
-    }
 
     // Once the offer has gone unanswered, no state or phase current gets a higher step.
     ctx.deviceManager!.isCarNotTakingPower = (id) => id === 'charger';

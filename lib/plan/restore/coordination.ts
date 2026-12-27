@@ -99,9 +99,7 @@ export function countShedDevices(
   return countShedDevicesWhere(deviceMap, excludeId, shedDecisions, () => true);
 }
 
-type SteppedFairnessDevice = Pick<DevicePlanDevice, 'id' | 'priority' | 'boostActive' | 'stepUpSparePowerOnly'>;
-
-const canBoostStepUp = (device: SteppedFairnessDevice): boolean => device.boostActive && !device.stepUpSparePowerOnly;
+type SteppedFairnessDevice = Pick<DevicePlanDevice, 'id' | 'priority' | 'boostActive'>;
 
 /**
  * The limited devices a stepped device yields its step-ups to under the fairness
@@ -120,7 +118,7 @@ export function countFairnessLimitedDevices(
   shedDecisions: ShedDecisions,
 ): number {
   return countShedDevicesWhere(deviceMap, device.id, shedDecisions, (other) => (
-    yieldsToLimitedDevice(device, canBoostStepUp(device), other)
+    yieldsToLimitedDevice(device, device.boostActive, other)
   ));
 }
 
@@ -134,7 +132,7 @@ export function countFinalFairnessLimitedDevices(
     other.plannedState === 'shed'
     && (isSteppedFairnessPowerHoldReason(other.reason.code)
       || other.reason.code === PLAN_REASON_CODES.startupStabilization)
-    && yieldsToLimitedDevice(device, canBoostStepUp(device), other)
+    && yieldsToLimitedDevice(device, device.boostActive, other)
   ));
 }
 

@@ -1,13 +1,10 @@
-import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
-import { MIN_ACTIVE_MEASURED_POWER_KW } from '../observer/observedPower';
 import { resolveEvChargeAction } from '../../packages/shared-domain/src/evPlugState';
 import { isEvObserved } from '../../packages/shared-domain/src/evObservedState';
 import {
-  getSteppedLoadLowestActiveStep, isSteppedLoadStepOff, sortSteppedLoadSteps,
+  getSteppedLoadLowestActiveStep, isSteppedLoadStepOff,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
 import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
-import { isDrawBelowOffer, readEvOfferDraw } from '../device/evOfferResponseWatch';
-import type { PlanInputProjectionSource, ResolvedPlanInputFacts, ToPlanDeviceInput } from './planInputDeviceTypes';
+import type { PlanInputProjectionSource, ToPlanDeviceInput } from './planInputDeviceTypes';
 
 /**
  * The ladder PELS plans a charger on while its car has finished the session
@@ -38,39 +35,6 @@ const endLadderAtPower = (profile: SteppedLoadProfile, watts: number): SteppedLo
   { ...profile, steps: profile.steps.filter((step) => step.planningPowerW <= watts) }
 );
 
-type SessionProfile = { profile: SteppedLoadProfile } & Pick<ResolvedPlanInputFacts, 'stepUpSparePowerOnly'>;
-
-/**
- * The ladder PELS plans a charger on while its car draws less than the current
- * step allows (a cold battery, a car near full, a car-side limit): every step
- * up to the reported one. A higher step offers current the car does not take,
- * and pricing that step would shed other loads for nothing. The judge is the
- * charger's own per-phase current, not its power: a single-phase car at its
- * full current draws a third of a three-phase step's watts. The full ladder
- * returns once the car draws its step.
- *
- * Many cars always take a little less than they are offered, or a share of it.
- * So one adjacent offer stays open, at the minimum and for as long as the draw
- * follows the offer (`evOfferResponseWatch.ts`). It takes spare capacity only,
- * or solar surplus at the charger's rank on Charge on solar surplus.
- */
-const resolveSelfLimitedProfile = (
-  source: PlanInputProjectionSource,
-  device: ToPlanDeviceInput,
-  profile: SteppedLoadProfile,
-): SessionProfile => {
-  const offer = readEvOfferDraw({ ...device, steppedLoadProfile: profile });
-  const reported = profile.steps.find((step) => step.id === device.reportedStepId);
-  if (!offer || !reported || !isDrawBelowOffer(offer)) return { profile };
-  const mayTakeMore = reported.id === getSteppedLoadLowestActiveStep(profile)?.id
-    || source.doesCarFollowOffer(device.id, offer);
-  if (mayTakeMore && hasObservedMeasuredPower(device) && device.measuredPowerKw >= MIN_ACTIVE_MEASURED_POWER_KW) {
-    const trial = sortSteppedLoadSteps(profile.steps).find((step) => step.planningPowerW > reported.planningPowerW);
-    if (trial) return { profile: endLadderAtPower(profile, trial.planningPowerW), stepUpSparePowerOnly: true };
-  }
-  return { profile: endLadderAtPower(profile, reported.planningPowerW) };
-};
-
 /**
  * The ladder PELS plans a charger on while its car leaves the running offer
  * unanswered: every step up to the reported one. The fact settles only after
@@ -85,12 +49,15 @@ const resolveUnansweredOfferProfile = (
   source.isCarNotTakingPower(device.id) ? endLadderAtReportedStep(device, profile) : profile
 );
 
-/** The ladder for the car's session as it is now: what it draws, or the minimum once it has finished. */
+/**
+ * The ladder for the car's session as it is now: the minimum once it has
+ * finished, up to the running step while it takes nothing. A car that takes
+ * less than its offer is held by its charger's current range, which carries
+ * the limit it keeps (`lib/device/evCarOfferLimits.ts`).
+ */
 export const resolveSessionProfile = (
   source: PlanInputProjectionSource, device: ToPlanDeviceInput, profile: SteppedLoadProfile,
-): SessionProfile => {
-  if (device.chargingInstallationLoad) return { profile };
-  const offered = resolveFinishedSessionProfile(device, profile);
-  const answered = resolveUnansweredOfferProfile(source, device, offered);
-  return answered === offered ? resolveSelfLimitedProfile(source, device, offered) : { profile: answered };
+): SteppedLoadProfile => {
+  if (device.chargingInstallationLoad) return profile;
+  return resolveUnansweredOfferProfile(source, device, resolveFinishedSessionProfile(device, profile));
 };

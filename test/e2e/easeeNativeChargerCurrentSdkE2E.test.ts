@@ -339,9 +339,11 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
   });
 
   it.each([
-    ['holds the current when the car draws less than it is offered', 4.6, false],
-    ['raises the current when the car draws what it is offered', 8, true],
-  ] as const)('%s', async (_name, carDrawA, expectRaise) => {
+    // 4.6 A takes no level in full: the car keeps no limit PELS can offer.
+    ['offers the top of the range to a car that draws under its lowest level', 4.6, [16]],
+    // 8 A takes 9 A in full, and stays there when offered 9 A.
+    ['holds a car that keeps drawing 8 A to the level its draw takes in full', 8, [16, 9]],
+  ] as const)('%s', async (_name, carDrawA, currents) => {
     connectLiveFeed();
     const wiring = { phaseMode: 'Locked to single phase', detectedPowerGridType: 'TN_3_PHASE' };
     const charger = await buildEaseeCharger(
@@ -368,11 +370,10 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     await drainPending();
 
-    const raises = simulator.writesTo(CHARGER_CURRENT_PATH).filter((value) => typeof value === 'number' && value > 8);
-    expect(raises.length > 0).toBe(expectRaise);
+    expect(simulator.writesTo(CHARGER_CURRENT_PATH)).toEqual(currents);
   });
 
-  it('tries a higher current once there is room after a charger settles at its minimum', async () => {
+  it('raises a charger at its minimum once there is room, to what fits', async () => {
     connectLiveFeed();
     const charger = await buildEaseeCharger(
       { detectedPowerGridType: 'IT_3_PHASE', maxChargerCurrent: '20', circuitFuse: '20' },
@@ -402,15 +403,18 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     easee.setBackgroundW(1_000);
     await vi.advanceTimersByTimeAsync(12 * 60_000);
     await drainPending();
-    expect(raises()).toEqual([7]);
+    // The car draws under the lowest level, so it keeps no limit: the charger climbs as room allows.
+    expect(raises()).toEqual([16, 18, 20]);
     expect(easee.writesTo(SWITCH_PATH)).toEqual([]);
   });
 
   it.each([
-    ['takes three quarters of any offer', (offeredA: number) => offeredA * 0.75, 12],
-    ['takes a fixed amount under any offer', (offeredA: number) => offeredA - 1.2, 12],
-    ['limits itself', (offeredA: number) => Math.min(offeredA, 4.6), 7],
-  ] as const)('raises the offer from the minimum only while the draw follows: a car that %s', async (_name, drawA, reachedA) => {
+    // Lowered to the 10 A its draw takes in full, it follows, and gets the top back.
+    ['takes three quarters of any offer', (offeredA: number) => offeredA * 0.75, [12, 10, 12]],
+    ['takes a fixed amount under any offer', (offeredA: number) => offeredA - 1.2, [12]],
+    // 4.6 A takes no level in full, so no limit is learnt.
+    ['limits itself under its lowest level', (offeredA: number) => Math.min(offeredA, 4.6), [12]],
+  ] as const)('offers the top of the range and lowers it only to a limit the car keeps: a car that %s', async (_name, drawA, currents) => {
     connectLiveFeed();
     const wiring = { phaseMode: 'Locked to single phase', detectedPowerGridType: 'TN_3_PHASE' };
     const charger = await buildEaseeCharger(
@@ -435,9 +439,7 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     await vi.advanceTimersByTimeAsync(50 * 60_000);
     await drainPending();
 
-    const offers = easee.writesTo(CHARGER_CURRENT_PATH) as number[];
-    expect(offers.at(-1)).toBe(reachedA);
-    expect(offers).toEqual([...offers].sort((a, b) => a - b));
+    expect(easee.writesTo(CHARGER_CURRENT_PATH)).toEqual(currents);
   });
 
   it('lowers the charger current on target_charger_current without a bridge Flow', async () => {

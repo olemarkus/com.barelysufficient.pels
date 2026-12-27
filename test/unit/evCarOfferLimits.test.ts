@@ -156,4 +156,14 @@ describe('EvCarOfferLimits', () => {
     expect(charger.saved()).toBeUndefined();
     expect(charger.limits.readCarOfferCapA('charger', charger.nowMs())).toBeUndefined();
   });
+
+  it('says whether the car drew clearly less than its offer at the last read', () => {
+    const charger = runCharger(capped(10));
+    charger.run(30_000);
+    expect(charger.limits.drawsBelowOffer('charger')).toBe(true);
+    charger.run(5 * MINUTE_MS);
+    expect(charger.limits.drawsBelowOffer('charger')).toBe(false);
+    charger.unplug();
+    expect(charger.limits.drawsBelowOffer('charger')).toBe(false);
+  });
 });

@@ -270,17 +270,17 @@ other reason to show. It names no cause: a car-side charging limit, a cold
 battery and a nearly full one look the same from the charger. It carries no
 figures, because Activity logs each new line and the draw moves all the time.
 
-`EvOfferResponseWatch` (`lib/device/evOfferResponseWatch.ts`) decides it, for the
-card and for the plan, which then holds the current unless the draw has followed
-the last change of offer (`lib/planInput/chargerSessionProfile.ts`).
-
-The same watch tells the learned charger level whether the car took a retry
-above it (`answerOffer`). Once the offer has settled (`EV_OFFER_SETTLE_MS`), a car under
-85 % of it that did not follow the last change of offer refused it; one that
-followed took it, as did one at or above 85 %. A car under 85 % on the first
-offer of its connection, or a charger with no car charging, has not answered. A
-charger that reports no phase currents or no charging state gives no verdict,
-and its report alone counts.
+`EvCarOfferLimits` (`lib/device/evCarOfferLimits.ts`) decides it from the
+charger's last device read, the same reading it judges the car on
+(`lib/device/evCarOfferJudgement.ts`). Once the draw has stopped climbing, a car
+under 85 % of its offer is offered the highest level it takes in full, and
+keeps its offer when it takes no level in full. A car
+whose draw follows that lowering takes a share of any offer and goes back to the
+top of its range; one whose draw stays has found its limit, which is saved in
+`ev_car_offer_limits` and holds the car's current range from above. The plan
+follows that range; the card copy is the same either way. A charger that
+reports no phase currents or no charging state judges no car, and the charger
+level alone counts.
 
 ## Stopped, versus never started
 

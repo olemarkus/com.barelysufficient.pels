@@ -16,7 +16,7 @@ import {
 import type { TargetPowerReachabilityState, TargetPowerSteppedLoadConfig } from '../../packages/contracts/src/types';
 import { DeviceTargetPowerReachabilityOwner } from '../../lib/device/deviceTargetPowerReachabilityOwner';
 import type { CarLinkConnection } from '../../lib/ports/carLinkDiagnostics';
-import { resolveTargetPowerProbeRetryAtMs, type CarOfferAnswer } from '../../lib/ports/targetPowerReachabilityOwner';
+import { resolveTargetPowerProbeRetryAtMs } from '../../lib/ports/targetPowerReachabilityOwner';
 
 const buildConfig = (maxReachedPowerW = 5_750): TargetPowerConfigWithReachability => {
   const base: TargetPowerSteppedLoadConfig = {
@@ -123,12 +123,11 @@ describe('targetPowerReachability', () => {
           return true;
         },
         () => {},
-        () => ({ kind: 'no_verdict' }),
         () => undefined,
       );
-      expect(owner.observeMaximum('charger', 5_520, 0)).toEqual({ kind: 'not_above_maximum' });
-      expect(owner.observeMaximum('charger', 11_040, 0)).toEqual({ kind: 'raised', maxReachedPowerW: 11_040 });
-      expect(owner.observeMaximum('charger', 11_040, 0)).toEqual({ kind: 'not_above_maximum' });
+      expect(owner.observeMaximum('charger', 5_520)).toEqual({ kind: 'not_above_maximum' });
+      expect(owner.observeMaximum('charger', 11_040)).toEqual({ kind: 'raised', maxReachedPowerW: 11_040 });
+      expect(owner.observeMaximum('charger', 11_040)).toEqual({ kind: 'not_above_maximum' });
       expect(writes.map((write) => write?.maxReachedPowerW)).toEqual([11_040]);
     });
   });
@@ -405,16 +404,14 @@ describe('targetPowerReachability', () => {
   });
 });
 
-describe('DeviceTargetPowerReachabilityOwner and the car on the charger', () => {
+describe('DeviceTargetPowerReachabilityOwner across connections', () => {
   /** `null` saved is nothing learnt. */
-  const setup = (
-    answer: CarOfferAnswer, connection?: CarLinkConnection, saved?: TargetPowerReachabilityState | null,
-  ) => {
+  const setup = (connection?: CarLinkConnection, saved?: TargetPowerReachabilityState | null) => {
     const { reachability: learnt, ...unlearnt } = buildConfig();
     let stored: TargetPowerConfigWithReachability = saved === null
       ? unlearnt : { ...unlearnt, reachability: saved ?? learnt };
     const writes: (TargetPowerReachabilityState | undefined)[] = [];
-    const state = { answer, connection };
+    const state = { connection };
     const owner = new DeviceTargetPowerReachabilityOwner(
       () => stored,
       () => ({ targetPowerConfig: stored }) as never,
@@ -424,51 +421,30 @@ describe('DeviceTargetPowerReachabilityOwner and the car on the charger', () => 
         return true;
       },
       () => {},
-      () => state.answer,
       () => state.connection,
     );
     return { owner, writes, state };
   };
 
-  it('holds a reported rung until the car has answered the raise', () => {
-    const { owner, writes, state } = setup({ kind: 'settling', settlesAtMs: 60_000 });
-    expect(owner.observeMaximum('charger', 6_440, 0)).toEqual({ kind: 'waiting_for_car' });
-    expect(writes).toEqual([]);
-    state.answer = { kind: 'taken' };
-    expect(owner.observeMaximum('charger', 6_440, 60_000)).toEqual({ kind: 'raised', maxReachedPowerW: 6_440 });
-  });
-
-  it.each([
-    ['the car took it, which ends the back-off', { kind: 'taken' } as const, 0, undefined],
-    ['the charger gives no verdict, which keeps the back-off', { kind: 'no_verdict' } as const, 1, 901_000],
-  ])('raises the level to a reported rung when %s', (_case, answer, probeFailureCount, nextProbeAtMs) => {
+  it('raises the level to a reported rung and keeps the back-off', () => {
     const saved = { ...buildConfig().reachability!, probeFailureCount: 1, nextProbeAtMs: 901_000 };
-    const { owner, writes } = setup(answer, undefined, saved);
-    expect(owner.observeMaximum('charger', 6_440, 0)).toEqual({ kind: 'raised', maxReachedPowerW: 6_440 });
+    const { owner, writes } = setup(undefined, saved);
+    expect(owner.observeMaximum('charger', 6_440)).toEqual({ kind: 'raised', maxReachedPowerW: 6_440 });
     expect(writes).toEqual([{
-      profileFingerprint: saved.profileFingerprint, maxReachedPowerW: 6_440, probeFailureCount,
-      ...(nextProbeAtMs !== undefined ? { nextProbeAtMs } : {}),
+      profileFingerprint: saved.profileFingerprint, maxReachedPowerW: 6_440, probeFailureCount: 1,
+      nextProbeAtMs: 901_000,
     }]);
   });
 
-  it('hands back the level as it stands when the car refused the raise', () => {
-    const { owner, writes } = setup({ kind: 'refused' });
-    expect(owner.observeMaximum('charger', 6_440, 0)).toEqual({ kind: 'refused_by_car', level: {
-      profileFingerprint: buildConfig().reachability!.profileFingerprint, maxReachedPowerW: 5_750, probeFailureCount: 0,
-    } });
-    expect(owner.observeMaximum('charger', 5_750, 0)).toEqual({ kind: 'not_above_maximum' });
-    expect(writes).toEqual([]);
-  });
-
-  it('judges no car on a report within the top of the range a charger with nothing learnt holds', () => {
-    const { owner, writes } = setup({ kind: 'refused' }, undefined, null);
-    expect(owner.observeMaximum('charger', 7_360, 0)).toEqual({ kind: 'not_above_maximum' });
-    expect(owner.observeMaximum('charger', 2_300, 0)).toEqual({ kind: 'not_above_maximum' });
+  it('learns nothing from a report within the top of the range a charger with nothing learnt holds', () => {
+    const { owner, writes } = setup(undefined, null);
+    expect(owner.observeMaximum('charger', 7_360)).toEqual({ kind: 'not_above_maximum' });
+    expect(owner.observeMaximum('charger', 2_300)).toEqual({ kind: 'not_above_maximum' });
     expect(writes).toEqual([]);
   });
 
   it('puts back the evidence a settle replaced, or nothing learnt', () => {
-    const { owner, writes } = setup({ kind: 'no_verdict' });
+    const { owner, writes } = setup();
     const replaced = { ...buildConfig(6_440).reachability!, probeFailureCount: 1 };
     expect(owner.restore('charger', replaced)).toBe('saved');
     expect(owner.restore('charger', undefined)).toBe('saved');
@@ -476,13 +452,13 @@ describe('DeviceTargetPowerReachabilityOwner and the car on the charger', () => 
     expect(owner.readProbeConfiguration('charger')).toMatchObject({ kind: 'unproven' });
   });
 
-  it('arms the 15-minute back-off from the level the car refused', () => {
+  it('arms the 15-minute back-off on the level as it stands', () => {
     const level = { ...buildConfig().reachability!, probeFailureCount: 0 };
     expect(armTargetPowerProbeBackOff(level, 1_000)).toEqual({ ...level, probeFailureCount: 1, nextProbeAtMs: 901_000 });
   });
 
   it('puts back evidence only in the connection whose back-off the settle armed', () => {
-    const { owner, writes, state } = setup({ kind: 'no_verdict' }, { atMs: 1_000, seen: 'plug_in' });
+    const { owner, writes, state } = setup({ atMs: 1_000, seen: 'plug_in' });
     const armed = { ...buildConfig().reachability!, probeFailureCount: 1, nextProbeAtMs: 901_000 };
     owner.update('charger', armed);
     state.connection = { atMs: 5_000, seen: 'plug_in' };
@@ -496,7 +472,7 @@ describe('DeviceTargetPowerReachabilityOwner and the car on the charger', () => 
   });
 
   it('retries the level above at once on a plug-in after the back-off, and keeps the level', () => {
-    const { owner, writes, state } = setup({ kind: 'no_verdict' }, { atMs: 1_000, seen: 'plug_in' });
+    const { owner, writes, state } = setup({ atMs: 1_000, seen: 'plug_in' });
     const failed = { ...buildConfig().reachability!, probeFailureCount: 3, nextProbeAtMs: 3_601_000 };
     owner.update('charger', failed);
     owner.observeConnection('charger');
@@ -514,9 +490,7 @@ describe('DeviceTargetPowerReachabilityOwner and the car on the charger', () => 
 
   it('keeps a back-off saved before a restart while the charger stays plugged in', () => {
     const saved = { ...buildConfig().reachability!, probeFailureCount: 1, nextProbeAtMs: 901_000 };
-    const { owner, writes, state } = setup(
-      { kind: 'no_verdict' }, { atMs: 1_000, seen: 'already_plugged_in_at_start' }, saved,
-    );
+    const { owner, writes, state } = setup({ atMs: 1_000, seen: 'already_plugged_in_at_start' }, saved);
     owner.observeConnection('charger');
     expect(writes).toEqual([]);
     state.connection = { atMs: 2_000, seen: 'plug_in' };

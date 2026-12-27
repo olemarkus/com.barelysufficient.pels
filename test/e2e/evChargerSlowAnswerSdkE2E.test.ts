@@ -219,12 +219,22 @@ describe('EV charger that answers slowly (SDK-boundary e2e)', () => {
     ['ramps up over two and a half minutes with draw readings that move by a few tenths of an amp',
       { rampMs: 150_000, noise: true }],
     ['takes its whole offer with draw readings that move by a few tenths of an amp', { noise: true }],
-    ['is capped at 10 A', { car: (offeredA: number) => Math.min(offeredA, 10) }],
-    ['is capped at 10 A with draw readings that move by a few tenths of an amp',
-      { car: (offeredA: number) => Math.min(offeredA, 10), noise: true }],
   ] as const)('keeps the top for a car that %s', async (_case, car) => {
     const { writes } = await runSession({ phases: true, ...car, forMs: 30 * 60_000 });
     expect(writes).toEqual(['0s:32']);
+    expect(readReachability()).toBeUndefined();
+  });
+
+  it.each([
+    // Kept through the retry 15 minutes after the limit was confirmed.
+    ['', { car: (offeredA: number) => Math.min(offeredA, 10) }, ['0s:32', '90s:10', '1200s:12', '1290s:10']],
+    // The noise lifts the limit at the retry; the car is offered the top and lowered to its limit again.
+    [' with draw readings that move by a few tenths of an amp',
+      { car: (offeredA: number) => Math.min(offeredA, 10), noise: true },
+      ['0s:32', '90s:10', '1200s:12', '1500s:32', '1590s:10']],
+  ] as const)('holds a car capped at 10 A to its own limit, not the charger level%s', async (_case, car, expected) => {
+    const { writes } = await runSession({ phases: true, ...car, forMs: 30 * 60_000 });
+    expect(writes).toEqual(expected);
     expect(readReachability()).toBeUndefined();
   });
 

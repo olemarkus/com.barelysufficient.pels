@@ -15,7 +15,7 @@ import {
 } from './evCarOfferJudgement';
 import type { CarOfferLimit, CarOfferSubject, EvCarOfferLimitStore } from './evCarOfferLimitStore';
 import { resolveChargingCarId, type ChargingCarIdentity } from './evChargingCurrentLimitPolicy';
-import { readEvOfferDraw, type OfferResponseCharger } from './evOfferResponseWatch';
+import { isDrawBelowOffer, readEvOfferDraw, type EvOfferDraw, type OfferResponseCharger } from './evOfferResponseWatch';
 import type { DueTargetPowerProbe } from './targetPowerProbeScheduler';
 
 const logger = getComponentLogger('devices');
@@ -25,8 +25,8 @@ type Connection = {
   startedAtMs: number;
   /** PELS saw the car plug in; a car already plugged in when PELS started was not. */
   pluggedIn: boolean;
-  /** The last reading was of a car charging. */
-  charging: boolean;
+  /** The offer and draw of the last reading, absent when it was not of a car charging. */
+  charging?: EvOfferDraw;
   /** An offer above the saved limit was made since this connection last confirmed one. */
   retryOffered: boolean;
   /** This connection confirmed a limit. */
@@ -93,10 +93,16 @@ export class EvCarOfferLimits {
     return above.length > 0 ? Math.min(...above) : saved.limitA;
   }
 
+  /** Whether the charger's car charged on clearly less than its offer at the charger's last read. */
+  drawsBelowOffer(chargerId: string): boolean {
+    const charging = this.liveConnection(chargerId)?.charging;
+    return charging !== undefined && isDrawBelowOffer(charging);
+  }
+
   /** Each charging car's next try above its saved limit, for the probe scheduler. */
   dueRetries(): DueTargetPowerProbe[] {
     return [...this.connections.entries()].flatMap(([deviceId, connection]) => {
-      if (connection === 'unplugged' || !connection.charging || connection.retryOffered) return [];
+      if (connection === 'unplugged' || connection.charging === undefined || connection.retryOffered) return [];
       if (resolveCarOfferHold(connection.judgement).kind !== 'saved') return [];
       const saved = this.store.read(this.subjectOf(deviceId));
       if (!saved) return [];
@@ -124,7 +130,7 @@ export class EvCarOfferLimits {
     }
     const connection: Connection = known === undefined || known === 'unplugged' ? {
       judgement: startCarOfferJudgement(), startedAtMs: nowMs, pluggedIn: known === 'unplugged',
-      charging: false, retryOffered: false, confirmed: false,
+      retryOffered: false, confirmed: false,
     } : known;
     const reading = readCarOfferReading(charger, nowMs);
     if (!reading) {
@@ -134,10 +140,11 @@ export class EvCarOfferLimits {
     const subject = this.subjectOf(charger.id);
     const saved = this.store.read(subject);
     const step = judgeCarOffer(connection.judgement, reading, ladderOf(charger), saved?.limitA);
+    const { charging: _last, ...rest } = connection;
     const observed: Connection = {
-      ...connection,
+      ...rest,
       judgement: step.judgement,
-      charging: reading.kind === 'charging',
+      ...(reading.kind === 'charging' ? { charging: { offeredA: reading.offeredA, drawA: reading.drawA } } : {}),
       retryOffered: connection.retryOffered
         || (reading.kind === 'charging' && saved !== undefined && reading.offeredA > saved.limitA),
     };

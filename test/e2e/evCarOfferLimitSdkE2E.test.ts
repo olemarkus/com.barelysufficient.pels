@@ -245,6 +245,31 @@ describe('A car\'s own limit, learnt from its answer to the offer (SDK-boundary 
     expect(mockHomeyInstance.settings.get(DEVICE_TARGET_POWER_REACHABILITY) ?? undefined).toBeUndefined();
   });
 
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])(
+    'd: counts the retry of a noisy car capped at 10 A, lifted or not, and lowers it again to the level it keeps (noise from %i)',
+    async (from) => {
+      const session = await startSession({ car: capped(10) });
+      await session.advanceUntil(() => chargerLimit() !== undefined, 15 * MINUTE_MS);
+      session.easee.changeCar((offeredA, nowMs) => Math.min(offeredA, 10) + noise(nowMs + from * READING_MS));
+      await session.advanceUntil(() => chargerLimit()?.retryCount === 1, 45 * MINUTE_MS);
+      const currents = session.easee.currents();
+      expect(currents.slice(0, 3)).toEqual([32, 10, 12]);
+      // Lifted, the car is offered what fits; kept, it is lowered again.
+      expect([10, 32]).toContain(currents[3]);
+      const relearnt = chargerLimit();
+      expect([10, 12]).toContain(relearnt?.limitA);
+      expect(currents.at(-1)).toBe(relearnt?.limitA);
+      expect(relearnt && relearnt.nextRetryAtMs - Date.now()).toBe(30 * MINUTE_MS);
+    },
+  );
+
+  it('e: lowers a car that takes 80 % of any offer once, sees it follow, and offers it the top again', async () => {
+    const session = await startSession({ car: (offeredA) => offeredA * 0.8 });
+    await session.advance(30 * MINUTE_MS);
+    expect(session.easee.currents()).toEqual([32, 28, 32]);
+    expect(chargerLimit()).toBeUndefined();
+  });
+
   it('f: never lowers a noisy car that ramps up to 32 A over 150 s', async () => {
     const session = await startSession({
       car: (offeredA, nowMs) => Math.min(offeredA, 6 + (26 * Math.min(nowMs, 150_000)) / 150_000) + noise(nowMs),
@@ -332,6 +357,7 @@ describe('A car\'s own limit, learnt from its answer to the offer (SDK-boundary 
     await session.advanceUntil(() => chargerLimit()?.retryCount === 0, 20 * MINUTE_MS);
     expect(session.easee.currents()).toEqual([12, 10]);
     expect(chargerLimit()).toMatchObject({ limitA: 10, retryCount: 0 });
+    expect(mockHomeyInstance.settings.get(DEVICE_TARGET_POWER_REACHABILITY) ?? undefined).toBeUndefined();
   });
 
   it('l: judges no car on a charger that reports no phase currents', async () => {

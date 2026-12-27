@@ -12,7 +12,7 @@ import { TemperatureAdjustmentObserver } from './temperatureAdjustmentObserver';
  * - `solar` — PV production (`solarProductionProducer.ts`)
  * - `evCarLink` — EV car-to-charger correlation probe (`evCarLinkProducer.ts`)
  * - `evNoDraw` — cars that take no power after their charger starts (`evNoDrawWatch.ts`)
- * - `evOfferResponse` — whether a car's draw follows its charger's offer (`evOfferResponseWatch.ts`)
+ * - `evCarOfferLimits`: the limit a car keeps under its charger's offer (`evCarOfferLimits.ts`)
  * - `temperature` — external target changes (`temperatureAdjustmentObserver.ts`)
  */
 import { BatteryStateProducer } from './batteryStateProducer';
@@ -23,7 +23,6 @@ import { carLinkEventDeviceIds, isJournalledCarLinkEvent } from './evCarLinkEven
 import { EvNoDrawWatch, isChargingLevelSet } from './evNoDrawWatch';
 import { EvCarOfferLimits } from './evCarOfferLimits';
 import type { ChargingCarIdentity } from './evChargingCurrentLimitPolicy';
-import { EvOfferResponseWatch } from './evOfferResponseWatch';
 import type { HomeyDeviceLike } from '../utils/types';
 import type { DeviceJournal } from '../ports/deviceJournal';
 import type { DeviceTransportOptions } from './transport/transportTypes';
@@ -41,7 +40,6 @@ export type ObservationProducers = {
     solar: SolarProductionProducer;
     evCarLink: EvCarLinkProducer;
     evNoDraw: EvNoDrawWatch;
-    evOfferResponse: EvOfferResponseWatch;
     evCarOfferLimits: EvCarOfferLimits;
     /** The elapsed-time decisions of both EV producers. */
     tickEv: (nowMs: number) => void;
@@ -125,7 +123,6 @@ export const createObservationProducers = (
         getLinkedCar: (chargerId) => evCarLink.getFinalLinkedCar(chargerId),
         getDriverId: (deviceId) => snapshots.getLatestRawDevices().find(({ id }) => id === deviceId)?.driverId,
     });
-    const evOfferResponse = new EvOfferResponseWatch(getSnapshots);
     const evCarOfferLimits = new EvCarOfferLimits(getSnapshots, options.evCarOfferLimitStore, cars);
     return {
         temperature: new TemperatureAdjustmentObserver(),
@@ -133,12 +130,10 @@ export const createObservationProducers = (
         solar: new SolarProductionProducer((payload) => observationEmit({ ...payload })),
         evCarLink,
         evNoDraw,
-        evOfferResponse,
         evCarOfferLimits,
         tickEv: (nowMs) => {
             evCarLink.tick(nowMs);
             evNoDraw.tick(nowMs);
-            evOfferResponse.observe(nowMs);
         },
         noteChargingCommand: (chargerId, command, nowMs) => {
             if (command === 'stop') evCarLink.noteStopCommand(chargerId, nowMs);
