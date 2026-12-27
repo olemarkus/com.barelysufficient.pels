@@ -39,6 +39,7 @@ const runConnection = (session: Session) => {
   let savedLimitA = session.savedLimitA;
   let answeredOfferA = session.previousOfferA ?? 6;
   const moments: Moment[] = [];
+  let held = false;
   for (let atMs = 0; atMs <= session.forMs; atMs += READING_MS) {
     const heldA = session.heldAtA?.(atMs);
     const offeredA = heldA === undefined ? pelsOfferA : Math.min(pelsOfferA, heldA);
@@ -50,7 +51,9 @@ const runConnection = (session: Session) => {
     moments.push({ atS: atMs / 1000, offeredA, drawA, verdict: step.verdict, ...(step.change ? { change: step.change } : {}) });
     if (step.change === 'limit_confirmed' && step.verdict.kind === 'limited') savedLimitA = step.verdict.levelA;
     if (step.change === 'limit_lifted') savedLimitA = undefined;
-    if (step.verdict.kind === 'limited') pelsOfferA = step.verdict.levelA;
+    if (step.verdict.kind === 'limited' || step.verdict.kind === 'held_at_lowest') pelsOfferA = step.verdict.levelA;
+    if (held && step.verdict.kind !== 'held_at_lowest') pelsOfferA = TOP_A;
+    held = step.verdict.kind === 'held_at_lowest';
     if (step.change === 'follows_offer' || step.change === 'limit_lifted') pelsOfferA = TOP_A;
   }
   const at = (atS: number) => moments.find((moment) => moment.atS === atS);
@@ -153,10 +156,45 @@ describe('judgeCarOffer', () => {
     expect(run.changes()).toEqual([]);
   });
 
-  it('10: leaves unanswered a car drawing 5 A, under the lowest level, and saves nothing', () => {
+  it('10: holds a car drawing 5 A, under the lowest level, at 6 A, and saves nothing', () => {
     const run = runConnection({ car: () => 5, forMs: 30 * 60_000 });
-    expect(run.at(600)).toEqual({ kind: 'not_answered', reason: 'below_lowest_level' });
+    expect(run.at(600)).toEqual({ kind: 'held_at_lowest', levelA: 6 });
     expect(run.kinds().has('limited')).toBe(false);
+    expect(run.changes()).toEqual([]);
+  });
+
+  it('10: holds a car drawing 4.6 A at 12 A at 6 A for as long as it draws under the lowest level', () => {
+    const run = runConnection({ car: () => 4.6, offerA: 12, previousOfferA: 12, forMs: 30 * 60_000 });
+    expect(run.at(60)).toEqual({ kind: 'held_at_lowest', levelA: 6 });
+    expect(run.at(1800)).toEqual({ kind: 'held_at_lowest', levelA: 6 });
+    expect(run.offers()).toEqual([12, 6]);
+    expect(run.changes()).toEqual([]);
+  });
+
+  it('10: takes a held car once it draws its lowest level, and offers it what fits again', () => {
+    const run = runConnection({
+      car: (offeredA, atMs) => (atMs < 10 * 60_000 ? Math.min(offeredA, 4.6) : offeredA),
+      offerA: 12, previousOfferA: 12, forMs: 20 * 60_000,
+    });
+    expect(run.at(590)).toEqual({ kind: 'held_at_lowest', levelA: 6 });
+    expect(run.at(600)).toEqual({ kind: 'taken' });
+    expect(run.offers()).toEqual([12, 6, 32]);
+    expect(run.kinds().has('limited')).toBe(false);
+    expect(run.changes()).toEqual([]);
+  });
+
+  it('10: takes for the connection a held car whose draw followed the lowering to 6 A', () => {
+    const run = runConnection({ car: share(0.4), offerA: 12, previousOfferA: 12, forMs: 20 * 60_000 });
+    expect(run.at(60)).toEqual({ kind: 'held_at_lowest', levelA: 6 });
+    expect(run.changes()).toEqual(['130s:follows_offer']);
+    expect(run.offers()).toEqual([12, 6, 32]);
+    expect(run.at(1200)).toEqual({ kind: 'taken' });
+  });
+
+  it('10: holds a car drawing 0 A while its charger charges at 32 A at 6 A, and saves nothing', () => {
+    const run = runConnection({ car: () => 0, forMs: 30 * 60_000 });
+    expect(run.at(1800)).toEqual({ kind: 'held_at_lowest', levelA: 6 });
+    expect(run.offers()).toEqual([32, 6]);
     expect(run.changes()).toEqual([]);
   });
 
@@ -189,8 +227,9 @@ describe('judgeCarOffer', () => {
       expect(step.change).toBeUndefined();
     }
     const zeroDraw = runConnection({ car: () => 0, savedLimitA: 10, offerA: 10, forMs: 600_000 });
-    expect(zeroDraw.kinds()).toEqual(new Set(['not_answered']));
+    expect(zeroDraw.kinds()).toEqual(new Set(['not_answered', 'held_at_lowest']));
     expect(zeroDraw.changes()).toEqual([]);
+    expect(zeroDraw.savedLimitA()).toBe(10);
   });
 
   it('13: confirms the saved 10 A again when a retry at 12 A finds the car still capped', () => {

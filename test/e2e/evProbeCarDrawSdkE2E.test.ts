@@ -244,20 +244,63 @@ describe('EV probe judged on the car draw (SDK-boundary e2e)', () => {
     expect(readReachability()).toBeUndefined();
   });
 
-  it('keeps a level the charger refused when it sets itself to the refused current at the next plug-in', async () => {
+  it('raises a level the charger refused on its own report at the next plug-in, and saves a new refusal at the settle', async () => {
     chargerCeilingA = 16;
-    const { app, charger, easee } = await runSession((offeredA) => Math.min(offeredA, 10), true, 0);
+    const { app, charger, easee } = await runSession((offeredA) => offeredA, true, 0);
     await advanceUntil(() => readReachability()?.probeFailureCount === 1, 30);
     expect(amps(readReachability()?.maxReachedPowerW)).toBe(16);
     await unplug(charger, easee);
     await app.refreshTargetDevicesSnapshot();
     await vi.advanceTimersByTimeAsync(60_000);
-    // The new session starts at the 32 A PELS asked for before; it answers no command.
+    // The new session starts at the 32 A PELS asked for before; it answers no command, and the
+    // charger's own report is the charger's answer.
     await plugIn(charger, easee, 32);
     await app.refreshTargetDevicesSnapshot();
     await vi.advanceTimersByTimeAsync(60_000);
     await drainPending();
-    expect(readReachability()).toMatchObject({ maxReachedPowerW: 3_680, probeFailureCount: 0 });
+    expect(readReachability()).toMatchObject({ maxReachedPowerW: 7_360, probeFailureCount: 0 });
+
+    // The home leaves room for less, then for the top again: the charger still stays at 16 A.
+    const writesBefore = easee.currents().length;
+    backgroundW = 17_000;
+    await advanceUntil(() => easee.currents().length > writesBefore, 60);
+    backgroundW = 1_000;
+    await advanceUntil(() => readReachability()?.probeFailureCount === 1, 120);
+    expect(amps(readReachability()?.maxReachedPowerW)).toBe(16);
+    expect(easee.currents().slice(writesBefore)).toEqual([20, 32]);
+  });
+
+  it('keeps a charger level of 25 A through a capped car, and holds the next car to it', async () => {
+    chargerCeilingA = 25;
+    const { app, charger, easee } = await runSession((offeredA) => offeredA, true, 0);
+    await advanceUntil(() => readReachability()?.probeFailureCount === 1, 30);
+    const refused = readReachability();
+    expect(amps(refused?.maxReachedPowerW)).toBe(25);
+    const reconnect = async (car: Car, atA: number) => {
+      await unplug(charger, easee);
+      await app.refreshTargetDevicesSnapshot();
+      await vi.advanceTimersByTimeAsync(60_000);
+      await easee.changeCar(car);
+      await plugIn(charger, easee, atA);
+      await app.refreshTargetDevicesSnapshot();
+    };
+
+    await reconnect((offeredA) => Math.min(offeredA, 10), 25);
+    await advanceUntil(() => readCarLimits() !== undefined, 120);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(easee.currents()).toEqual([32, 10]);
+    expect(readReachability()?.maxReachedPowerW).toBe(refused?.maxReachedPowerW);
+
+    const writesBefore = easee.currents().length;
+    await reconnect((offeredA) => offeredA, 10);
+    await vi.advanceTimersByTimeAsync(20 * 60_000);
+    await drainPending();
+    // The plug-in retries the car's limit at 12 A and the charger's level at the 28 A above it, never
+    // the top: the charger answers 25 A again, and its car took the retry, so its limit is gone.
+    expect(easee.currents().slice(writesBefore)).toEqual([12, 28]);
+    expect(readReachability()).toMatchObject({ maxReachedPowerW: refused?.maxReachedPowerW, probeFailureCount: 1 });
+    expect(readCarLimits()).toEqual({ cars: {}, chargers: {} });
+    expect(await charger.getCapabilityValue('target_charger_current')).toBe(25);
   });
 
   it('judges a charger that reports no phase currents on its report alone', async () => {

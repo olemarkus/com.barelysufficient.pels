@@ -10,12 +10,12 @@ import { isEvPlugStateConnected, resolveEvChargeAction } from '../../packages/sh
 import { getComponentLogger } from '../logging/logger';
 import { resolveTargetPowerProbeRetryAtMs } from '../ports/targetPowerReachabilityOwner';
 import {
-  judgeCarOffer, resolveCarOfferHold, startCarOfferJudgement, type CarOfferJudgement, type CarOfferReading,
-  type CarOfferStep,
+  judgeCarOffer, resolveCarOfferHold, startCarOfferJudgement, type CarOfferHold, type CarOfferJudgement,
+  type CarOfferReading, type CarOfferStep,
 } from './evCarOfferJudgement';
 import type { CarOfferLimit, CarOfferSubject, EvCarOfferLimitStore } from './evCarOfferLimitStore';
 import { resolveChargingCarId, type ChargingCarIdentity } from './evChargingCurrentLimitPolicy';
-import { isDrawBelowOffer, readEvOfferDraw, type EvOfferDraw, type OfferResponseCharger } from './evOfferResponseWatch';
+import { isDrawBelowOffer, readEvOfferDraw, type EvOfferDraw, type OfferResponseCharger } from './evOfferReading';
 import type { DueTargetPowerProbe } from './targetPowerProbeScheduler';
 
 const logger = getComponentLogger('devices');
@@ -77,20 +77,21 @@ export class EvCarOfferLimits {
 
   /**
    * The highest current per phase to offer the car on the charger: the level a
-   * lowering waits on, else the saved limit, or the level above it when its
-   * retry is due. Absent when nothing limits the car.
+   * lowering waits on, the lowest level for a car that takes no level in full,
+   * else the saved limit, or the level above it when its retry is due. Absent
+   * when nothing limits the car.
    */
   readCarOfferCapA(chargerId: string, nowMs: number): number | undefined {
-    const connection = this.liveConnection(chargerId);
-    const hold = connection && resolveCarOfferHold(connection.judgement);
-    if (hold?.kind === 'lowering') return hold.levelA;
-    if (hold?.kind === 'takes_share') return undefined;
-    const saved = this.store.read(this.subjectOf(chargerId));
-    if (!saved) return undefined;
-    if (!connection || !isRetryDue(connection, saved, nowMs)) return saved.limitA;
-    const charger = this.getChargers().find(({ id }) => id === chargerId);
-    const above = charger ? ladderOf(charger).filter((levelA) => levelA > saved.limitA) : [];
-    return above.length > 0 ? Math.min(...above) : saved.limitA;
+    return this.resolveOffer(chargerId, nowMs)?.capA;
+  }
+
+  /**
+   * The level above the car's saved limit while its retry is open: a trial,
+   * offered on spare power only. Absent while no retry is open.
+   */
+  readCarOfferRetryA(chargerId: string, nowMs: number): number | undefined {
+    const offer = this.resolveOffer(chargerId, nowMs);
+    return offer?.retry ? offer.capA : undefined;
   }
 
   /** Whether the charger's car charged on clearly less than its offer at the charger's last read. */
@@ -108,6 +109,19 @@ export class EvCarOfferLimits {
       if (!saved) return [];
       return [{ deviceId, dueAtMs: isPlugInRetryDue(connection) ? connection.startedAtMs : saved.nextRetryAtMs }];
     });
+  }
+
+  private resolveOffer(chargerId: string, nowMs: number): { capA: number; retry: boolean } | undefined {
+    const connection = this.liveConnection(chargerId);
+    const hold = connection && resolveCarOfferHold(connection.judgement);
+    if (hold?.kind === 'lowering' || hold?.kind === 'held_at_lowest') return { capA: hold.levelA, retry: false };
+    if (hold?.kind === 'takes_share') return undefined;
+    const saved = this.store.read(this.subjectOf(chargerId));
+    if (!saved) return undefined;
+    if (!connection || !isRetryDue(connection, saved, nowMs)) return { capA: saved.limitA, retry: false };
+    const charger = this.getChargers().find(({ id }) => id === chargerId);
+    const above = charger ? ladderOf(charger).filter((levelA) => levelA > saved.limitA) : [];
+    return above.length > 0 ? { capA: Math.min(...above), retry: true } : { capA: saved.limitA, retry: false };
   }
 
   private liveConnection(chargerId: string): Connection | undefined {
@@ -149,13 +163,7 @@ export class EvCarOfferLimits {
         || (reading.kind === 'charging' && saved !== undefined && reading.offeredA > saved.limitA),
     };
     this.connections.set(charger.id, this.settle(charger.id, observed, step, subject, saved, nowMs));
-    if (step.verdict.kind === 'limited' && !step.verdict.confirmed
-      && resolveCarOfferHold(connection.judgement).kind !== 'lowering') {
-      logger.info({
-        event: 'ev_car_offer_limited', deviceId: charger.id, levelA: step.verdict.levelA,
-        ...(reading.kind === 'charging' ? { offeredA: reading.offeredA, drawA: reading.drawA } : {}),
-      });
-    }
+    logHoldChange(charger.id, resolveCarOfferHold(connection.judgement), step, reading);
   }
 
   /** Saves what the step settled for the subject's limit, and what the connection keeps of it. */
@@ -187,6 +195,21 @@ export class EvCarOfferLimits {
     return { ...kept, retryOffered: false, confirmed: true };
   }
 }
+
+/** Logs a lowering or a hold at the lowest level as it begins, and a hold as it ends. */
+const logHoldChange = (
+  deviceId: string, before: CarOfferHold, { judgement, verdict }: CarOfferStep, reading: CarOfferReading,
+): void => {
+  const after = resolveCarOfferHold(judgement);
+  const offer = reading.kind === 'charging' ? { offeredA: reading.offeredA, drawA: reading.drawA } : {};
+  if (verdict.kind === 'limited' && !verdict.confirmed && before.kind !== 'lowering') {
+    logger.info({ event: 'ev_car_offer_limited', deviceId, levelA: verdict.levelA, ...offer });
+  } else if (after.kind === 'held_at_lowest' && before.kind !== 'held_at_lowest') {
+    logger.info({ event: 'ev_car_offer_held_at_lowest', deviceId, levelA: after.levelA, ...offer });
+  } else if (before.kind === 'held_at_lowest' && after.kind !== 'held_at_lowest') {
+    logger.info({ event: 'ev_car_offer_hold_released', deviceId, ...offer });
+  }
+};
 
 /** A plug-in clears the count: the first limit a plugged-in connection confirms starts the back-off afresh. */
 const isPlugInRetryDue = (connection: Connection): boolean => connection.pluggedIn && !connection.confirmed;

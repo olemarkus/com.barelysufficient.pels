@@ -637,9 +637,17 @@ last change, and the back-off is armed (`TargetPowerCommandLifecycle`). The
 executor holds that verdict in memory with the request and the evidence it
 replaced; a report at or above the request in the same connection, before the
 evidence changes or the next step-up is judged, puts that evidence back, and
-removes the entry when nothing was learnt. A report above the level raises it
-and keeps the back-off (`DeviceTargetPowerReachabilityOwner.observeMaximum`);
-whether the car takes a level is the car's own limit, in `ev_car_offer_limits`.
+removes the entry when nothing was learnt. The charger's own report is its
+answer: a report above the level raises it and keeps the back-off
+(`DeviceTargetPowerReachabilityOwner.observeMaximum`), also one it makes
+unasked, such as a current it sets itself at plug-in; if it then stays below a
+request, the settle saves that refusal again. Whether the car takes a level is
+the car's own limit, in `ev_car_offer_limits`. While that limit narrows the
+charging range, the active ladder and its fingerprint are the narrowed ones, so
+the saved level does not join and nothing is saved over it; it joins again once
+the range returns. A refusal is not saved when the car's lowering replaces the
+request on the read that settles it: the level matters only above the car's
+limit, and is learnt the first time a car takes more.
 Fingerprints carry a `top/` prefix: an entry
 without it was saved under the old rule, where the level was the highest one
 reached, and is kept, re-stamped, only when it records a refusal
