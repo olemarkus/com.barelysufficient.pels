@@ -11,6 +11,12 @@ import { isTaskMet, resolveTaskRemainingWork } from './taskCompletion';
 import type { TaskEvaluation } from './taskEvaluation';
 import type { DeferredObjectiveHorizonPlan } from './types';
 
+type AdmissionTemperature = {
+  deadlineFloorTargetC?: number;
+  goalTemperatureSource?: 'user_goal' | 'mode_preparation';
+  modePreparationTemperature?: Extract<ModePreparationTemperaturePosture, { kind: 'claimed' }>;
+};
+
 export type DeferredAdmissionDecision = (
   | { kind: 'inactive'; budgetExempt: boolean; releaseIntent?: never }
   | { kind: 'waiting'; budgetExempt: false; releaseIntent?: never }
@@ -27,7 +33,7 @@ export type DeferredAdmissionDecision = (
     budgetExempt: false;
     releaseIntent?: never;
   }
-  | {
+  | (AdmissionTemperature & {
       kind: 'planned';
       budgetExempt: boolean;
       engageBoost: boolean;
@@ -35,20 +41,16 @@ export type DeferredAdmissionDecision = (
       // power back from lower-priority devices' admission until it starts. Distinct from
       // engageBoost — it reserves power, it does not escalate this device or shed anyone.
       reservesStartupPower: boolean;
-      deadlineFloorTargetC?: number;
       maximumStepId?: string;
       maximumStepPowerW?: number;
-      goalTemperatureSource?: 'user_goal' | 'mode_preparation';
-      modePreparationTemperature?: Extract<ModePreparationTemperaturePosture, { kind: 'claimed' }>;
       releaseIntent?: 'binary_restore';
-    }
-  | {
+    })
+  | (AdmissionTemperature & {
       kind: 'idle';
       budgetExempt: boolean;
       holdCause: DeferredHoldCause;
-      deadlineFloorTargetC?: number;
       releaseIntent?: 'binary_release' | 'shed_release';
-    }
+    })
 ) & { usesAvailablePower?: true };
 
 // Mode preparation and a higher battery-level task can both leave the
@@ -470,7 +472,7 @@ function resolveGoalTemperatureIntent(
   const targetC = decision.deadlineFloorTargetC;
   if (targetC === undefined) return undefined;
   return {
-    source: decision.kind === 'planned' ? decision.goalTemperatureSource ?? 'user_goal' : 'user_goal',
+    source: decision.goalTemperatureSource ?? 'user_goal',
     authority: usesBorrowedTemperatureAuthority(override, claims) ? 'borrowed' : 'standing',
     targetC,
   };
@@ -484,7 +486,8 @@ function finishAdmissionDecoration(
 ): PlanInputDevice {
   const claims = resolveHourClaims(decision, device);
   const temperature = resolveGoalTemperatureIntent(decision, override, claims);
-  const { maximumStepId, maximumStepPowerW, modePreparationTemperature } = decision.kind === 'planned' ? decision : {};
+  const { maximumStepId, maximumStepPowerW } = decision.kind === 'planned' ? decision : {};
+  const modePreparationTemperature = decision.kind === 'inactive' ? undefined : decision.modePreparationTemperature;
   if (!override && !deferredHold && !temperature && !claimsAnything(claims)
     && maximumStepId === undefined && maximumStepPowerW === undefined) return device;
   return {

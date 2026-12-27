@@ -208,11 +208,15 @@ hard in dear periods although the rest fitted the cheap ones.
 
 **Several goals on one device.** Each goal that claims the period, with work left in its window,
 is asked with its own need, deadline and booked actions. The device runs as high as its neediest
-goal: as it needs when any goal says outcome 3, otherwise up to the highest step a goal keeps to.
-Its saved actions cannot make up a released period, so a goal that later periods cover keeps the
-device to the booked step instead. The device's own plan carries the limit to
-`groupedAdmission.ts`. A sponsored action, or one PELS steers without authority of its own, keeps
-to its booked step as before.
+goal. It runs as needed when any goal does, keeps the highest step required by any goal,
+or yields when all claiming goals can finish in cheaper bookings. A sponsored action, or one
+PELS steers without standing authority, keeps to its booked step.
+
+The joint calculation uses the served action spans and their targets. A bound action contributes
+at most its booked energy over the overlap. In the deadline reserve, only saved actions can
+contribute toward the calculation that raises the current step. This keeps the joint planner
+from counting available-power recovery that its admission does not provide. A live release
+leaves the booking in place and updates both the device decision and the affected goal views.
 
 **When it is asked.** `CurrentPeriodNeedChecks` holds one answer per device for the quarter hour,
 keyed on the task's signature (for several goals, on all of them). Every native price period starts on a quarter, so each period gets a

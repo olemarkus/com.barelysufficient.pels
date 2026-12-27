@@ -583,9 +583,9 @@ device then runs up to the step booked there. It runs above the booked step only
 would otherwise miss: its bookings (expensive periods at their booking, cheaper periods at full
 reached power) and the last hour before ready-by cannot cover the need, and then only as far as
 the need asks. A period with no cheaper booked period after it, flat prices included, has no step
-limit. One goal or several, user task or mode preparation, the rule is the
-same; a device whose goals are planned together keeps to its booked step where a single goal would
-give the period up, because its saved actions cannot make up a released period. The rule and its reasons are in [`execution-adaptation.md`](./execution-adaptation.md) work item 2.
+limit. A device with several goals yields an ordinary action only when the cheaper saved actions
+can cover every claiming goal. Its step calculation counts only usable saved actions in the reserve
+hour. The rule and its reasons are in [`execution-adaptation.md`](./execution-adaptation.md) work item 2.
 
 Two consequences worth knowing before reading either as a bug. A budget-bound or infeasible task
 never releases an hour for being empty, because it books every hour. Any task can

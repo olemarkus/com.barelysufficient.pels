@@ -79,14 +79,14 @@ function resolveGroupWithoutAction(
 }
 
 function resolvePreparationPosture(
-  active: readonly GoalReport[], device: PlanInputDevice, targetC: number, nowMs: number,
+  active: readonly GoalReport[], device: PlanInputDevice, targetC: number, nowMs: number, releasedUntilMs?: number,
 ): Extract<ModePreparationTemperaturePosture, { kind: 'claimed' }> | undefined {
   let first: Extract<ModePreparationTemperaturePosture, { kind: 'claimed' }> | undefined;
   for (const goal of active) {
     const { objective } = goal;
     if (objective.kind !== 'temperature' || !objective.preparation || objective.targetTemperatureC !== targetC
       || first && first.target.atMs <= objective.deadlineAtMs) continue;
-    const decision = resolveModePreparationAdmission(goal.diagnostic, device, nowMs);
+    const decision = resolveModePreparationAdmission(goal.diagnostic, device, nowMs, releasedUntilMs);
     if (decision?.kind === 'mode_preparation') first = decision.temperature;
   }
   return first;
@@ -121,6 +121,21 @@ export function resolveGroupedAdmission(
   }
 
   const { permissions, target } = action;
+  const { evaluation } = group.diagnostic;
+  if (evaluation.planning.kind === 'allocated' && evaluation.planning.plan.claimReason === 'cheaper_periods'
+    && !keepsToBookedStep(action, device.control)) {
+    const released = resolveReleasedDecision(evaluation, evaluation.planning.plan, device, undefined);
+    if (released.kind === 'idle') {
+      const modePreparationTemperature = resolvePreparationPosture(active, device, target.targetC, nowMs, action.endMs);
+      return {
+        ...released, holdCause: 'cheaper_hours', deadlineFloorTargetC: target.targetC,
+        goalTemperatureSource: active.some(({ objective }) => objective.preparation === undefined
+          && objective.kind === 'temperature' && objective.targetTemperatureC === target.targetC)
+          ? 'user_goal' : 'mode_preparation',
+        modePreparationTemperature,
+      };
+    }
+  }
   return {
     kind: 'planned', budgetExempt: permissions.budgetExempt,
     engageBoost: permissions.limitLowerPriority, reservesStartupPower: permissions.pauseLowerPriority,
