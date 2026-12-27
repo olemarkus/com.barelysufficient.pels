@@ -6,9 +6,10 @@ import { cleanupApps, createApp } from '../utils/appTestUtils';
 import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 import {
   CAPACITY_DRY_RUN, CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW,
-  CONTROLLABLE_DEVICES, DEVICE_TARGET_POWER_CONFIGS, EV_CAR_ASSOCIATIONS,
+  CONTROLLABLE_DEVICES, DEVICE_TARGET_POWER_CONFIGS, DEVICE_TARGET_POWER_REACHABILITY, EV_CAR_ASSOCIATIONS,
   EV_CAR_CURRENT_LIMITS, EV_CHARGER_CURRENT_LIMITS, MANAGED_DEVICES, NATIVE_EV_WIRING_DEVICES, OPERATING_MODE_SETTING,
 } from '../../lib/utils/settingsKeys';
+import { buildEvTargetPowerProfileFingerprint } from '../../lib/device/targetPowerReachability';
 
 const currentPath = (id: string) => `manager/devices/device/${id}/capability/target_charger_current`;
 
@@ -137,5 +138,36 @@ describe('car-specific current limits at the SDK boundary', () => {
       first: { enabled: true, preset: 'ev_charger_1_phase', max: 7360 },
       second: { enabled: true, preset: 'ev_charger_1_phase', max: 7360 },
     });
+  });
+
+  it('steps a charger straight down to a maximum current lowered while it charges', async () => {
+    const first = await charger('first');
+    await first.setCapabilityValue('target_charger_current', 6);
+    await first.setCapabilityValue('measure_power', 6 * 230);
+    setMockDrivers({ driver: new MockDriver('driver', [first]) });
+    configure();
+    const settings = mockHomeyInstance.settings;
+    settings.set(EV_CHARGER_CURRENT_LIMITS, {});
+    settings.set(EV_CAR_CURRENT_LIMITS, {});
+    // The charger has charged at 32 A before.
+    settings.set(DEVICE_TARGET_POWER_REACHABILITY, { first: {
+      profileFingerprint: buildEvTargetPowerProfileFingerprint({ enabled: true, preset: 'ev_charger_1_phase', max: 7360 }),
+      maxReachedPowerW: 7360,
+      probeFailureCount: 0,
+    } });
+    const writes = vi.spyOn(mockHomeyInstance.api, 'put');
+    const currents = () => writes.mock.calls
+      .filter(([path]) => path === currentPath('first'))
+      .map(([, body]) => (body as { value: number }).value);
+    const app = createApp();
+    await app.onInit();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(currents()).toEqual([32]);
+
+    // Two minutes later the owner lowers the charger's maximum to 16 A.
+    await vi.advanceTimersByTimeAsync(90_000);
+    settings.set(EV_CHARGER_CURRENT_LIMITS, { first: { minA: 6, maxA: 16 } });
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(currents()).toEqual([32, 16]);
   });
 });
