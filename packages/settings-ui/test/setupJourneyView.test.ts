@@ -1,7 +1,8 @@
+import type { SetupJob } from '../src/ui/setupJobs.ts';
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
 import {
-  REVIEW_DEVICE_NO_JOB, resolveReviewNoJobNote, SetupDevicePicker, SetupGoalPicker, SetupJourneyHeader, SetupReview,
+  resolveReviewNoJobNote, SetupDevicePicker, SetupGoalPicker, SetupJourneyHeader, SetupReview,
   type SetupJourneyHeaderProps,
 } from '../src/ui/views/SetupJourney.tsx';
 import type { SetupGoalChoice } from '../src/ui/setupGoals.ts';
@@ -295,8 +296,8 @@ describe('Setup device picker', () => {
 });
 
 describe('setup review', () => {
-  const device = (id: string, control: string | null) => ({ id, name: id, control, status: null, configuration: [] });
-  const idle = [device('charger', REVIEW_DEVICE_NO_JOB), device('heater', REVIEW_DEVICE_NO_JOB)];
+  const device = (id: string, job: SetupJob = { kind: 'none' }) => ({ id, name: id, job, status: null, configuration: [] });
+  const idle = [device('charger'), device('heater')];
 
   it('says when no managed device has a job, and where to give one', () => {
     expect(resolveReviewNoJobNote(idle, true)).toContain('Choose what PELS does to give one a job.');
@@ -304,9 +305,9 @@ describe('setup review', () => {
   });
 
   it('says nothing once a device has a job, with no managed device, or for a meter-area read', () => {
-    expect(resolveReviewNoJobNote([idle[0]!, device('heater', 'Price-based control on')], true)).toBeNull();
+    expect(resolveReviewNoJobNote([idle[0]!, device('heater', { kind: 'configured', description: 'Price-based control on' })], true)).toBeNull();
     expect(resolveReviewNoJobNote([], true)).toBeNull();
-    expect(resolveReviewNoJobNote([device('heater', null)], true)).toBeNull();
+    expect(resolveReviewNoJobNote([device('heater', { kind: 'unchecked' })], true)).toBeNull();
   });
 
   it('offers the remaining charging setup at the exact device control', () => {
@@ -316,8 +317,8 @@ describe('setup review', () => {
       path: { steps: [], doneCount: 0, offersEvCharger: false, offersMainFuse: false, lede: '', simulating: true },
       activeMode: null, meterSummary: null, busy: false, error: null, solarNote: null,
       devices: [{
-        ...device('car', REVIEW_DEVICE_NO_JOB),
-        setupAction: { label: 'Finish charging setup', focus: 'charging-control',
+        ...device('car'),
+        job: { kind: 'blocked', label: 'Finish charging setup', focus: 'charging-control',
           hint: 'Turn on “Control charging through this car” in Setup.' },
       }],
       onStart: vi.fn(), onContinue: vi.fn(), onChooseGoals: null, hasGoalActions: false, onOpenDevice,
