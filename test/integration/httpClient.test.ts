@@ -1,9 +1,6 @@
 import type { Mock } from 'vitest';
-import { X509Certificate } from 'node:crypto';
 import https from 'https';
-import { FALLBACK_ROOT_CERTS } from '../../lib/utils/fallbackRootCerts';
 import { httpsGetJson } from '../../lib/utils/httpClient';
-import { captureLogger } from '../utils/loggerCapture';
 
 // Mock the https outward seam (same shape as prices.test.ts).
 vi.mock('https', () => ({
@@ -15,7 +12,6 @@ vi.mock('https', () => ({
 const mockGet = https.get as unknown as Mock;
 
 const PRICE_URL = 'https://www.hvakosterstrommen.no/api/v1/prices/2026/06-30_NO3.json';
-const OTHER_URL = 'https://example.com/data.json';
 
 type Recorded = { url: string; options: { rejectUnauthorized?: boolean; ca?: string } };
 
@@ -67,74 +63,39 @@ const installOutcomes = (outcomes: Outcome[]): Recorded[] => {
 
 const SSL_CODE = 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'; // the exact code seen against the live cert
 
-describe('httpsGetJson TLS strategy escalation', () => {
+describe('httpsGetJson certificate verification', () => {
   beforeEach(() => {
     mockGet.mockReset();
   });
 
-  it('tries the default trust store first for the price host and uses it when it works', async () => {
+  it('verifies the host against the standard trust store', async () => {
     const calls = installOutcomes([{ ok: true, body: [{ NOK_per_kWh: 0.35 }] }]);
 
     const result = await httpsGetJson(PRICE_URL);
 
     expect(calls).toHaveLength(1);
     expect(calls[0].options.rejectUnauthorized).toBe(true);
-    expect(calls[0].options.ca).toBeUndefined(); // default store, not the fallback roots
+    expect(calls[0].options.ca).toBeUndefined();
     expect(result).toEqual([{ NOK_per_kWh: 0.35 }]);
   });
 
-  it('verifies against the fallback roots when the default store fails TLS', async () => {
-    const capture = captureLogger('info', []);
+  it('refuses a chain the standard trust store does not verify, with no second request', async () => {
     const calls = installOutcomes([
-      { ok: false, code: SSL_CODE },
-      { ok: true, body: [{ ok: 1 }] },
-    ]);
-
-    const result = await httpsGetJson(PRICE_URL);
-
-    expect(calls).toHaveLength(2);
-    expect(calls[0].options.ca).toBeUndefined();
-    expect(calls[1].options.ca).toBe(FALLBACK_ROOT_CERTS);
-    expect(calls[1].options.rejectUnauthorized).toBe(true);
-    expect(result).toEqual([{ ok: 1 }]);
-    // One TLS fallback occurred → exactly one diagnostic emitted. Assert the
-    // structural fact, not the log wording (the call-option asserts above
-    // already prove the default → fallback-roots escalation).
-    expect(capture.findEvents('https_tls_verification_fallback')).toEqual([
-      expect.objectContaining({ strategy: 'default-ca', nextStrategy: 'fallback-roots' }),
-    ]);
-    capture.restore();
-  });
-
-  it('refuses a chain that neither the default store nor the fallback roots verify', async () => {
-    const calls = installOutcomes([
-      { ok: false, code: SSL_CODE },
       { ok: false, code: SSL_CODE },
       { ok: true, body: { unverified: true } },
     ]);
 
     await expect(httpsGetJson(PRICE_URL)).rejects.toMatchObject({ code: SSL_CODE });
-    expect(calls).toHaveLength(2); // default + fallback roots; no unverified request follows
-    expect(calls.every((c) => c.options.rejectUnauthorized === true)).toBe(true);
-  });
-
-  it('refuses a failed chain from any other host without trying the fallback roots', async () => {
-    const calls = installOutcomes([
-      { ok: false, code: SSL_CODE },
-      { ok: true, body: [] },
-    ]);
-
-    await expect(httpsGetJson(OTHER_URL)).rejects.toMatchObject({ code: SSL_CODE });
     expect(calls).toHaveLength(1);
-    expect(calls[0].options.ca).toBeUndefined();
     expect(calls[0].options.rejectUnauthorized).toBe(true);
+    expect(calls[0].options.ca).toBeUndefined();
   });
 
-  it('does not escalate on a non-TLS error — rejects immediately', async () => {
+  it('rejects a network error', async () => {
     const calls = installOutcomes([{ ok: false, code: 'ECONNRESET', message: 'socket hang up' }]);
 
     await expect(httpsGetJson(PRICE_URL)).rejects.toThrow('socket hang up');
-    expect(calls).toHaveLength(1); // no fallback attempted
+    expect(calls).toHaveLength(1);
   });
 
   it('rejects a 404 with a NotFoundError carrying statusCode 404', async () => {
@@ -143,26 +104,10 @@ describe('httpsGetJson TLS strategy escalation', () => {
     await expect(httpsGetJson(PRICE_URL)).rejects.toMatchObject({ statusCode: 404 });
   });
 
-  it('rejects a non-200, non-404 response without escalating', async () => {
+  it('rejects a non-200, non-404 response', async () => {
     const calls = installOutcomes([{ ok: true, status: 500 }]);
 
     await expect(httpsGetJson(PRICE_URL)).rejects.toThrow('HTTP 500');
     expect(calls).toHaveLength(1);
-  });
-});
-
-describe('fallback root certificates', () => {
-  const roots = FALLBACK_ROOT_CERTS.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ?? [];
-
-  it('are self-signed certificate authorities, each listed once', () => {
-    const certificates = roots.map((pem) => new X509Certificate(pem));
-
-    expect(certificates).toHaveLength(8);
-    expect(new Set(certificates.map((certificate) => certificate.fingerprint256)).size).toBe(8);
-    for (const certificate of certificates) {
-      expect(certificate.ca).toBe(true);
-      expect(certificate.subject).toBe(certificate.issuer);
-      expect(certificate.verify(certificate.publicKey)).toBe(true);
-    }
   });
 });
