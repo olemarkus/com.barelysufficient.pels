@@ -34,6 +34,11 @@ describe('device inventory JSON stream', () => {
     expect(await readChunks(...Array.from(bytes, (byte) => Buffer.from([byte])))).toEqual(expected);
   });
 
+  it('rejects an unescaped control character in a string spanning several chunks', async () => {
+    const chunks = ['{"relay":{"name":"first', '\t', 'last"}}'].map((part) => Buffer.from(part));
+    await expect(readChunks(...chunks)).rejects.toThrow(SyntaxError);
+  });
+
   it.each(['{"relay":{},}', '[{},]', '{"relay":{}}x', '[{}]{}', '{"relay":{}', '{}\u00a0'])(
     'rejects invalid or incomplete inventory %s',
     async (json) => {
