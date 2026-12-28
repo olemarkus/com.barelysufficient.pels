@@ -4,7 +4,8 @@ import type { NorwayMonthlyCapacityRead } from '../../../../contracts/src/norway
 import { PhaseLoadRow } from './PhaseLoadRow.tsx';
 import type { SettingsUiPhaseLoad } from '../../../../contracts/src/settingsUi/power.ts';
 import { render, type VNode } from 'preact';
-import { MdElevation, MdOutlinedButton, MdRipple, MdTextButton } from './materialWebJSX.tsx';
+import { AwcButton } from './components/AwcButton.tsx';
+import { MdElevation, MdOutlinedButton, MdRipple } from './materialWebJSX.tsx';
 import { PlanHero, type HeroContext } from './PlanHero.tsx';
 import {
   HOME_SCOPE_OVERVIEW_UNAVAILABLE_BODY,
@@ -276,7 +277,7 @@ const PriceOnlyOverview = ({ prices, nowMs }: { prices: SettingsUiPricesPayload 
     <h3 class="plan-card__title">Electricity prices</h3>
     <p class="pels-card-supporting">{period && price
       ? `Electricity is ${period.level} now · ${price}` : 'Waiting for a price for the current period.'}</p>
-    <MdOutlinedButton type="button" data-settings-target="electricity-prices">View prices</MdOutlinedButton>
+    <AwcButton variant="outlined" data-settings-target="electricity-prices">View prices</AwcButton>
   </section>;
 };
 
@@ -293,9 +294,9 @@ const ActivityLink = ({ offered, devices }: { offered: boolean; devices: Overvie
   if (!offered || devices.state !== 'resolved' || devices.rows.length === 0) return null;
   return (
     <div class="plan-activity-link">
-      <MdTextButton type="button" id="plan-activity-link" data-settings-target="activity">
+      <AwcButton variant="text" id="plan-activity-link" data-settings-target="activity">
         View device activity
-      </MdTextButton>
+      </AwcButton>
     </div>
   );
 };
@@ -373,9 +374,9 @@ const PlanOverviewRoot = ({
         <div class="settings-form-card">
           <p id="plan-empty">{emptyMessage}</p>
           <div class="form__actions">
-            <MdOutlinedButton type="button" id="plan-empty-manage-devices" data-settings-target="devices">
+            <AwcButton variant="outlined" id="plan-empty-manage-devices" data-settings-target="devices">
               Choose devices
-            </MdOutlinedButton>
+            </AwcButton>
           </div>
         </div>
       )}

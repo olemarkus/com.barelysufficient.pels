@@ -88,8 +88,7 @@ const mountPage = async (request: RemoteRequest) => {
 
 const toggle = (alert: string) => document.getElementById(`webapp-notifications-${alert}`) as Switch;
 const flip = (alert: string, selected: boolean) => {
-  toggle(alert).selected = selected;
-  toggle(alert).dispatchEvent(new Event('change'));
+  toggle(alert).dispatchEvent(new CustomEvent('mdInput', { cancelable: true, detail: { selected } }));
 };
 const ready = async () => vi.waitFor(() => expect(toggle('capacity_shortfall').disabled).toBe(false));
 const local = () => JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null') as

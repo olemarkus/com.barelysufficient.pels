@@ -351,6 +351,12 @@ md-text-button {
   font-weight: var(--font-weight-bold);
 }
 
+awc-button {
+  --md-button-min-height: var(--pels-touch-target-min);
+  --md-sys-typescale-label-large-font-family: var(--font-sans);
+  --md-sys-typescale-label-large-font-weight: var(--font-weight-bold);
+}
+
 /* Homey's universal padding reset overrides Material's shadow-host padding.
    Restore the shared control defaults once, honoring the public component
    tokens used by compact variants such as the schedule-day buttons. */
@@ -364,12 +370,14 @@ md-filled-tonal-button {
     var(--md-filled-tonal-button-trailing-space, var(--spacing-6));
 }
 
-md-outlined-button {
+md-outlined-button,
+awc-button[data-variant="outlined"] {
   padding-inline: var(--md-outlined-button-leading-space, var(--spacing-6))
     var(--md-outlined-button-trailing-space, var(--spacing-6));
 }
 
-md-text-button {
+md-text-button,
+awc-button[data-variant="text"] {
   padding-inline: var(--md-text-button-leading-space, var(--spacing-3))
     var(--md-text-button-trailing-space, var(--spacing-3));
 }
@@ -8224,7 +8232,8 @@ body:has(#budget-redesign-adjust-view .budget-redesign-actions) .toast {
  * unselected track/outline/handle to tokens with real contrast against the
  * card so the off state is discoverable. Token-only per
  * `feedback_design_tokens`. */
-md-switch {
+md-switch,
+awc-switch {
   --md-switch-track-height: var(--pels-switch-track-height);
   --md-switch-track-color: var(--pels-surface-container-high);
   --md-switch-track-outline-color: var(--pels-md-outline);
@@ -8268,7 +8277,7 @@ md-dialog md-switch {
   padding: var(--pels-form-card-padding);
 }
 
-.md-switch-row md-switch {
+.md-switch-row :is(md-switch, awc-switch) {
   order: 2;
   flex-shrink: 0;
   margin-left: auto;
