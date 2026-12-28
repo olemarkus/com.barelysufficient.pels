@@ -3,6 +3,7 @@ import { isEvObserved } from '../../packages/shared-domain/src/evObservedState';
 import {
   getSteppedLoadLowestActiveStep, isSteppedLoadStepOff,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
+import { resolveObservedCurrentState } from '../observer/observedState';
 import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
 import { isDrawBelowOffer, readEvOfferDraw } from '../device/evOfferReading';
 import type { PlanInputProjectionSource, ResolvedPlanInputFacts, ToPlanDeviceInput } from './planInputDeviceTypes';
@@ -52,10 +53,12 @@ const resolveUnansweredOfferProfile = (
 
 type SessionProfile = { profile: SteppedLoadProfile } & Pick<ResolvedPlanInputFacts, 'stepUpSparePowerOnly'>;
 
-const topActiveStep = (profile: SteppedLoadProfile): SteppedLoadProfile['steps'][number] | undefined => profile.steps
-  .filter((step) => !isSteppedLoadStepOff(step))
-  .reduce<SteppedLoadProfile['steps'][number] | undefined>(
-    (highest, step) => (highest && highest.planningPowerW >= step.planningPowerW ? highest : step), undefined);
+/** The watts up to which a step-up is ordinary: the highest step at `aboveA`, else the ladder's lowest. */
+const resolveOrdinaryTopW = (profile: SteppedLoadProfile, aboveA: number): number => Math.max(
+  getSteppedLoadLowestActiveStep(profile)?.planningPowerW ?? 0,
+  ...profile.steps.filter((step) => step.planningCurrentA !== undefined && step.planningCurrentA <= aboveA)
+    .map((step) => step.planningPowerW),
+);
 
 /**
  * The ladder PELS plans a charger on while its car draws less than the current
@@ -72,7 +75,8 @@ const topActiveStep = (profile: SteppedLoadProfile): SteppedLoadProfile['steps']
  * hold at the lowest level or above its saved limit, when one is due
  * (`EvCarOfferLimits.readCarOfferTrial`). Every step-up above where trials
  * begin takes spare capacity only, or solar surplus at the charger's rank on
- * Charge on solar surplus.
+ * Charge on solar surplus. Under that level, and while the charger is off, the
+ * ladder ends there and its steps are ordinary.
  */
 const resolveSelfLimitedProfile = (
   source: PlanInputProjectionSource,
@@ -81,18 +85,24 @@ const resolveSelfLimitedProfile = (
 ): SessionProfile => {
   const trial = source.readCarOfferTrial(device.id);
   const offer = readEvOfferDraw({ ...device, steppedLoadProfile: profile });
-  const reported = profile.steps.find((step) => step.id === device.reportedStepId);
+  // The charger's own ladder: its current may lie outside the range its car is planned on.
+  const reported = device.controlModel === 'stepped_load'
+    ? device.steppedLoadProfile.steps.find((step) => step.id === device.reportedStepId) : undefined;
+  const ordinaryTopW = trial && resolveOrdinaryTopW(profile, trial.aboveA);
+  const belowTrials = ordinaryTopW !== undefined && (resolveObservedCurrentState(device) === 'off'
+    || (reported !== undefined && reported.planningPowerW < ordinaryTopW));
   if (offer && reported && isDrawBelowOffer(offer) && !source.doesCarFollowOffer(device.id)) {
     // The trial level, also while the charger already runs it.
-    const tried = profile.steps.find((step) => (
+    const tried = belowTrials ? undefined : profile.steps.find((step) => (
       step.planningCurrentA === trial?.levelA && step.planningPowerW >= reported.planningPowerW));
     return tried
       ? { profile: endLadderAtPower(profile, tried.planningPowerW), stepUpSparePowerOnly: true }
       : { profile: endLadderAtPower(profile, reported.planningPowerW) };
   }
-  const top = topActiveStep(profile);
-  const tries = trial !== undefined && top?.planningCurrentA !== undefined && top.planningCurrentA > trial.aboveA;
-  return tries ? { profile, stepUpSparePowerOnly: true } : { profile };
+  if (ordinaryTopW === undefined || !profile.steps.some((step) => step.planningPowerW > ordinaryTopW)) {
+    return { profile };
+  }
+  return belowTrials ? { profile: endLadderAtPower(profile, ordinaryTopW) } : { profile, stepUpSparePowerOnly: true };
 };
 
 /**
