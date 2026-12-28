@@ -971,7 +971,8 @@ test('missing readings offer Fluvius help without exposing unrelated limit setti
   await expect(page.locator('#limits-panel .setup-journey').getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
   await page.getByRole('tab', { name: 'Settings', exact: true }).click();
   await page.locator('.settings-nav-card[data-settings-target="limits"]').click();
-  await expect(page.locator('#settings-limits-form')).toBeVisible();
+  await expect(page.locator('#limits-meter-setup-note')).toBeVisible();
+  await expect(page.locator('#settings-limits-form')).toBeHidden();
 });
 
 test('a Homey without devices says so instead of offering support or warning about the meter', async ({ page }) => {

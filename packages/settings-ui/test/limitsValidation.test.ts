@@ -283,6 +283,35 @@ describe('Limits & safety inline validation', () => {
     expect(setSetting.mock.calls).toEqual([['grid_import_limit_kw', 4]]);
   });
 
+  it('keeps the first power reading when the price scheme read overlaps it', async () => {
+    buildLimitsDom();
+    const { capacity, getSetting, settingsStore } = await loadCapacityModule({});
+    const { getPowerReadModel } = await import('../src/ui/power.ts');
+    const { hasReceivedSetupPower } = await import('../src/ui/setupPathFacts.ts');
+    const beforeReading = await getPowerReadModel();
+    let startSchemeRead!: () => void;
+    let finishSchemeRead!: () => void;
+    const schemeReadStarted = new Promise<void>((resolve) => { startSchemeRead = resolve; });
+    const schemeReadPending = new Promise<void>((resolve) => { finishSchemeRead = resolve; });
+    getSetting.mockImplementation(async (key: string) => {
+      if (key === 'price_scheme') {
+        startSchemeRead();
+        await schemeReadPending;
+      }
+      return settingsStore[key];
+    });
+
+    const refresh = capacity.loadStaleDataStatus();
+    await schemeReadStarted;
+    const afterReading = { ...beforeReading, readings: { state: 'received' as const, lastPowerUpdateMs: Date.now() } };
+    vi.mocked(getPowerReadModel).mockResolvedValue(afterReading);
+    capacity.updateStaleDataStatusFromPowerPayload(afterReading);
+    finishSchemeRead();
+    await refresh;
+
+    expect(hasReceivedSetupPower()).toBe(true);
+  });
+
   it('takes the running posture for a switch that reads back null', async () => {
     buildLimitsDom();
     const { capacity, setSetting } = await loadCapacityModule({

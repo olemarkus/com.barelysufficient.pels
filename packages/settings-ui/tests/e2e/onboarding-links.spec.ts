@@ -6,9 +6,7 @@ test.describe('Onboarding links', () => {
   test('no-readings banner names both remedies and opens Limits & safety', async ({ page }) => {
     await page.addInitScript(() => {
       (window as unknown as { __PELS_HOMEY_STUB__: unknown }).__PELS_HOMEY_STUB__ = {
-        // No sample ever received; an unset source runs as Flow (the boot-time
-        // migration writes one on every real install, so this is at most the
-        // first-boot window).
+        // No sample ever received; an unset source runs as Flow.
         settings: { pels_status: null, power_tracker_state: null },
       };
     });
@@ -49,32 +47,23 @@ test.describe('Onboarding links', () => {
     await expect(page.locator('#settings-power-source')).toBeInViewport();
   });
 
-  test('an unrelated limits save keeps the fresh-install state intact', async ({ page }) => {
-    await page.addInitScript(() => {
-      (window as unknown as { __PELS_HOMEY_STUB__: unknown }).__PELS_HOMEY_STUB__ = {
-        settings: { pels_status: null, power_tracker_state: null },
-      };
-    });
+  test('a limits save keeps the default Flow source implicit when readings have arrived', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
-    // The Overview says it on the setup path. Limits & safety, reached below,
-    // does not warn: the home has not chosen where its readings come from.
     const banner = page.locator('#stale-data-banner');
-    await expect(page.locator('#overview-setup-path [data-setup-step="power"]'))
-      .toContainText('No power readings yet');
-
-    // Change only the hard cap — the first field on the page the banner links to.
     await page.getByRole('tab', { name: 'Settings' }).click();
     await page.locator('.settings-nav-card[data-settings-target="limits"]').click();
-    await page.locator('#settings-capacity-limit').evaluate((el) => {
+    const target = page.locator('#settings-capacity-limit');
+    await expect(target).toBeVisible();
+    await expect(page.locator('#limits-meter-setup-note')).toBeHidden();
+    await target.evaluate((el) => {
       const field = el as HTMLElement & { value: string };
       field.value = '12';
       field.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await expect(page.locator('#toast')).toContainText('Limits & safety saved');
 
-    // The save must not materialize power_source (the UI half of the rule the
-    // boot migration deliberately superseded for itself alone).
+    // Saving a limit does not turn the implicit Flow fallback into a saved source.
     const stored = await page.evaluate(() => new Promise<unknown>((resolve, reject) => {
       (window as unknown as {
         Homey: { get: (key: string, cb: (error: Error | null, value?: unknown) => void) => void };

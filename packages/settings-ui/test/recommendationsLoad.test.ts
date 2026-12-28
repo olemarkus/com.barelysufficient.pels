@@ -68,6 +68,7 @@ vi.mock('../src/ui/logging.ts', async () => {
 vi.mock('../src/ui/setupPathFacts.ts', () => ({
   publishSetupPeakHoursTariffAvailable: vi.fn(),
   isBelgianHomeOnHourlyPeriod: () => false,
+  hasReceivedSetupPower: () => false,
   hasActivePeakHoursTarget: () => activePeakHoursTarget,
   notifySetupPathChange: () => undefined,
   onSetupPathChange: () => undefined,

@@ -703,7 +703,7 @@
       <div id="homes-settings-mount"></div>
     </section>
 
-    <section class="card panel hidden settings-detail-panel" id="limits-panel" data-panel="limits" aria-labelledby="limits-title">
+    <section class="card panel hidden settings-detail-panel" id="limits-panel" data-panel="limits" data-awaiting-power-reading aria-labelledby="limits-title">
       <div class="pels-appbar">
         <md-icon-button type="button" class="pels-appbar__back" data-settings-target="settings" aria-label="Back to Settings">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" fill="currentColor"/></svg>
@@ -892,6 +892,10 @@
            selected. The homeLimits controller hides this card in area scope and
            shows the note below in its place. -->
       <div class="form-grid settings-form-card" id="settings-limits-global">
+        <p class="pels-notice-info" id="limits-meter-setup-note">
+          PELS uses whole-home power readings to apply main fuse, grid import and peak demand limits.
+          These settings unlock after the first reading. Set up a power source below, or check that it’s reporting.
+        </p>
         <div id="main-operating-mode" hidden></div>
         <div class="field">
           <span class="field__label pels-text-settings-label" id="settings-power-source-label">Power source</span>

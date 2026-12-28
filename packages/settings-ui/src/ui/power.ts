@@ -133,24 +133,14 @@ let setHourlyPatternToggleActive: (view: HourlyPatternView | null) => void = () 
 // the scope discriminated.
 const getPowerReadModel = async (): Promise<SettingsUiPowerPayload> => {
   const payload = await getApiReadModel<SettingsUiPowerPayload>(SETTINGS_UI_POWER_PATH);
-  if (payload) {
-    return {
-      ...payload,
-      phaseLoad: classifyPhaseLoad(payload.phaseLoad),
-      capacityPeak: classifyCapacityPeak(payload.capacityPeak),
-      capacityScalars: classifyCapacityScalarsRead(payload.capacityScalars),
-      capacityTariff: classifyCapacityTariffStatus(payload.capacityTariff),
-      hardCapConfiguration: classifyHardCapConfigurationRead(payload.hardCapConfiguration),
-    };
-  }
+  if (!payload) throw new Error('Whole-home power data is unavailable.');
   return {
-    tracker: {},
-    readings: { state: 'never' },
-    status: { state: 'unavailable', reason: 'read_failed' },
-    phaseLoad: { state: 'none' },
-    capacityPeak: { state: 'unavailable' },
-    capacityScalars: { state: 'unavailable' },
-    hardCapConfiguration: { state: 'unavailable' },
+    ...payload,
+    phaseLoad: classifyPhaseLoad(payload.phaseLoad),
+    capacityPeak: classifyCapacityPeak(payload.capacityPeak),
+    capacityScalars: classifyCapacityScalarsRead(payload.capacityScalars),
+    capacityTariff: classifyCapacityTariffStatus(payload.capacityTariff),
+    hardCapConfiguration: classifyHardCapConfigurationRead(payload.hardCapConfiguration),
   };
 };
 

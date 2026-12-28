@@ -9,6 +9,7 @@ import { applySettingsPatch, callApi } from './homey.ts';
 import { logSettingsError } from './logging.ts';
 import { ERROR_DURATION_MS, showToast, showToastError } from './toast.ts';
 import { getHomeScope, subscribeToHomeScope } from './homeScope.ts';
+import { hasReceivedSetupPower } from './setupPathFacts.ts';
 import { currentSetupJourney } from './setupJourneyState.ts';
 import { state } from './state.ts';
 import {
@@ -225,7 +226,7 @@ export const syncHomeyEnergyMeterSelection = (selectedId: string | null): void =
 // Capacity settings also load on Overview and Simulation. Only the visible
 // Main picker needs the inventory read, including the power step of setup.
 const refreshVisibleMeterPicker = (): void => {
-  if (state.activePanel !== 'limits' || currentSetupJourney() === 'hardCap') return;
+  if (state.activePanel !== 'limits' || (currentSetupJourney() === 'hardCap' && hasReceivedSetupPower())) return;
   if (getHomeScope().selectedHomeId !== MAIN_HOME_ID || settingsHomeyEnergyMeterField?.hidden !== false) return;
   void refreshPickerDevices();
 };

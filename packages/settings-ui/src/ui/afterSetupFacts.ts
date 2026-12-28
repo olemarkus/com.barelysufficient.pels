@@ -17,7 +17,8 @@ import { readExportPriced } from './priceTimelineRead.ts';
 import { getPricesReadModel } from './prices.ts';
 import { swedenPriceStatusText } from './priceSetupStatus.ts';
 import {
-  isBelgianHomeOnHourlyPeriod, isSetupDeviceLimitable, readSetupMarket, readSetupPath, readSetupRespondsToPrices,
+  hasReceivedSetupPower, isBelgianHomeOnHourlyPeriod, isSetupDeviceLimitable,
+  readSetupMarket, readSetupPath, readSetupRespondsToPrices,
 } from './setupPathFacts.ts';
 import { hasOpenSmartTask, resolveHomeExhibitsSolar, resolveSurplusControlAvailable } from './state.ts';
 
@@ -147,7 +148,7 @@ const meteredOffers = (price: Extract<PriceSetupState, { state: 'ready' }> | und
   const metered = !isMainPriceOnly();
   return {
     solarSurplusAvailable: price !== undefined && resolveSurplusControlAvailable(),
-    belgianHomeOnHourlyPeriod: metered && isBelgianHomeOnHourlyPeriod(),
+    belgianHomeOnHourlyPeriod: metered && hasReceivedSetupPower() && isBelgianHomeOnHourlyPeriod(),
     solarExportUnpriced: metered && resolveHomeExhibitsSolar() && price?.exportPriced === false,
   };
 };

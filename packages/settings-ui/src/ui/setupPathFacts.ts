@@ -120,6 +120,8 @@ export const publishSetupPower = (next: SetupPowerReadings): void => {
   notify();
 };
 
+export const hasReceivedSetupPower = (): boolean => power.state === 'ready' && power.value.state === 'received';
+
 /** A bounded first read failed; preserve a previously trusted value. */
 export const publishSetupPowerUnavailable = (): void => {
   if (power.state === 'ready') return;
@@ -508,6 +510,8 @@ export const isSimulationCarriedBySetupPath = (knownSingleHome: boolean): boolea
 // same remedy as the banner. Show it once. Stopped readings still use the
 // banner: that is an alert about a previously working meter.
 export const isNoReadingsCarriedBySetupPath = (knownSingleHome: boolean): boolean => {
-  const powerStepVisible = state.activePanel === 'limits' && currentSetupJourney() === 'power';
+  const step = currentSetupJourney();
+  const powerStepVisible = state.activePanel === 'limits'
+    && (step === 'power' || (step === 'hardCap' && !hasReceivedSetupPower()));
   return (isCardOnScreen() || powerStepVisible) && isSetupStepOpen(readOpenPath(knownSingleHome), 'power');
 };
