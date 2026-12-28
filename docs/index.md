@@ -98,7 +98,7 @@ editLink: false
 
   ### Use more of your own solar with a home battery
 
-  With solar panels, PELS puts your surplus to work in hot water, heating or the car, even behind an inverter limited to zero export, and the Usage tab shows what your panels produced and what that saved you. Your devices and home battery get spare solar in your priority order. When your home needs help holding its power limit, PELS uses available battery power before turning down other devices.
+  With solar panels, PELS puts your surplus to work in hot water, heating or the car, even behind an inverter limited to zero export, and the Usage tab shows what your panels produced and what that saved you. Your devices and home battery get spare solar in your priority order. When your home needs help holding its power limit, PELS uses available battery power before turning down other devices. Enter an export price, and PELS weighs using your solar at home against sending it to the grid, also when that price is negative. A home battery can sell stored energy when it pays, if you turn that on.
 
   [Read the solar and home battery use case](./use-cases/homey-solar-home-battery.md) · [Solar and Self-Consumption](./solar.md) · [Solar accounting](./technical.md#solar-accounting)
 
@@ -116,6 +116,35 @@ editLink: false
 
   </section>
 
+
+  <section class="landing-section">
+
+  <p class="landing-section-kicker">Works with</p>
+
+  ## Chargers, home batteries and heating from different brands {#works-with .landing-section-title}
+
+  PELS works with devices you already have in Homey and coordinates them across brands.
+  {.landing-section-text}
+
+  ### EV chargers
+
+  PELS sets the charging current on chargers from Easee, Zaptec, Alfen, Peblar and Wallbox, and starts and stops charging on a Zappi. Tesla charging works too.
+
+  [Easee](./easee-ev-charger.md) · [Zaptec](./zaptec-ev-charger.md) · [Tesla](./tesla-charging.md) · [All supported chargers](./ev-charger.md)
+
+  ### Home batteries
+
+  PELS works with home batteries such as Sessy, Marstek Venus, Zendure, Huawei LUNA2000, Sigenergy and Anker SOLIX. The guide explains the setup.
+
+  [Connect a home battery](./use-cases/homey-solar-home-battery.md) · [Solar and Self-Consumption](./solar.md)
+
+  ### Heating and hot water
+
+  PELS manages heat pumps, thermostats, panel heaters, floor heating, ventilation and water heaters through their Homey apps.
+
+  [Hot water and heating in cheaper hours](./use-cases/homey-water-heater-cheap-hours.md) · [OSO water heater](./oso-water-heater.md)
+
+  </section>
 
   <section class="landing-section" id="quick-setup">
     <p class="landing-section-kicker">Get started</p>
