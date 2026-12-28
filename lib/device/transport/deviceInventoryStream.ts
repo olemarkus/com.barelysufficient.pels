@@ -19,6 +19,9 @@ type Boundary = 'none' | 'start' | 'after-colon' | 'key' | 'value';
 const whitespace = (char: string): boolean => char === ' ' || char === '\t' || char === '\r' || char === '\n';
 const invalidInventory = (): SyntaxError => new SyntaxError('Invalid JSON device inventory');
 
+const QUOTE_CODE = 34;
+const BACKSLASH_CODE = 92;
+
 /** Scan only collection structure. JSON.parse validates each key and each complete entry. */
 class CollectionScanner<Entry> {
   private state: State = 'root';
@@ -39,6 +42,10 @@ class CollectionScanner<Entry> {
   *read(chunk: string): Generator<Entry> {
     let start = this.state === 'key' || this.state === 'value' || this.state === 'scalar' ? 0 : -1;
     for (let index = 0; index < chunk.length; index += 1) {
+      if (this.inString) {
+        index = this.skipStringRun(chunk, index);
+        if (index === chunk.length) break;
+      }
       switch (this.scan(chunk.charAt(index))) {
         case 'start':
           start = index;
@@ -61,6 +68,18 @@ class CollectionScanner<Entry> {
       }
     }
     if (start >= 0 && start < chunk.length) this.parts.push(chunk.slice(start));
+  }
+
+  private skipStringRun(chunk: string, index: number): number {
+    if (this.escaped) return index;
+    // Keep the text for JSON.parse. Only quotes and escapes can change the scanner state here.
+    let end = index;
+    while (end < chunk.length) {
+      const code = chunk.charCodeAt(end);
+      if (code === QUOTE_CODE || code === BACKSLASH_CODE) break;
+      end += 1;
+    }
+    return end;
   }
 
   private scan(char: string): Boundary {
