@@ -13,6 +13,9 @@ type EvDepartureModeFieldProps = {
   onChange: (mode: EvDepartureMode) => void;
 };
 
+// Said on the unavailable choice itself, so the form carries no note about a
+// choice nobody opened. The full line stays for a saved choice that stopped working.
+const FINAL_CHARGE_UNAVAILABLE = 'Needs built-in current control from 6 A';
 const FINAL_CHARGE_REQUIREMENTS = 'Final charge near ready-by needs built-in current control with a 6 A minimum '
   + 'on a charger that does not share current. If Charging phases is available, choose Leave to charger.';
 
@@ -31,11 +34,12 @@ export const EvDepartureModeField = ({ mode, supportsPreheat, disabled, onChange
           <MdSelectOption key={value} value={value} displayText={label}
             disabled={value === 'preheat' && !canSelectPreheat}>
             <div slot="headline">{label}</div>
+            {value === 'preheat' && !supportsPreheat && <div slot="supporting-text">{FINAL_CHARGE_UNAVAILABLE}</div>}
           </MdSelectOption>
         ))}
       </MdFilledSelect>
       {hint && <small class="field__hint">{hint}</small>}
-      {!supportsPreheat && <small class="field__hint">{FINAL_CHARGE_REQUIREMENTS}</small>}
+      {mode === 'preheat' && !supportsPreheat && <small class="field__hint">{FINAL_CHARGE_REQUIREMENTS}</small>}
     </div>
   );
 };

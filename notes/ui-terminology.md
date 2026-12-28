@@ -3112,12 +3112,15 @@ settings. No tour-completed flag is persisted.
   pool, whose export latch outlasts a usage-history reset:
   `resolveHomeHasSolar`), that has not shown its first surplus is told it
   is waiting, not broken, in the review and in that page's header: `Solar
-  control appears once PELS sees your solar produce more than the home is
-  using.` The device cards say nothing about it, since the device page has no
-  solar control yet. The known way surplus stays hidden for good is a Flow that
+  control is available once PELS sees your solar produce more than the home is
+  using.` The device cards say nothing about it, since the device page's solar
+  switch does not work yet. The known way surplus stays hidden for good is a Flow that
   reports import without its sign, so a Flow home adds `Your Flow must send net
   import, negative when exporting.` to both, and the page header offers `Check
-  meter`. Setup never enables solar-only settings. The existing controls keep
+  meter`. In every home, a device page shows the solar switch its device would
+  use (owner ruling 2026-12-28), greyed out with one line under it naming what
+  the home still needs. The Solar surplus card is then closed when the page
+  opens, with `Not available yet` in its header. Setup never enables solar-only settings. The existing controls keep
   their eligibility checks and their opted-in escape hatch. Use the device's
   actual label: `Use solar surplus`, `Run on solar surplus`, `Charge on solar
   surplus`, or `Match solar surplus`. Put missing prerequisites beside the

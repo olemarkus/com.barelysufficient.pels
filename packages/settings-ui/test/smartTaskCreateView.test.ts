@@ -78,11 +78,13 @@ describe('EV charging time choices', () => {
     paint('80');
     expect(options().map((option) => option.value)).toEqual(['ordinary', 'latest', 'preheat']);
     expect(options().find((option) => option.value === 'preheat')?.disabled).toBe(true);
-    expect(root.textContent).toContain('Final charge near ready-by needs built-in current control');
+    expect(options().find((option) => option.value === 'preheat')?.textContent)
+      .toContain('Needs built-in current control from 6 A');
+    expect(root.querySelector('.field__hint')?.textContent ?? '').not.toContain('built-in current control');
 
     paint('80', { ...CHARGER, supportsDeparturePreheat: true });
     expect(options().find((option) => option.value === 'preheat')?.disabled).toBe(false);
-    expect(root.textContent).not.toContain('Final charge near ready-by needs built-in current control');
+    expect(root.textContent).not.toContain('built-in current control');
   });
 
   it('does not offer the battery-level scheduling modes for an energy goal', () => {

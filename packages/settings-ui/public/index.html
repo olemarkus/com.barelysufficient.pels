@@ -1309,10 +1309,12 @@
         </section>
 
         <section class="detail-section" id="device-detail-surplus-section">
-          <details class="settings-collapse detail-collapse" open>
+          <!-- Closed when the page opens while the home still needs something for solar
+               (deviceDetail/sectionSummaries.ts). -->
+          <details class="settings-collapse detail-collapse" id="device-detail-surplus-disclosure" open>
             <summary>
               <h3 class="section-title">Solar surplus</h3>
-              <span class="section-hint">Self-consume instead of exporting</span>
+              <span class="section-hint" id="device-detail-surplus-summary">Self-consume instead of exporting</span>
               <svg class="disclosure-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6-1.41-1.41z" fill="currentColor"/></svg>
             </summary>
             <div class="collapse-content">

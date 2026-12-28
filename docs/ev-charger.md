@@ -133,7 +133,8 @@ to match it by hand. When every selected car reports unplugged, the card asks fo
 since no match can come until a car reports its plug-in. In both cases the card offers
 **Confirm car**, which opens the charger's **Car** section, even while another reason
 holds the card. A confirmed car stays matched until the charger reports it is unplugged,
-even when the car's app reports it unplugged while charging is paused.
+even when the car's app reports it unplugged while charging is paused. If only one car charges here,
+turn on **Confirm at every plug-in** in the same section, and PELS uses that car every time the charger is plugged in.
 
 While any car is selected, PELS ignores the battery-reporting Flow, even before a match is available. It does not provide a fallback reading. Clear the car selection to return to the Flow.
 **Setup & recommendations** flags an enabled **Report battery level for charger** action for a charger with a selected car, so the ignored action can be removed or its Flow disabled when it is no longer needed. If no selected car has been matched to that charger yet, it instead suggests clearing the car selection so the Flow keeps working until the car shows as matched.
@@ -245,7 +246,7 @@ This section is only for a charger that is missing from the table under [Chargin
 
 Support for a new charger usually comes in an app update within a few days, and then it needs no Flow. Ask for it from PELS, so the request carries what Homey reports about the charger:
 
-- If the charger is not under **Settings → Devices**, choose **Request support** on the **Missing a device?** card at the end of that page and pick the charger.
+- If the charger is not under **Settings → Devices**, choose **Browse Homey devices** on the **Missing a device?** card at the end of that page and pick the charger.
 - If it is there, open it and choose **Report a problem** at the bottom of its page. Say which charger and Homey app it is, and that you want PELS to control its charging current.
 
 See [Missing a device?](/configuration#missing-a-device) and [Get help](/support).
@@ -284,7 +285,7 @@ When the reported value is amps, add `A` after the tag in the **matching** field
 
 | Problem | What to check |
 | --- | --- |
-| The charger is not listed in PELS | Confirm the charger is paired in Homey and choose **Refresh devices** under **Settings → Devices**. If it is still missing, choose **Request support** on the **Missing a device?** card there. |
+| The charger is not listed in PELS | Confirm the charger is paired in Homey and choose **Refresh devices** under **Settings → Devices**. If it is still missing, choose **Browse Homey devices** on the **Missing a device?** card there. |
 | The charging current never changes | For a charger in the table under [Charging-current setup](#charging-current-setup), open **Setup → Charging current** and finish it: the page must say **Built-in current control is selected**. For a charger PELS does not list, confirm it is managed, power-limit control is enabled, and PELS has live whole-home power data. |
 | The charger is on but the car does not charge | See [If your car does not start again after a pause](#if-your-car-does-not-start-again-after-a-pause). |
 | The charger receives the wrong current | Under **Manual**, check that the device uses the correct **EV 1-phase** or **EV 3-phase** model. Under **Automatic**, check the phase and current settings in the charger's own app. |

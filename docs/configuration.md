@@ -79,7 +79,7 @@ See [Smart Tasks](/smart-tasks) for behavior details and [Book Cheap Hours With 
 
 Choose **Use prices without a meter** under **Home control** (**Main home control** when you have meter areas) to follow prices, run Smart tasks and use [solar surplus](./solar.md#solar-without-a-whole-home-meter) without a whole-home reading. Switching an existing home pauses peak demand, grid import and main fuse limits and the daily budget. PELS keeps your settings. To use them again, connect the whole-home meter, wait for a fresh reading and choose **Use whole-home meter**.
 
-In metered homes, this page sets your peak demand target, grid import limit, main fuse and whole-home meter.
+In metered homes, this page sets your peak demand target, grid import limit, main fuse and whole-home meter. The limits show once PELS has its first whole-home power reading.
 
 ![PELS Limits and safety settings with grid-import and measured-peak controls, an 8 kW target and a 0.4 kW safety margin](/screenshots/settings/limits-safety.png)
 
@@ -398,7 +398,7 @@ When you remove a device from Homey, PELS clears its setup.
 
 ### Missing a device?
 
-**Missing a device?** is the last card on the Devices page. **Find another device** searches the devices in Homey that you can [set up](#add-a-device) yourself. The **Request support** button lists every device in Homey by zone, with a search field for name or zone. Each row shows the device type, **On Devices** when PELS already lists it, and **Can be set up** when you can add it. Tap any other device to send a device support request: describe the device and what PELS should do with it, and PELS sends the request through Homey with what Homey reports about the device (its type, its app and its capabilities) and the app's logs. Support for a new device usually comes in an app update within 1–2 days, depending on how complex the device is. To hear back, post in the PELS forum thread and quote the reference PELS shows after sending, or email the developer. On a Homey with no devices yet, the Devices page says `Homey has no devices yet. Add devices in Homey, and they show up here.` in place of this card.
+**Missing a device?** is the last card on the Devices page. **Find another device** searches the devices in Homey that you can [set up](#add-a-device) yourself. The **Browse Homey devices** button lists every device in Homey by zone, with a search field for name or zone. Each row shows the device type, **On Devices** when PELS already lists it, and **Can be set up** when you can add it. Tap any other device to send a device support request: describe the device and what PELS should do with it, and PELS sends the request through Homey with what Homey reports about the device (its type, its app and its capabilities) and the app's logs. Support for a new device usually comes in an app update within 1–2 days, depending on how complex the device is. To hear back, post in the PELS forum thread and quote the reference PELS shows after sending, or email the developer. On a Homey with no devices yet, the Devices page says `Homey has no devices yet. Add devices in Homey, and they show up here.` in place of this card.
 
 A device marked **On Devices** opens on Devices when tapped, where **Managed** turns on control. One marked **Can be set up** opens its setup. The meter PELS reads whole-home power from is marked **Whole-home meter** and opens **Power source**. The device step of the setup journey shows the same card.
 

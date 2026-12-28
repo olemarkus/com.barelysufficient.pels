@@ -23,7 +23,7 @@ const solarTile = (id: string, driver: string, values: Record<string, number | R
   )
 );
 
-const emma = () => solarTile('emma', 'huaweiwithemma', { [CHARGE]: -720 });
+const emma = () => solarTile('emma', 'huaweiwithemma', { [CHARGE]: 720 });
 const inverter = () => solarTile('inverter', 'huaweiwithbatt', { [CHARGE]: 0, [DISCHARGE]: 450 });
 
 const seed = async (...devices: HomeyDeviceLike[]) => {
@@ -72,7 +72,7 @@ describe('Huawei hybrid battery observations', () => {
 
   it('updates EMMA signed power and charge level from live reports', async () => {
     const transport = await seed(emma());
-    await emitCapability('emma', CHARGE, 520);
+    await emitCapability('emma', CHARGE, -520);
     await emitCapability('emma', 'measure_battery', 67);
 
     expect(transport.getSnapshotByDeviceId('emma~battery')).toMatchObject({

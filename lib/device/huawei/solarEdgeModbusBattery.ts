@@ -25,8 +25,8 @@ function reportsBattery(device: HomeyDeviceLike): boolean {
 function readBatteryPower(device: HomeyDeviceLike): HomeyDeviceLike['capabilitiesObj'][typeof POWER] {
   const charge = device.capabilitiesObj[CHARGE];
   if (!finite(charge?.value)) return undefined;
-  // EMMA reports signed power, positive while discharging.
-  if (isEmma(device)) return { ...charge, value: -charge.value || 0 };
+  // EMMA reports signed power, positive while charging.
+  if (isEmma(device)) return { ...charge, value: charge.value };
 
   // Each half is a nonnegative magnitude from one signed power sample.
   // A read between a direction change's two reports can contain two active halves.
@@ -64,7 +64,7 @@ function routeReport(device: HomeyDeviceLike, capabilityId: string, value: unkno
   if (capabilityId === SOC) return { deviceId, capabilityId, value };
   if (!finite(value)) return original;
   if (isEmma(device) && capabilityId === CHARGE) {
-    return { deviceId, capabilityId: POWER, value: -value || 0 };
+    return { deviceId, capabilityId: POWER, value };
   }
   // The inactive half also reports zero during a direction change. Only a
   // whole-device read can establish that both halves are zero.

@@ -18,7 +18,6 @@ import {
 import {
   findLatestDevice,
   resolveSolarProductionReadable,
-  resolveSurplusControlAvailable,
   state,
 } from '../state.ts';
 import { savePriceOptimizationPatch, SURPLUS_ONLY_PRICE_OPTIMIZATION_CONFIG } from './priceOptimizationPatch.ts';
@@ -28,6 +27,7 @@ import {
   type DeviceDetailControlMode,
 } from '../deviceKind.ts';
 import { resolveDeviceDetailControlState } from './controlState.ts';
+import { solarSetupMissingFor, surplusControlVisibleFor } from './solarAvailability.ts';
 import { allowsSolarControl } from './solarSurplus.ts';
 import { hasUsableSteppedLoadLadder } from '../../../../shared-domain/src/deviceControlProfiles.ts';
 import { vehicleChargingConsentMissing } from '../chargingSetupFacts.ts';
@@ -79,10 +79,11 @@ const resolveCopyKind = (device: SettingsUiDeviceDetailItem): SurplusTrackingCop
 // device keeps following its solar-surplus setting (owner ruling 2026-11-17,
 // `followsSurplusWhileWaiting`), as the note under the switch says.
 const applyTrackingDisabledState = (deviceId: string): void => {
+  const solarMissing = solarSetupMissingFor(deviceId);
   const powerLimitOff = !allowsSolarControl(deviceId);
-  if (deviceDetailSurplusTrackOpt) deviceDetailSurplusTrackOpt.disabled = powerLimitOff;
+  if (deviceDetailSurplusTrackOpt) deviceDetailSurplusTrackOpt.disabled = solarMissing || powerLimitOff;
   if (deviceDetailSurplusTrackPowerLimitHint) {
-    deviceDetailSurplusTrackPowerLimitHint.hidden = !powerLimitOff;
+    deviceDetailSurplusTrackPowerLimitHint.hidden = solarMissing || !powerLimitOff;
   }
 };
 
@@ -121,10 +122,8 @@ const syncChargingSetupNotice = (deviceId: string | null, show: boolean): void =
 };
 
 /**
- * Sync the "match solar surplus" toggle row for the open device. Shown when the
- * device is a fresh candidate (shape-valid AND the home has solar) OR is ALREADY
- * opted in — the same escape hatch the dump load has, so an opt-OUT stays
- * reachable if the solar device later disappears.
+ * Sync the "match solar surplus" toggle row for the open device: shown for the
+ * right kind of device, greyed out while the home still needs something for solar.
  *
  * One toggle is the whole control. What the device does when the surplus runs
  * out is not asked here: it stops, and where it parks is the answer the Power
@@ -139,7 +138,7 @@ export const setDeviceDetailSurplusTrackingControl = (
   const shape = deviceId !== null && isSurplusTrackingDeviceShape(device, controlState);
   const optedIn = deviceId !== null
     && state.priceOptimizationSettings[deviceId]?.surplusWilling === true;
-  const showRow = shape && (resolveSurplusControlAvailable() || optedIn);
+  const showRow = shape && surplusControlVisibleFor(deviceId);
   syncChargingSetupNotice(deviceId, showRow && optedIn);
   deviceDetailSurplusTrackRow.hidden = !showRow;
   if (!showRow || !deviceId || !device) {

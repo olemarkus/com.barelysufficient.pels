@@ -19,7 +19,7 @@ If Homey cannot send the report, PELS offers **Copy report** instead. Email the 
 
 ## A device is missing
 
-Search for it in **Find another device** on the **Missing a device?** card at the bottom of the Devices page. If you can set it up, choose **Set up**. Otherwise use **Request support** on the same card, and pick your device. PELS sends what Homey reports about it along with your description. See [Missing a device?](/configuration#missing-a-device) for details.
+Search for it in **Find another device** on the **Missing a device?** card at the bottom of the Devices page. If you can set it up, choose **Set up**. Otherwise use **Browse Homey devices** on the same card, and pick your device. PELS sends what Homey reports about it along with your description. See [Missing a device?](/configuration#missing-a-device) for details.
 
 ## A question or a feature idea
 

@@ -9917,6 +9917,11 @@ body:not(.pels-main-price-only) [data-awaiting-power-reading] #limits-meter-setu
   display: block;
 }
 
+/* The setup step's own header already says a reading is missing. */
+body:not(.pels-main-price-only) [data-setup-journey-panel="power"] #limits-meter-setup-note {
+  display: none;
+}
+
 .pels-main-price-only :is(#budget-panel, #usage-panel) > .meter-required-note {
   display: block;
 }
@@ -9931,6 +9936,11 @@ body:not(.pels-main-price-only) [data-awaiting-power-reading] #limits-meter-setu
 
 .uses-prices-only .device-price-only-note {
   display: block;
+}
+
+/* How surplus is estimated is of use once the home has solar to estimate from. */
+#device-detail-surplus-section:has(#device-detail-solar-pending-hint:not([hidden])) .device-price-only-note {
+  display: none;
 }
 
 /* Alerts: what PELS alerted the owner about in the last 7 days, newest first.

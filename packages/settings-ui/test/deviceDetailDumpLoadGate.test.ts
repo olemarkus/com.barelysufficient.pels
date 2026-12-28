@@ -175,18 +175,22 @@ describe('device detail "Run on solar surplus" (dump-load) gating', () => {
     vi.clearAllMocks();
   });
 
-  it('hides the row when the home has no tracked solar device', async () => {
+  it('greys the switch out and names what is missing in a home without solar', async () => {
     await openPanel({ hasManagedSolarDevice: false, device: buildBinaryDevice() });
-    expect(dumpLoadRow()?.hidden).toBe(true);
+    expect(dumpLoadRow()?.hidden).toBe(false);
+    expect(dumpLoadSwitch()?.disabled).toBe(true);
+    expect(document.querySelector('#device-detail-solar-pending-hint')?.textContent)
+      .toContain('use a whole-home meter that reports grid export');
   });
 
-  it('says solar control is on its way, in place of the row, before the first surplus', async () => {
+  it('says solar control is on its way, under the greyed switch, before the first surplus', async () => {
     const pendingHint = () => document.querySelector('#device-detail-solar-pending-hint') as HTMLElement | null;
     await openPanel({ hasManagedSolarDevice: true, surplusPoolReachable: false, device: buildBinaryDevice() });
-    expect(dumpLoadRow()?.hidden).toBe(true);
+    expect(dumpLoadRow()?.hidden).toBe(false);
+    expect(dumpLoadSwitch()?.disabled).toBe(true);
     expect(pendingHint()?.hidden).toBe(false);
     expect(pendingHint()?.textContent)
-      .toBe('Solar control appears once PELS sees your solar produce more than the home is using.');
+      .toBe('Solar control is available once PELS sees your solar produce more than the home is using.');
   });
 
   it.each([['flow', true], ['__pels_power_source_unset__', false]] as const)(
@@ -207,11 +211,11 @@ describe('device detail "Run on solar surplus" (dump-load) gating', () => {
     expect(hint?.hidden).toBe(true);
   });
 
-  it('explains how to use solar before detecting it and removes the hint once the row is offered', async () => {
+  it('shows one missing prerequisite at a time, and none once the switch works', async () => {
     const pendingHint = () => document.querySelector('#device-detail-solar-pending-hint') as HTMLElement | null;
-    await openPanel({ hasManagedSolarDevice: false, device: buildBinaryDevice() });
+    await openPanel({ hasManagedSolarDevice: false, device: buildBinaryDevice(), controllable: false });
     expect(pendingHint()?.hidden).toBe(false);
-    expect(pendingHint()?.textContent).toContain('use a whole-home meter that reports grid export');
+    expect(dumpLoadPowerLimitHint()?.hidden).toBe(true);
     await openPanel({ hasManagedSolarDevice: true, device: buildBinaryDevice() });
     expect(dumpLoadRow()?.hidden).toBe(false);
     expect(pendingHint()?.hidden).toBe(true);
@@ -291,7 +295,7 @@ describe('device detail "Run on solar surplus" (dump-load) gating', () => {
     expect(dumpLoadSwitch()?.disabled).toBe(false);
   });
 
-  it('hides the row on a solar home whose surplus pool can never open', async () => {
+  it('greys the switch out on a solar home whose surplus pool cannot open', async () => {
     // Solar present, but no surplus can ever be allocated — the flow install
     // whose Flow predates signed watts. The runtime declines the posture, so
     // the toggle must decline with it.
@@ -300,7 +304,8 @@ describe('device detail "Run on solar surplus" (dump-load) gating', () => {
       surplusPoolReachable: false,
       device: buildBinaryDevice(),
     });
-    expect(dumpLoadRow()?.hidden).toBe(true);
+    expect(dumpLoadRow()?.hidden).toBe(false);
+    expect(dumpLoadSwitch()?.disabled).toBe(true);
   });
 
   it('keeps the row visible for an already opted-in device so the setting can be cleared', async () => {
@@ -316,9 +321,10 @@ describe('device detail "Run on solar surplus" (dump-load) gating', () => {
     expect(dumpLoadRow()?.hidden).toBe(false);
   });
 
-  it('still hides the row for a non-opted-in device when the solar device disappears', async () => {
+  it('greys the switch out for a non-opted-in device when the solar device disappears', async () => {
     await openPanel({ hasManagedSolarDevice: false, device: buildBinaryDevice() });
-    expect(dumpLoadRow()?.hidden).toBe(true);
+    expect(dumpLoadRow()?.hidden).toBe(false);
+    expect(dumpLoadSwitch()?.disabled).toBe(true);
   });
 
   it('keeps the switch usable while the device has an active smart task', async () => {

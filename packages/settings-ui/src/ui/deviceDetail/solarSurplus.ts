@@ -21,7 +21,6 @@ import {
 import { isEvDevice } from '../../../../shared-domain/src/commandableNow.ts';
 import { DEFAULT_SURPLUS_LIFT_C } from '../../../../shared-domain/src/settings/priceOptimization.ts';
 import { findLatestDevice,
-  resolveSurplusControlAvailable,
   resolveManagedState,
   state,
   defaultPriceOptimizationConfig } from '../state.ts';
@@ -29,6 +28,7 @@ import { savePriceOptimizationPatch, SURPLUS_ONLY_PRICE_OPTIMIZATION_CONFIG } fr
 import { resolveDeviceDetailControlMode } from '../deviceKind.ts';
 import { isPriceOnlyDevice } from '../operatingMode.ts';
 import { resolveDeviceDetailControlState } from './controlState.ts';
+import { isSurplusOptedIn, solarSetupMissingFor, surplusControlVisibleFor } from './solarAvailability.ts';
 
 const SURPLUS_SAVE_FAILED = 'Failed to save solar surplus settings';
 
@@ -51,23 +51,9 @@ export const setDeviceDetailSurplusValues = (deviceId: string) => {
   }
 };
 
-/**
- * Whether the "Use solar surplus" control may be shown for a device: the home's
- * surplus pool must be able to open at all, OR the device is already opted in.
- *
- * The escape hatch mirrors the binary sibling below. Without it, an install
- * that opted in before the pool-reachability gate existed keeps a live stored
- * setting with no surface to see or clear it.
- */
-export const surplusControlVisibleFor = (deviceId: string): boolean => (
-  resolveSurplusControlAvailable()
-  || state.priceOptimizationSettings[deviceId]?.surplusWilling === true
-);
-
 // Why the solar lift cannot apply right now, while it may: the switch is
-// disabled and, if it is on, its boost field is too. Only kind- or
-// home-inapplicable states (no temperature target, or no surplus pool to opt
-// into) hide the block.
+// disabled and, if it is on, its boost field is too. Only a device without a
+// temperature target hides the block.
 const resolveSurplusGateHint = (
   canControlTemperature: boolean,
   disabledHint: string,
@@ -84,8 +70,8 @@ const resolveSurplusGateHint = (
  * The Solar surplus card holds every solar switch the page offers: Use solar
  * surplus on a temperature device, Run on solar surplus on an on/off device,
  * Match solar surplus on a stepped or continuous one (an EV charger keeps that
- * one in its Charging card), and the note that stands in for them while solar
- * is on its way. Runs after those rows are synced; the card shows while any of
+ * one in its Charging card), and the note on what the home still needs for
+ * them. Runs after those rows are synced; the card shows while any of
  * them does.
  */
 export const updateSurplusSectionVisibility = (device: SettingsUiDeviceDetailItem | null) => {
@@ -97,9 +83,7 @@ export const updateSurplusSectionVisibility = (device: SettingsUiDeviceDetailIte
 };
 
 // The temperature lift: its switch, explanation and boost field. Shown only for
-// a temperature device the home's surplus pool can reach, or one already opted
-// in, so an install that opted in before the pool gate existed can still see
-// and clear its setting. Returns whether it shows.
+// a temperature device. Returns whether it shows.
 const syncSurplusTemperatureBlock = (device: SettingsUiDeviceDetailItem | null): boolean => {
   if (!deviceDetailSurplusOpt) return false;
   const offered = device ? surplusControlVisibleFor(device.id) : false;
@@ -216,19 +200,21 @@ export const allowsSolarControl = (deviceId: string): boolean => (
 );
 
 /**
- * Sync the "Run on solar surplus" row for the open device. Shown when the device
- * is a fresh candidate (shape-valid AND the home has solar) OR is ALREADY opted
- * in — so the opt-OUT stays reachable even if the solar device later disappears.
- * The switch reflects the persisted `surplusWilling`, and is disabled — with a
+ * Sync the "Run on solar surplus" row for the open device, shown for the right
+ * kind of device. The switch reflects the persisted `surplusWilling`, and is disabled — with a
  * visible "why" hint — while the device's Power-limit control is off (the
  * posture would be inert at runtime; recourse is right above in the same
  * cluster). A Smart task does not lock it: between the periods the task books,
  * the device keeps running on surplus (owner ruling 2026-11-17).
+ * While the home still needs something for solar, the note under it says that first.
  */
 const applyDumpLoadDisabledState = (deviceId: string): void => {
+  const solarMissing = solarSetupMissingFor(deviceId);
   const powerLimitOff = !allowsSolarControl(deviceId);
-  if (deviceDetailDumpLoadOpt) deviceDetailDumpLoadOpt.disabled = powerLimitOff;
-  if (deviceDetailDumpLoadPowerLimitHint) deviceDetailDumpLoadPowerLimitHint.hidden = !powerLimitOff;
+  if (deviceDetailDumpLoadOpt) deviceDetailDumpLoadOpt.disabled = solarMissing || powerLimitOff;
+  if (deviceDetailDumpLoadPowerLimitHint) {
+    deviceDetailDumpLoadPowerLimitHint.hidden = solarMissing || !powerLimitOff;
+  }
 };
 
 const hideDumpLoadRow = (): void => {
@@ -246,21 +232,13 @@ export const setDeviceDetailDumpLoadControl = (
   if (!deviceDetailDumpLoadRow || !deviceDetailDumpLoadOpt) return;
   const controlState = resolveDeviceDetailControlState(device, deviceId ?? '');
   const shape = deviceId !== null && isDumpLoadDeviceShape(device, controlState);
-  const optedIn = deviceId !== null
-    && state.priceOptimizationSettings[deviceId]?.surplusWilling === true;
-  // Matching the temperature surplus/boost gate: the home's surplus pool must be
-  // reachable (`resolveSurplusControlAvailable`). Escape hatch: keep the row
-  // visible whenever the device is opted in, regardless of that signal, so the
-  // user can always turn it back off — which matters more here than it used to,
-  // since an install that opted in before the pool-reachability gate existed
-  // needs a way to see and clear the setting.
-  const showRow = shape && (resolveSurplusControlAvailable() || optedIn);
+  const showRow = shape && surplusControlVisibleFor(deviceId);
   deviceDetailDumpLoadRow.hidden = !showRow;
   if (!showRow || !deviceId) {
     hideDumpLoadRow();
     return;
   }
-  deviceDetailDumpLoadOpt.selected = optedIn;
+  deviceDetailDumpLoadOpt.selected = isSurplusOptedIn(deviceId);
   applyDumpLoadDisabledState(deviceId);
 };
 

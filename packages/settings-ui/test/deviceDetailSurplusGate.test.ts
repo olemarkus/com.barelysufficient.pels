@@ -36,6 +36,7 @@ const buildDom = () => {
         <md-switch id="device-detail-controllable"></md-switch>
         <md-switch id="device-detail-price-opt"></md-switch>
         <section id="device-detail-surplus-section" style="display:none">
+          <details id="device-detail-surplus-disclosure" open><summary id="device-detail-surplus-summary"></summary></details>
           <div class="md-switch-row" id="device-detail-surplus-opt-row" hidden>
             <md-switch id="device-detail-surplus-opt"></md-switch>
           </div>
@@ -110,6 +111,7 @@ const openPanel = async (params: {
   const { state, defaultPriceOptimizationConfig } = await import('../src/ui/state.ts');
 
   state.latestDevices = [params.device];
+  state.devicesLoaded = true;
   state.managedMap = { 'heater-1': true };
   state.controllableMap = { 'heater-1': true };
   state.budgetExemptMap = {};
@@ -132,6 +134,7 @@ const openPanel = async (params: {
 };
 
 const surplusRow = () => document.querySelector('#device-detail-surplus-opt-row') as HTMLElement | null;
+const surplusSwitch = () => document.querySelector('#device-detail-surplus-opt') as (HTMLElement & { disabled?: boolean }) | null;
 const surplusSection = () => document.querySelector('#device-detail-surplus-section') as HTMLElement | null;
 
 describe('device detail "Use solar surplus" gating', () => {
@@ -145,9 +148,12 @@ describe('device detail "Use solar surplus" gating', () => {
     vi.clearAllMocks();
   });
 
-  it('hides the surplus row when the home has no tracked solar device', async () => {
+  it('greys out the surplus switch when the home has no solar', async () => {
     await openPanel({ hasManagedSolarDevice: false, device: buildDevice() });
-    expect(surplusRow()?.hidden).toBe(true);
+    expect(surplusRow()?.hidden).toBe(false);
+    expect(surplusSwitch()?.disabled).toBe(true);
+    expect((document.getElementById('device-detail-surplus-disclosure') as HTMLDetailsElement).open).toBe(false);
+    expect(document.getElementById('device-detail-surplus-summary')?.textContent).toBe('Not available yet');
   });
 
   it('shows the surplus row on a managed temperature device when solar is present', async () => {
@@ -230,7 +236,7 @@ describe('device detail "Use solar surplus" gating', () => {
     expect(surplusSection()?.style.display).toBe('block');
   });
 
-  it('hides the row on a solar home whose surplus pool can never open', async () => {
+  it('greys out the switch on a solar home whose surplus pool cannot open', async () => {
     // Solar on the roof, but the whole-home net never goes negative — the state
     // every flow install whose Flow predates signed watts is in. The runtime
     // declines the `surplusOnly` posture there, so offering the toggle would
@@ -240,6 +246,7 @@ describe('device detail "Use solar surplus" gating', () => {
       surplusPoolReachable: false,
       device: buildDevice(),
     });
-    expect(surplusRow()?.hidden).toBe(true);
+    expect(surplusRow()?.hidden).toBe(false);
+    expect(surplusSwitch()?.disabled).toBe(true);
   });
 });

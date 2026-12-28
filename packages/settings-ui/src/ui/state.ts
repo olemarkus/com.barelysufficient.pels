@@ -414,7 +414,7 @@ export const resolveSolarSurplusPending = (): boolean => (
 
 // Worded like the solar suggestion, so it holds for a home that curtails instead
 // of exporting. Setup and the device page both say it.
-export const SOLAR_SURPLUS_PENDING = 'Solar control appears once PELS sees your solar produce more than '
+export const SOLAR_SURPLUS_PENDING = 'Solar control is available once PELS sees your solar produce more than '
   + 'the home is using.';
 
 // Flow meters must preserve the export sign for the first surplus to be seen.
@@ -430,6 +430,6 @@ export const resolveMissingSolarSurplusNote = (withoutMeter: boolean, usesFlowMe
   }
   if (resolveHomeHasSolar()) return resolveSolarSurplusPendingNote(usesFlowMeter);
   const note = 'If you have solar, use a whole-home meter that reports grid export. '
-    + 'Solar control appears once PELS sees export.';
+    + 'Solar control is available once PELS sees export.';
   return usesFlowMeter ? `${note} Your Flow must send net import, negative when exporting.` : note;
 };
