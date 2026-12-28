@@ -1,6 +1,9 @@
 import { render } from 'preact';
 import { settingsPowerSourceSelect } from './dom.ts';
-import { resolveSolarSurplusPending, resolveSolarSurplusPendingNote } from './state.ts';
+import {
+  resolveMissingSolarSurplusNote, resolveSolarSurplusPending, resolveSurplusControlAvailable, state,
+} from './state.ts';
+import { isMainPriceOnly } from './operatingMode.ts';
 import { dispatchOpenDeviceDetail } from './cardActivation.ts';
 import { buildDeadlineHref, followDeadlineHref } from './deadlineUrls.ts';
 import { retrySetupDeviceReads } from './setupDevices.ts';
@@ -31,9 +34,11 @@ export const setupGoalsHeaderDetail = (): string => {
     : 'Optional. You can change each choice later on its device page.';
   const source = choices.state === 'ready' && choices.hasActions && choices.priceSource !== null
     ? ` PELS uses your prices from ${choices.priceSource}.` : '';
-  if (!resolveSolarSurplusPending()) return `${intro}${source}`;
-  const solar = resolveSolarSurplusPendingNote(settingsPowerSourceSelect?.value === 'flow');
-  const meanwhile = readSetupIntent() === 'solar' && choices.state === 'ready' && choices.hasActions
+  const wantsSolar = readSetupIntent() === 'solar';
+  const solarMissing = wantsSolar && state.devicesLoaded && !resolveSurplusControlAvailable();
+  if (!solarMissing && !resolveSolarSurplusPending()) return `${intro}${source}`;
+  const solar = resolveMissingSolarSurplusNote(isMainPriceOnly(), settingsPowerSourceSelect?.value === 'flow');
+  const meanwhile = wantsSolar && choices.state === 'ready' && choices.hasActions
     ? ' You can set up a Smart task, Price-based control or a battery plan below where offered.' : '';
   return `${intro}${source} ${solar}${meanwhile}`;
 };

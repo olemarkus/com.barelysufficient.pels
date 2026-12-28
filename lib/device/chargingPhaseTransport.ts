@@ -1,4 +1,4 @@
-import type { ChargingPhaseCount } from '../../packages/contracts/src/chargingPhases';
+import type { ChargingPhaseCount, ChargingPhaseReading } from '../../packages/contracts/src/chargingPhases';
 import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
 import type { ChargingPhaseEnvelope, ChargingPhasePoint } from '../../packages/planner-types/src/chargingPhases';
 import type { ChargingPhaseCommand, ChargingPhaseDevice } from '../ports/chargingPhases';
@@ -117,6 +117,11 @@ export class ChargingPhaseTransport {
       const read = this.readDevice(device);
       return read ? [read] : [];
     });
+  }
+
+  readMissingReadings(deviceId: string): readonly ChargingPhaseReading[] {
+    const raw = this.snapshots.getLastAcceptedRawDevice(deviceId);
+    return (raw && this.binding(raw)?.missingReadings(raw)) ?? [];
   }
 
   private readDevice(device: HomeyDeviceLike): ChargingPhaseDevice | undefined {

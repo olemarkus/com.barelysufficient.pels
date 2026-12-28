@@ -57,6 +57,20 @@ function harness(
 describe('charging phase transport', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it('distinguishes missing observations on a recognized charger from devices without phase control', () => {
+    const { raw, transport } = harness();
+    expect(transport.readMissingReadings(raw.id)).toEqual([]);
+    raw.capabilitiesObj.peblar_force_1_phase = { value: false };
+    raw.capabilitiesObj.peblar_power_l2 = cap(Number.NaN);
+    expect(transport.readMissingReadings(raw.id)).toEqual(['phase_setting', 'phase_power']);
+    expect(transport.readDevices()).toEqual([]);
+    raw.capabilitiesObj.peblar_force_1_phase = cap(false);
+    raw.capabilitiesObj.peblar_power_l2 = cap(0);
+    expect(transport.readMissingReadings(raw.id)).toEqual([]);
+    expect(transport.readDevices()).toHaveLength(1);
+    expect(transport.readMissingReadings('other-device')).toEqual([]);
+  });
+
   it.each(['all', 'L1', undefined] as const)('preserves legacy %s geometry without phase opt-in', (connection) => {
     const { raw, transport, leaveToCharger } = harness('ev_charger_1_phase', connection ?? null);
     leaveToCharger();

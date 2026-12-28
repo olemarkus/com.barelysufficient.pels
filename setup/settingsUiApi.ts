@@ -1,4 +1,4 @@
-import { readSettingsUiPhaseFootprint } from './settingsUiPhaseFootprint';
+import { readSettingsUiChargingPhases, readSettingsUiPhaseFootprint } from './settingsUiPhaseFootprint';
 import { projectPhaseLoadForUi } from '../lib/power/phaseReading';
 import type Homey from 'homey';
 import type {
@@ -263,7 +263,7 @@ const buildSettingsUiDeviceList = (
     const stateOfCharge = resolveStateOfCharge(device, readObservedStateOfCharge(observed));
     return {
       ...device,
-      ...(host.planService ? { chargingPhaseControl: host.planService.readChargingPhaseControl(device.id) } : {}),
+      ...readSettingsUiChargingPhases(host, device),
       // Two absences are deliberately no-ops rather than writes, because neither
       // is a reading PELS took: a device with no projection entry keeps its
       // stored snapshot (permanent for an unmanaged PICKER row, which the

@@ -13,23 +13,29 @@ type EvDepartureModeFieldProps = {
   onChange: (mode: EvDepartureMode) => void;
 };
 
+const FINAL_CHARGE_REQUIREMENTS = 'Final charge near ready-by needs built-in current control with a 6 A minimum '
+  + 'on a charger that does not share current. If Charging phases is available, choose Leave to charger.';
+
 export const EvDepartureModeField = ({ mode, supportsPreheat, disabled, onChange }: EvDepartureModeFieldProps) => {
-  const options = EV_DEPARTURE_MODE_OPTIONS.filter(([id]) => id !== 'preheat' || supportsPreheat || mode === 'preheat');
+  const canSelectPreheat = supportsPreheat || mode === 'preheat';
   const hint = mode === null ? null : getEvDepartureModeHint(mode, supportsPreheat);
   return (
     <div class="field">
       <MdFilledSelect label={EV_DEPARTURE_MODE_LABEL} value={mode ?? ''} disabled={disabled} onChange={(event: Event) => {
         const value = (event.currentTarget as HTMLElement & { value: string }).value;
-        const option = options.find(([id]) => id === value);
+        if (value === 'preheat' && !canSelectPreheat) return;
+        const option = EV_DEPARTURE_MODE_OPTIONS.find(([id]) => id === value);
         if (option) onChange(option[0]);
       }}>
-        {options.map(([value, label]) => (
-          <MdSelectOption key={value} value={value} displayText={label}>
+        {EV_DEPARTURE_MODE_OPTIONS.map(([value, label]) => (
+          <MdSelectOption key={value} value={value} displayText={label}
+            disabled={value === 'preheat' && !canSelectPreheat}>
             <div slot="headline">{label}</div>
           </MdSelectOption>
         ))}
       </MdFilledSelect>
       {hint && <small class="field__hint">{hint}</small>}
+      {!supportsPreheat && <small class="field__hint">{FINAL_CHARGE_REQUIREMENTS}</small>}
     </div>
   );
 };

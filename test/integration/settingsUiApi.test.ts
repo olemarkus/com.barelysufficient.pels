@@ -480,6 +480,20 @@ describe('settingsUiApi', () => {
       .toBeUndefined();
   });
 
+  it('carries missing phase readings before a charger can be admitted for phase control', () => {
+    const homey = createHomey({ latestDevicesOverride: [
+      { id: 'phase-charger', name: 'Charger', isEvCharger: true },
+      { id: 'other-charger', name: 'Other charger', isEvCharger: true },
+    ] });
+    Object.assign(homey.app.deviceManager!, {
+      readMissingChargingPhaseReadings: (deviceId: string) => deviceId === 'phase-charger' ? ['phase_power'] : [],
+    });
+
+    const { devices } = getSettingsUiDevicesPayload({ homey: homey as never });
+    expect(devices.find(({ id }) => id === 'phase-charger')?.missingChargingPhaseReadings).toEqual(['phase_power']);
+    expect(devices.find(({ id }) => id === 'other-charger')?.missingChargingPhaseReadings).toBeUndefined();
+  });
+
   it('serves the running Main simulation posture even when its setting is absent', () => {
     const homey = createHomey({
       capacityDryRun: false,

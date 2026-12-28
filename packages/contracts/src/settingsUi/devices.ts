@@ -29,6 +29,8 @@ export type SettingsUiDeviceSnapshot = DecoratedDeviceSnapshot & ObservedStateOf
     /** The device's own active mode and demand direction. The mode may have no saved target. */
     activeModeTemperature?: { targetC?: number; direction: ThermalDirection };
     chargingPhaseControl?: import('../chargingPhases.js').ChargingPhaseRead;
+    /** Present when a recognized phase-control integration is missing required observations. */
+    missingChargingPhaseReadings?: readonly import('../chargingPhases.js').ChargingPhaseReading[];
     /**
      * Present while PELS's level commands for this stepped device have drawn no
      * report of any level, in a row, as many times as makes its card say the

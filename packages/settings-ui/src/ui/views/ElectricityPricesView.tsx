@@ -138,12 +138,7 @@ export type ElectricityPricesViewProps = {
   /** The Norway settings the owner can confirm together. */
   priceSetupOffer: PriceSetupOffer;
   priceAreaConflict: PriceAreaConflict | null;
-  // Export (feed-in) price section. Prosumer-gated by the orchestrator: shown
-  // when the home has a managed solar device OR export pricing is already on
-  // (never strand an enabled user behind the gate).
-  showExportSection: boolean;
-  // Solar forecast source section. Solar-gated like the export section, plus
-  // shown whenever a non-default source is already stored (never strand it).
+  // Solar forecast source section, kept visible when a source is already chosen.
   showSolarForecastSection: boolean;
 };
 
@@ -1106,7 +1101,7 @@ const ExportPriceForm = ({ config, handlers, inverterControl }: ElectricityPrice
     >
       <h3 class="pels-text-card-title">{EXPORT_PRICE_LABEL}</h3>
       <p class="muted">
-        What you’re paid for power you send to the grid. Check what your power company pays you.
+        If you send power to the grid, check what your power company pays you.
         PELS uses it to plan your solar and battery, and the Budget tab shows it while this is on.
       </p>
       {powerhourOffered && (
@@ -1363,7 +1358,7 @@ const ElectricityPricesRoot = (props: ElectricityPricesViewProps) => {
     {setup && showSetupPrice && <LiveSummaryCard config={setupPriceConfig} />}
     {!setup && <>
       {props.showSolarForecastSection && <SolarForecastForm config={props.config} handlers={props.handlers} />}
-      {props.showExportSection && <ExportPriceForm {...props} />}
+      <ExportPriceForm {...props} />
       <ThresholdForm config={props.config} handlers={props.handlers} />
       <PriceAwareDevicesLink />
     </>}

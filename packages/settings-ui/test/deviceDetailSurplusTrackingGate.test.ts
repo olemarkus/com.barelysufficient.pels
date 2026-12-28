@@ -40,8 +40,8 @@ const buildDom = () => {
           <md-switch id="device-detail-surplus-grid-opt"></md-switch>
           <span id="device-detail-surplus-grid-label"></span>
           <small id="device-detail-surplus-grid-hint"></small>
-          <small id="device-detail-surplus-grid-unreadable-hint" hidden></small>
         </div>
+        <small id="device-detail-surplus-grid-unreadable-hint" hidden></small>
         <div id="device-detail-expected-power-row">
           <input id="device-detail-expected-power">
           <small id="device-detail-expected-power-source"></small>
@@ -373,8 +373,10 @@ describe('device detail solar-surplus tracking gating', () => {
 
   describe('Charge from the grid when the panels stop', () => {
     it('stays hidden while "Charge on solar surplus" is off', async () => {
-      await openPanel({ device: buildCharger() });
+      await openPanel({ device: buildCharger(), hasSolarDevice: false });
       expect(gridRow()?.hidden).toBe(true);
+      expect((document.querySelector('#device-detail-surplus-grid-unreadable-hint') as HTMLElement).hidden)
+        .toBe(true);
     });
 
     it('shows under "Charge on solar surplus" once it is on, with the saved choice', async () => {
@@ -388,10 +390,15 @@ describe('device detail solar-surplus tracking gating', () => {
         .toBe(true);
     });
 
-    it('is not offered where no solar device in Homey reports production', async () => {
+    it('shows the disabled switch and setup hint without a solar production device', async () => {
       await openPanel({ device: buildCharger(), surplusWilling: true, hasSolarDevice: false });
       expect(trackRow()?.hidden).toBe(false);
-      expect(gridRow()?.hidden).toBe(true);
+      expect(gridRow()?.hidden).toBe(false);
+      expect(gridSwitch()?.selected).toBe(false);
+      expect(gridSwitch()?.disabled).toBe(true);
+      const hint = document.querySelector('#device-detail-surplus-grid-unreadable-hint') as HTMLElement;
+      expect(hint.hidden).toBe(false);
+      expect(hint.textContent).toContain('Add your solar panels or inverter to Homey');
     });
 
     it('stays visible there once on, and says what it waits for', async () => {
@@ -400,6 +407,7 @@ describe('device detail solar-surplus tracking gating', () => {
       });
       expect(gridRow()?.hidden).toBe(false);
       expect(gridSwitch()?.selected).toBe(true);
+      expect(gridSwitch()?.disabled).toBe(false);
       const hint = document.querySelector('#device-detail-surplus-grid-unreadable-hint') as HTMLElement;
       expect(hint.hidden).toBe(false);
       expect(hint.textContent).toContain('Until then, it waits for surplus.');

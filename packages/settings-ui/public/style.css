@@ -9924,6 +9924,7 @@ body:not(.pels-main-price-only) [data-awaiting-power-reading] #limits-meter-setu
 .device-price-only-note,
 /* Without a meter the Power section only says where the device's power comes from. */
 .uses-prices-only #device-detail-shedding-section .collapse-content > :not([data-without-meter]),
+.uses-prices-only #device-detail-surplus-grid-unreadable-hint,
 .uses-prices-only :is(#device-detail-budget-exempt-row, #device-detail-electrical-connection-row, #device-detail-controllable-row, #device-detail-surplus-grid-row) {
   display: none;
 }

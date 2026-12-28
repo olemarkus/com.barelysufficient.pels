@@ -85,7 +85,6 @@ const buildProps = (
   norwayChoices: { kind: 'unknown' },
   priceSetupOffer: { kind: 'none' },
   priceAreaConflict: null,
-  showExportSection: false,
   showSolarForecastSection: false,
   ...overrides,
 });
@@ -243,18 +242,13 @@ describe('ElectricityPricesView', () => {
   describe('export price section', () => {
     const mountView = (
       config: Partial<PriceConfigState>,
-      overrides: Partial<ElectricityPricesViewProps> = { showExportSection: true },
+      overrides: Partial<ElectricityPricesViewProps> = {},
     ) => {
       const mount = document.createElement('div');
       document.body.appendChild(mount);
       renderElectricityPricesView(mount, buildProps(config, overrides));
       return mount;
     };
-
-    it('renders no export section when the prosumer gate is off', () => {
-      const mount = mountView({}, { showExportSection: false });
-      expect(mount.querySelector('#electricity-prices-export-section')).toBeNull();
-    });
 
     it('offers no export source choice where the price source publishes no feed-in price', () => {
       // Only Homey Energy and Power by the Hour publish one, so anywhere else
@@ -333,7 +327,7 @@ describe('ElectricityPricesView', () => {
         document.body.appendChild(mount);
         renderElectricityPricesView(mount, buildProps(
           { ...POWERHOUR_READY, exportPriceEnabled: false },
-          { showExportSection: true, handlers: buildHandlers({ onUsePowerhourForExport }) },
+          { handlers: buildHandlers({ onUsePowerhourForExport }) },
         ));
         expect(mount.querySelector('#electricity-prices-export-powerhour')?.textContent)
           .toContain('export price that follows the market price');
@@ -437,7 +431,6 @@ describe('ElectricityPricesView', () => {
       const onExportSpotFactorChange = vi.fn();
       const onExportFixedChange = vi.fn();
       const mount = mountView({ exportPriceEnabled: true }, {
-        showExportSection: true,
         handlers: buildHandlers({ onExportEnabledChange, onExportSpotFactorChange, onExportFixedChange }),
       });
 
@@ -1234,7 +1227,6 @@ describe('ElectricityPricesView, focused setup', () => {
       sourceAssumption: { kind: 'assumed', reason: 'in_norway' },
       norwayChoices: unchosen,
       priceSetupOffer: offer,
-      showExportSection: true,
       showSolarForecastSection: true,
       ...overrides,
     }));

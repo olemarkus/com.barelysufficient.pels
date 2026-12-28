@@ -256,7 +256,7 @@ PELS also stops commanding a battery that stops responding. A battery that moves
 
 ## Export pricing
 
-PELS lets you tell it what exported power is worth to you, so its solar and battery plans weigh using your solar at home against sending it to the grid. Under **Settings > Electricity prices**, turn on **"Use an export price"** (the section appears once PELS can see your solar, meaning a managed solar device reports production or your meter has recorded about a kilowatt-hour of grid export, or once you have a home battery PELS can drive, and stays visible if you already have an export price configured).
+PELS lets you tell it what exported power is worth to you, so its solar and battery plans weigh using your solar at home against sending it to the grid. Under **Settings > Electricity prices**, turn on **Use an export price**. You can set your export price before your meter reports its first export.
 
 If your electricity prices come from **Homey Energy** or **Power by the Hour**, you can then set **Where the price comes from**:
 

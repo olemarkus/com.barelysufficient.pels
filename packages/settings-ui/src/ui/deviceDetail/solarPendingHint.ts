@@ -1,10 +1,12 @@
+import { MAIN_HOME_ID } from '../../../../shared-domain/src/settings/settingsKeys.ts';
 import {
   deviceDetailDumpLoadRow, deviceDetailSolarPendingHint, deviceDetailSurplusOptRow,
   deviceDetailSurplusTrackRow, settingsPowerSourceSelect,
 } from '../dom.ts';
 import type { SettingsUiDeviceDetailItem } from '../deviceUtils.ts';
+import { getHomeIdForUiDevice } from '../homeScopeMembership.ts';
 import { isPriceOnlyDevice } from '../operatingMode.ts';
-import { resolveSolarSurplusPending, resolveSolarSurplusPendingNote } from '../state.ts';
+import { resolveMissingSolarSurplusNote, resolveSurplusControlAvailable, state } from '../state.ts';
 import { resolveDeviceDetailControlState } from './controlState.ts';
 import { isDumpLoadDeviceShape, setDeviceDetailDumpLoadControl } from './solarSurplus.ts';
 import { isSurplusTrackingDeviceShape, setDeviceDetailSurplusTrackingControl } from './solarSurplusTracking.ts';
@@ -21,9 +23,8 @@ export const syncDeviceDetailSolarRows = (
 
 /**
  * The solar rows stay hidden until the home's surplus pool can open, because a
- * switch there could not do anything yet. A device that could use solar, in a
- * home whose solar has not yet produced more than it uses, says so in their
- * place instead of showing nothing. Runs after the three rows are synced.
+ * switch there could not do anything yet. Show the missing prerequisite for a
+ * device that could use solar, including before the home has recorded export.
  */
 const setDeviceDetailSolarPendingHint = (
   deviceId: string | null,
@@ -38,9 +39,10 @@ const setDeviceDetailSolarPendingHint = (
   );
   const rowShown = [deviceDetailSurplusOptRow, deviceDetailDumpLoadRow, deviceDetailSurplusTrackRow]
     .some((row) => row !== null && !row.hidden);
-  // Without a whole-home meter there is no first surplus to wait for.
-  const pending = candidate && !rowShown && !isPriceOnlyDevice(device.id) && resolveSolarSurplusPending();
+  const pending = candidate && getHomeIdForUiDevice(device.id) === MAIN_HOME_ID
+    && !rowShown && state.devicesLoaded && !resolveSurplusControlAvailable();
   deviceDetailSolarPendingHint.textContent = pending
-    ? resolveSolarSurplusPendingNote(settingsPowerSourceSelect?.value !== 'homey_energy') : '';
+    ? resolveMissingSolarSurplusNote(isPriceOnlyDevice(device.id), settingsPowerSourceSelect?.value === 'flow')
+    : '';
   deviceDetailSolarPendingHint.hidden = !pending;
 };

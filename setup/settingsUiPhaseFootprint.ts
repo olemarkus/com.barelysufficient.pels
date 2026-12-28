@@ -2,7 +2,22 @@ import { resolvePhaseFootprintWithSource } from '../lib/phaseFootprint/resolvePh
 import { resolveOperatingChargingPhases } from '../lib/phaseFootprint/chargingPhaseFootprints';
 import type { PelsHost } from '../lib/app/pelsHost';
 import type { DecoratedDeviceSnapshot } from '../packages/contracts/src/types';
-import type { SettingsUiPhaseFootprintRead } from '../packages/contracts/src/settingsUi/devices';
+import type {
+  SettingsUiDeviceSnapshot, SettingsUiPhaseFootprintRead,
+} from '../packages/contracts/src/settingsUi/devices';
+
+export function readSettingsUiChargingPhases(
+  host: PelsHost,
+  device: Pick<DecoratedDeviceSnapshot, 'id' | 'isEvCharger'>,
+): Pick<SettingsUiDeviceSnapshot, 'chargingPhaseControl' | 'missingChargingPhaseReadings'> {
+  const chargingPhaseControl = host.planService?.readChargingPhaseControl(device.id);
+  const missingChargingPhaseReadings = device.isEvCharger
+    ? host.deviceManager?.readMissingChargingPhaseReadings(device.id) : undefined;
+  return {
+    ...(chargingPhaseControl ? { chargingPhaseControl } : {}),
+    ...(missingChargingPhaseReadings?.length ? { missingChargingPhaseReadings } : {}),
+  };
+}
 
 /** Which phases a listed device loads and how PELS knows, from the footprint owner's own rule. */
 export const readSettingsUiPhaseFootprint = (

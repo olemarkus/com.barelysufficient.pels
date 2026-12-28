@@ -186,6 +186,16 @@ test('a Flow meter home waiting for solar is told how the Flow must report it', 
   await expect(header.getByText('Check meter', { exact: true })).toBeVisible();
 });
 
+test('a solar setup goal explains how to get started before PELS detects any export', async ({ page }) => {
+  await seed(page, 'NL', false, false, 'homey_energy', {
+    setup_intent: 'solar', managed_devices: { 'setup-pump': true }, capacity_enabled: false,
+  });
+  await page.goto('/?page=settings/devices&setup=goals');
+  await expect(page.locator('#devices-panel .setup-journey')).toContainText(
+    'use a whole-home meter that reports grid export',
+  );
+});
+
 test('an idle metered home can choose a job from Review or deliberately stay in Simulation', async ({ page }, testInfo) => {
   await seed(page, 'NL', true, true, 'flow', {
     managed_devices: { 'setup-pump': true }, controllable_devices: { 'setup-pump': true }, capacity_enabled: false,
