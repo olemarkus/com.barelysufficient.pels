@@ -166,8 +166,8 @@ const DeviceRows = ({ read, query, onSelect, onRetry, onClearSearch }: DeviceSup
 
 const DeviceSupportPicker = (props: DeviceSupportPickerProps) => (
   <>
-    <AppBar back={{ target: 'devices', label: 'Back to Devices' }} title="Request support"
-      lede="Every device in Homey, by zone. Tap one marked On Devices to open it, one marked Can be set up to set it up, or any other to request support for it." />
+    <AppBar back={{ target: 'devices', label: 'Back to Devices' }} title="Homey devices"
+      lede="Choose a device to open it in PELS, set it up, or request support." />
     <div class="device-picker">
       <MdFilledTextField type="search" label="Search devices" value={props.query}
         supporting-text="Name or zone" data-device-picker-field="search"

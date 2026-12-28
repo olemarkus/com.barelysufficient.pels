@@ -117,10 +117,19 @@ test('a device that can be set up opens its setup instead of a support request',
       chargerPhasePresets: { state: 'resolved', presets: {} },
     });
   });
-  await page.goto('/?page=settings/device-support');
+  await page.goto('/?page=settings/devices');
+  const discovery = page.getByRole('region', { name: 'Missing a device?' });
+  await expect(discovery).toContainText('Search for a relay, switch, or other device by its name in Homey.');
+  await expect(discovery.getByRole('textbox', { name: 'Find another device' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Needs setup' })).toBeHidden();
+
+  await page.goto('/?page=settings/devices&setup=devices');
+  await expect(discovery.getByRole('textbox', { name: 'Find another device' })).toBeVisible();
+  await discovery.getByRole('button', { name: 'Browse Homey devices' }).click();
   const relay = page.locator('#device-support-panel [data-device-picker-id="dev_knx_relay"]');
   await expect(relay).toContainText('Light · Can be set up');
   await relay.click();
+  await expect(page).toHaveURL(/page=settings(?:%2F|\/)devices&setup=devices/);
   const dialog = page.locator('#device-power-setup');
   await expect(dialog.getByRole('heading', { name: 'Set up Water heater relay' })).toBeVisible();
   await expect(dialog.getByRole('switch', { name: 'Power-limit control' })).toBeVisible();
@@ -133,7 +142,7 @@ test('setup shows Missing a device? under its device list, and Back returns to s
   await page.goto('/?page=settings/devices&setup=devices');
   const prompt = page.locator('#missing-device-card');
   await expect(prompt).toContainText('Missing a device?');
-  await prompt.getByRole('button', { name: 'Request support' }).click();
+  await prompt.getByRole('button', { name: 'Browse Homey devices' }).click();
   const picker = page.locator('#device-support-panel');
   await expect(picker.locator('[data-device-picker-id="dev_knx_relay"]')).toBeVisible();
   await picker.getByRole('button', { name: 'Back to Devices' }).click();
