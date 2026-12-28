@@ -3625,6 +3625,7 @@ The Overview hero does not chip the mode — see
 4. **Chips are short; reason lines are longer.** Chip: `Limited`. Reason: `Waiting to resume — 0.8 kW more needed`.
 5. **No internal planner terms in normal live status.** `backoff`, `invariant`, `shortfall`, `swap` belong in advanced diagnostics only.
 6. **Don't rename established user-facing terms unless the change is clearly better.** Confusion from renaming has a cost too. `Budget`, `Managed`/`Unmanaged`, `Capacity`, `Priority`, `Mode` stay.
+7. **No coloured leading edge** on a notice, card or hero (owner ruling 2026-12-28): it is a Material 2 idiom. A notice carries its tone in the state surface tokens with an even hairline (`.pels-notice-info`, `.pels-notice-warning`).
 
 ## Peak demand target is a capacity-period ceiling
 
