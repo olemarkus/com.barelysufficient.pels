@@ -14,7 +14,7 @@ import type {
   CreateSmartTaskCandidateDevicesRead, WidgetObjectiveWriteResult,
 } from '../../../packages/contracts/src/widgetHostApi';
 import { asMeteredSnapshot } from '../../ports/meteredSnapshots';
-import type { ObjectiveDeviceSource } from '../types';
+import type { TaskDeviceSource } from '../types';
 import { hasOpenDeferredObjective, isUserObjective, type UserObjectiveReader } from './objectiveStore';
 import {
   cancelUserObjectiveForDevice, writeObjective,
@@ -38,8 +38,8 @@ import { captureTaskInputs, readTaskEvaluationSnapshot } from './taskEvaluationS
 export type SmartTaskPreviewSource<Device extends SmartTaskWriteDevice> = {
   getDailyBudget(): { getSnapshot(): DailyBudgetUiPayload | null; isEnabled(): boolean } | undefined;
   getPrice(): { getPriceUnitLabel(): string } | undefined;
-  getPlan(): { getPlanDevices(): ObjectiveDeviceSource[] } | undefined;
-  projectDevice(device: Device & MeasuredPowerObservedFields): ObjectiveDeviceSource;
+  getPlan(): { getPlanDevices(): TaskDeviceSource[] } | undefined;
+  projectDevice(device: Device & MeasuredPowerObservedFields): TaskDeviceSource;
 };
 
 /** Persistence and runtime-device reads for every request lane. */

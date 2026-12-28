@@ -1,8 +1,10 @@
 import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
 import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import {
-  resolveObjectiveDeviceInputs, withPermittedChargingEnvelopes, type ObjectiveDeviceInput, type ObjectiveDeviceSource,
+  resolveObjectiveDeviceInputs, withPermittedChargingEnvelopes,
+  type ObjectiveDeviceInput, type ObjectiveDeviceSource, type TaskDeviceSource,
 } from '../types';
+import { createDrawsBetweenBookings, createEverydayControl, type EverydayControl } from './admission';
 import { buildObjectiveDeviceExclusionPredicate } from './deviceExclusion';
 import { taskPlanningPowerLimits } from './taskCapacityContext';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
@@ -39,7 +41,7 @@ type CapturedTaskAllocation = Omit<TaskAllocationSnapshot, 'allocationRoster'> &
 };
 
 type CapturedTaskInputs = CapturedTaskAllocation & Omit<TaskEvaluationSnapshot, keyof TaskAllocationSnapshot> & {
-  operatingMode: import('../../../packages/contracts/src/homeOperatingMode').HomeOperatingMode;
+  everyday: EverydayControl;
 };
 
 export type TaskAllocationSource = Pick<TaskCaptureSource,
@@ -80,7 +82,7 @@ export const captureTaskAllocationInputs = (
 export const captureTaskInputs = (
   source: TaskCaptureSource,
   nowMs: number,
-  devices: readonly ObjectiveDeviceSource[],
+  devices: readonly TaskDeviceSource[],
   settings: DeferredObjectiveRoster,
   dailyBudgetSnapshot: DailyBudgetUiPayload | null,
   operating = source.getOperatingMode(),
@@ -89,9 +91,11 @@ export const captureTaskInputs = (
   const allocation = captureTaskAllocationInputs(source, nowMs, devices, settings, operating);
   const priceOnly = operating.mode === 'price_only';
   const timeZone = source.getTimeZone();
+  const everyday = createEverydayControl(operating.mode, source.taskAddsModeDemand);
   return {
     ...allocation,
-    operatingMode: operating.mode,
+    everyday,
+    drawsBetweenBookings: createDrawsBetweenBookings(everyday, devices),
     priceBasis: priceOnly ? 'import' : 'planning',
     timeZone,
     budgetOverlays: priceOnly ? [] : collectBudgetOverlays(dailyBudgetSnapshot),
@@ -111,7 +115,7 @@ const readTariffBackground = (source: TaskCaptureSource, limits: ScheduledPowerL
 export const readTaskEvaluationSnapshot = (
   roster: Pick<TaskAllocationRoster, 'read'>, inputs: CapturedTaskInputs,
 ): TaskEvaluationSnapshot => {
-  const { envelopes: _envelopes, operatingMode: _mode, ...facts } = inputs;
+  const { envelopes: _envelopes, everyday: _everyday, ...facts } = inputs;
   return { ...facts, allocationRoster: roster.read(inputs.nowMs) };
 };
 

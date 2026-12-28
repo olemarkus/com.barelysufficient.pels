@@ -13,6 +13,7 @@ import {
   requireDeferredObjectiveActivePlanRecorder,
   requireDeferredObjectiveEnergyDelivery,
 } from './deferredRecorders';
+import { createModeDemandRead } from './temperatureSetpointsSeam';
 import { resolveSmartTaskDeviceExclusion } from './smartTaskHomeScope';
 import type { AppRuntimeHandles } from '../appRuntimeHandles';
 
@@ -32,9 +33,10 @@ export type MainTaskEvaluationSource = TaskEvaluationSource & {
 
 export const buildTaskEvaluationSource = (
   ctx: SmartTaskAppContext,
-  modes: Pick<HomeModeRead, 'getPrioritiesForDevices'>,
+  modes: HomeModeRead,
   handles: Pick<AppRuntimeHandles, 'userGoals'>,
 ): MainTaskEvaluationSource => {
+  const getThermalDirection = (deviceId: string) => ctx.observer.getThermalDirection(deviceId);
   const preparationGoals = () => handles.userGoals?.readPreparationGoals();
   return {
     readTrustedObjectiveSettings: createTrustedDeferredObjectiveSettingsReader(
@@ -56,7 +58,8 @@ export const buildTaskEvaluationSource = (
     evSmartTaskSettings: (deviceId) => ctx.deviceControlSettings.getEvSmartTaskSettings(deviceId),
     prefersContinuousCharging: (deviceId) => ctx.deviceControlSettings.getChargingContinuityPreference(deviceId),
     getPlanPriceCostDisplay: () => requirePriceCoordinator(ctx).getPlanPriceCostDisplay(),
-    getThermalDirection: (deviceId) => ctx.observer.getThermalDirection(deviceId),
+    getThermalDirection,
+    taskAddsModeDemand: createModeDemandRead({ modes, getThermalDirection }),
     getPowerTracker: () => ctx.mainTracker.getState(),
     getPriceOptimizationEnabled: () => requirePriceCoordinator(ctx).getPriceOptimizationEnabled(),
     getDeferredObjectiveActivePlans: () => requireDeferredObjectiveActivePlanRecorder(ctx).getPlanningSnapshot(),

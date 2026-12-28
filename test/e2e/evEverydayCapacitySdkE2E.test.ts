@@ -15,6 +15,7 @@ const DAY = Date.UTC(2026, 0, 15);
 const HOUR = 3_600_000;
 const HIGH = 'priority-car';
 const LOW = 'other-car';
+const LOW_TASK = { targetPercent: 80, deadlineMs: 14 * HOUR };
 
 const advance = async (minutes: number) => {
   await vi.advanceTimersByTimeAsync(minutes * 60_000);
@@ -23,7 +24,7 @@ const advance = async (minutes: number) => {
 
 type Scenario = 'two cars' | 'battery' | 'solar';
 
-function seedTasks(ids: string[], scenario: Scenario, capacityKw: number) {
+function seedTasks(ids: string[], scenario: Scenario, capacityKw: number, low: typeof LOW_TASK) {
   const { settings } = mockHomeyInstance;
   seedEverydayHome(ids, capacityKw, scenario === 'solar');
   settings.set(GRID_IMPORT_ENABLED, true);
@@ -44,12 +45,12 @@ function seedTasks(ids: string[], scenario: Scenario, capacityKw: number) {
   seedHourlyFlowPricesForTests(DAY, Array.from({ length: 24 }, (_, hour) => hour < 2 ? 100 : 10));
   for (const id of ids) {
     settings.set(`deferred_objective.${id}`, {
-      enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80, deadlineAtMs: DAY + 14 * HOUR,
+      enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: id === LOW ? low.targetPercent : 80, deadlineAtMs: DAY + (id === LOW ? low.deadlineMs : 14 * HOUR),
     });
   }
 }
 
-async function startHome(scenario: Scenario, capacityKw = 12) {
+async function startHome(scenario: Scenario, capacityKw = 12, low = LOW_TASK) {
   const high = await createEverydayCharger(HIGH, scenario === 'solar');
   // Reverse discovery order so only the household's priority can put HIGH first.
   const chargers = scenario === 'two cars' ? [await createEverydayCharger(LOW), high] : [high];
@@ -57,7 +58,7 @@ async function startHome(scenario: Scenario, capacityKw = 12) {
   const devices = scenario === 'battery' ? [...chargers, battery] : chargers;
   setMockDrivers({ home: new MockDriver('home', devices) });
   const ids = chargers.map(charger => charger.idValue);
-  seedTasks(ids, scenario, capacityKw);
+  seedTasks(ids, scenario, capacityKw, low);
   const writes = observeChargingCommands(chargers);
   const get = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
   // The house leaves no starting room while the tasks take their first planning turns.
@@ -74,6 +75,7 @@ async function startHome(scenario: Scenario, capacityKw = 12) {
   await advance(2);
   const { homey } = app;
   const { deferredObjectiveActivePlans } = await api.ui_bootstrap({ homey });
+  if (low !== LOW_TASK) ids.splice(ids.indexOf(LOW), 1);
   for (const id of ids) {
     expect(writes.get(id)).toEqual([]);
     const plan = deferredObjectiveActivePlans?.plansByDeviceId[id];
@@ -126,6 +128,17 @@ describe('Everyday charging while Smart tasks wait for cheaper power', () => {
     // The early draw updates both the learned rate and the level. Only 30 points remain.
     if (!revision?.rateMean) throw new Error('Expected the settled charging rate');
     expect(revision.energyNeededKWh).toBeCloseTo(30 * revision.rateMean);
+  });
+
+  it('plans the other car around the everyday charging above it', async () => {
+    // HIGH books from 02:00 and charges to its everyday 50% before that. LOW needs an hour before 02:00.
+    const { writes, homey } = await startHome('two cars', 6, { targetPercent: 54, deadlineMs: 2 * HOUR });
+    expect(writes.get(HIGH)).toEqual([3680]);
+    const { deferredObjectiveActivePlans } = await api.ui_bootstrap({ homey });
+    const latest = deferredObjectiveActivePlans?.plansByDeviceId[LOW]?.latest;
+    expect(latest?.floorShortfallCause).toBe('higher_priority_load');
+    // 6 kW less HIGH's 3.68 kW leaves no room for LOW's own 3.68 kW.
+    expect(latest?.hours.reduce((sum, hour) => sum + hour.plannedKWh, 0)).toBe(0);
   });
 
   it('pauses ordinary charging when the home battery starts discharging', async () => {

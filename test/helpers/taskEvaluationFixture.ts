@@ -19,7 +19,7 @@ export const SERVING_LANE = { kind: 'serving' } as const;
 // with a shared roster owner for multi-cycle scenarios. Runtime keeps
 // the snapshot, readers and lane apart; a fixture is easier to read and override in one literal.
 export type TaskEvaluationFixture = Omit<TaskEvaluationSnapshot,
-  'allocationRoster' | 'devices' | 'priceBasis' | 'budgetOverlays' | 'profiles'>
+  'allocationRoster' | 'devices' | 'priceBasis' | 'drawsBetweenBookings' | 'budgetOverlays' | 'profiles'>
 & Omit<TaskEvaluationReaders, 'prefersContinuousCharging'
   | 'getPlanPriceCostDisplay' | 'getEnergyIdleState' | 'hasClaimedPeriod' | 'getDeviceConstraint'> & {
   // Omitted: the device sets no constraint of its own.
@@ -30,6 +30,8 @@ export type TaskEvaluationFixture = Omit<TaskEvaluationSnapshot,
   powerTracker: PowerTrackerState;
   dailyBudgetSnapshot: DailyBudgetUiPayload | null;
   priceBasis?: TaskEvaluationSnapshot['priceBasis'];
+  // Omitted: every task holds its device between its bookings.
+  drawsBetweenBookings?: TaskEvaluationSnapshot['drawsBetweenBookings'];
   devices: readonly (ObjectiveDeviceInput
     | (ObjectiveDeviceSource & Pick<ObjectiveDeviceInput, 'currentDrawKw' | 'thermalDirection'>))[];
   prefersContinuousCharging?: TaskEvaluationReaders['prefersContinuousCharging'];
@@ -73,7 +75,7 @@ export const buildFixtureDiagnostics = (
   }
   return buildDeferredObjectiveDiagnostics(
     {
-      priceBasis: 'planning', ...snapshot, devices: objectiveDevices, allocationRoster: owner.read(snapshot.nowMs),
+      priceBasis: 'planning', drawsBetweenBookings: () => false, ...snapshot, devices: objectiveDevices, allocationRoster: owner.read(snapshot.nowMs),
       profiles: { objectiveProfiles, carObjectiveProfiles },
       budgetOverlays: snapshot.priceBasis === 'import' ? [] : collectBudgetOverlays(dailyBudgetSnapshot),
     },

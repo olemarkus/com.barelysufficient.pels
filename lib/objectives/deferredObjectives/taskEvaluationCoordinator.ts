@@ -6,7 +6,7 @@ import { taskPermissionsForObjective } from './taskEvaluationProducer';
 import { NO_TASK_PERMISSIONS } from './taskEvaluation';
 import { preserveOtherTaskBookings, resolveTaskAllocationReport } from './energyIdlePlanning';
 import type { PowerTrackerState } from '../../power/tracker';
-import type { ObjectiveDeviceInput } from '../../objectives/types';
+import type { ObjectiveDeviceInput, TaskAddsModeDemand } from '../../objectives/types';
 import type { ThermalDirection } from '../../../packages/contracts/src/types';
 import type { DeferredObjectivePriorityReservation } from './types';
 import {
@@ -65,6 +65,7 @@ export type TaskEvaluationSource = TaskEvaluationReaders & {
   readonly state: TaskEvaluationState;
   getTimeZone: () => string;
   getThermalDirection: (deviceId: string) => ThermalDirection;
+  taskAddsModeDemand: TaskAddsModeDemand;
   getPowerTracker: () => PowerTrackerState;
   getPriceOptimizationEnabled: () => boolean;
   getDeferredObjectiveActivePlans: () => RecordedDevicePlans;
@@ -173,7 +174,7 @@ export function buildDeferredObjectiveTaskResults(
     continuousHeating: resolveContinuousHeating(orderedTask, orderedTask.objective, readers),
   });
   const reserveForLowerTasks = (task: CoordinatedDeferredObjective, report: TaskEvaluationReport) => {
-    const claims = resolveDeviceClaims(report, task, readers, nowMs, reservationEndMs, serveLiveRelease);
+    const claims = resolveDeviceClaims(report, task, readers, snapshot, reservationEndMs, serveLiveRelease);
     reservations.push(...claims.reservations);
     if (claims.loadAccountedFor) knownLoadHigherDeviceIds.add(task.deviceId);
     if (claims.reservations.length > 0 && isFreshTaskEvaluation(report.diagnostic.evaluation)) {

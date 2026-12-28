@@ -104,6 +104,34 @@ function resolveThermalAction(
   };
 }
 
+/**
+ * A shared action given up to cheaper booked periods. A user goal keeps holding
+ * its device there. Preparations alone leave it to the mode, by the single
+ * preparation's rule.
+ */
+function resolveCheaperPeriodsRelease(
+  group: TaskEvaluationReport, action: CurrentDeviceAction, active: readonly GoalReport[],
+  device: PlanInputDevice, nowMs: number,
+): DeferredAdmissionDecision | undefined {
+  const { evaluation } = group.diagnostic;
+  if (evaluation.planning.kind !== 'allocated' || evaluation.planning.plan.claimReason !== 'cheaper_periods'
+    || keepsToBookedStep(action, device.control)) return undefined;
+  if (active.every(({ objective }) => objective.preparation !== undefined)) {
+    const [first] = [...active].sort((left, right) => left.objective.deadlineAtMs - right.objective.deadlineAtMs);
+    return resolveModePreparationAdmission(first!.diagnostic, device, nowMs) ?? INACTIVE;
+  }
+  const released = resolveReleasedDecision(evaluation, evaluation.planning.plan, device, undefined);
+  if (released.kind !== 'idle') return undefined;
+  const { targetC } = action.target;
+  return {
+    ...released, holdCause: 'cheaper_hours', deadlineFloorTargetC: targetC,
+    goalTemperatureSource: active.some(({ objective }) => objective.preparation === undefined
+      && objective.kind === 'temperature' && objective.targetTemperatureC === targetC)
+      ? 'user_goal' : 'mode_preparation',
+    modePreparationTemperature: resolvePreparationPosture(active, device, targetC, nowMs, action.endMs),
+  };
+}
+
 /** Use the current proof once. A missing proof leaves all of its grants with the goal. */
 export function resolveGroupedAdmission(
   group: TaskEvaluationReport, device: PlanInputDevice, nowMs: number, suppressed: ReadonlySet<string>,
@@ -121,21 +149,8 @@ export function resolveGroupedAdmission(
   }
 
   const { permissions, target } = action;
-  const { evaluation } = group.diagnostic;
-  if (evaluation.planning.kind === 'allocated' && evaluation.planning.plan.claimReason === 'cheaper_periods'
-    && !keepsToBookedStep(action, device.control)) {
-    const released = resolveReleasedDecision(evaluation, evaluation.planning.plan, device, undefined);
-    if (released.kind === 'idle') {
-      const modePreparationTemperature = resolvePreparationPosture(active, device, target.targetC, nowMs, action.endMs);
-      return {
-        ...released, holdCause: 'cheaper_hours', deadlineFloorTargetC: target.targetC,
-        goalTemperatureSource: active.some(({ objective }) => objective.preparation === undefined
-          && objective.kind === 'temperature' && objective.targetTemperatureC === target.targetC)
-          ? 'user_goal' : 'mode_preparation',
-        modePreparationTemperature,
-      };
-    }
-  }
+  const released = resolveCheaperPeriodsRelease(group, action, active, device, nowMs);
+  if (released) return released;
   return {
     kind: 'planned', budgetExempt: permissions.budgetExempt,
     engageBoost: permissions.limitLowerPriority, reservesStartupPower: permissions.pauseLowerPriority,

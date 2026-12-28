@@ -278,6 +278,8 @@ fallback actuation stays on the independent lifecycle clock:
   stop. The standing hold handles session hysteresis. Departure holds and live releases to cheaper
   periods retain task control. The task still sizes the full need from current progress to its
   reachable target. Its bookings alone supply [forecast demand](../managed-load-forecast.md).
+  Lower-priority tasks also leave room for the ordinary draw: the device's maximum step around its
+  bookings, until the last one, unless its everyday stop or a solar-surplus setting holds it.
 - Capacity-based control on/off is treated purely as device visibility for the planner: cap-on
   devices are always managed; a device the owner has not opted into power limiting is
   normally invisible to PELS (an externally toggled one runs undisturbed). When such a

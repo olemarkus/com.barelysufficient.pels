@@ -1,6 +1,7 @@
 import { resolveTaskDeliveryFacts } from '../../lib/objectives/deferredObjectives/deliveryEvidence';
 import { TaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/taskDeliveryTracker';
 import { resolveGroupedAdmission } from '../../lib/objectives/deferredObjectives/groupedAdmission';
+import { resolveModePreparationAdmission } from '../../lib/objectives/deferredObjectives/modePreparationAdmission';
 import { resolveDeviceClaims } from '../../lib/objectives/deferredObjectives/deviceClaims';
 import { SERVING_LANE } from '../helpers/taskEvaluationFixture';
 import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
@@ -100,6 +101,7 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
   const lane: TaskEvaluationLane = { kind: 'scheduled', turns };
   const powerTracker: PowerTrackerState = {};
   let powerLimits: ScheduledPowerLimits = capacityOnlyPowerLimits(20);
+  let drawsBetweenBookings: TaskEvaluationSnapshot['drawsBetweenBookings'] = () => false;
   let priceReads = 0;
   let priceOptimizationEnabled = true;
   let readPrices = (_startMs: number, _endMs: number): PriceHorizonEntry[] => prices();
@@ -120,7 +122,7 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
   const snapshotAt = (nowMs: number): TaskEvaluationSnapshot => {
     roster.observe(devices, nowMs, () => false);
     return {
-      nowMs, timeZone: 'UTC', priceBasis: 'planning', devices, settings, allocationRoster: roster.read(nowMs),
+      nowMs, timeZone: 'UTC', priceBasis: 'planning', drawsBetweenBookings, devices, settings, allocationRoster: roster.read(nowMs),
       profiles: powerTracker, budgetOverlays, preparationGoals, activePlans: recorder.getPlanningSnapshot(),
       priceOptimizationEnabled, powerLimits, hasSolarProduction: false,
       ...(powerLimits.tariffSchedule ? {
@@ -145,11 +147,12 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
       const deviceById = new Map(snapshot.devices.map((device) => [device.id, device]));
       const task = orderTasksForEvaluation(snapshot, readers, deviceById)
         .find(({ deviceId }) => deviceId === report.diagnostic.deviceId)!;
-      return resolveDeviceClaims(report, task, readers, nowMs, nowMs + 2 * 24 * HOUR_MS, false).reservations;
+      return resolveDeviceClaims(report, task, readers, snapshot, nowMs + 2 * 24 * HOUR_MS, false).reservations;
     },
     priceReadCount: () => priceReads,
     setPowerLimits: (limits: ScheduledPowerLimits) => { powerLimits = limits; },
     setPriceRead: (read: typeof readPrices) => { readPrices = read; },
+    setDrawsBetweenBookings: (draws: typeof drawsBetweenBookings) => { drawsBetweenBookings = draws; },
     setPriceEnabled: (enabled: boolean) => { priceOptimizationEnabled = enabled; },
     setEnergyIdleRead: (read: typeof readEnergyIdle) => { readEnergyIdle = read; },
   };
@@ -823,6 +826,44 @@ describe('bounded smart-task planning turns', () => {
     const [met] = home.evaluate(now + 3 * quarter, SERVING_LANE);
     expect(met?.goals.map(({ diagnostic }) => diagnostic.evaluation.completion.kind))
       .toEqual(['target_reached', 'target_reached']);
+  });
+
+  // Covered by the two cheap hours, so the dear hour's booking is given up.
+  const sharedPreparations = (targets: readonly number[]) => {
+    const home = createGroupedHarness();
+    const { id, now, prepare } = home;
+    const deadlineAtMs = now + 4 * HOUR_MS;
+    home.budgetOverlays.length = 0;
+    home.devices[0] = {
+      ...home.devices[0]!, currentTemperature: 50, steppedLoadProfile: steppedProfile, expectedPowerKw: 3,
+    };
+    home.devices[1] = { ...home.devices[1]!, steppedLoadProfile: steppedProfile };
+    home.setPowerLimits(capacityOnlyPowerLimits(4.5));
+    delete home.settings.objectivesByDeviceId[id];
+    home.preparationGoals.set(id, targets.map((targetTemperatureC) => ({
+      ...prepare, targetTemperatureC, deadlineAtMs,
+      goalIdentity: { ...prepare.goalIdentity, id: `prepare-${targetTemperatureC}` },
+      preparation: { ...prepare.preparation, atMs: deadlineAtMs },
+    })));
+    home.setPriceRead(() => [5, 1, 1, 9].map((price, i) => ({
+      startMs: now + i * HOUR_MS, endMs: now + (i + 1) * HOUR_MS, price, moneyPrice: price,
+    })));
+    home.tick(now);
+    return { home, now, report: home.evaluate(now, SERVING_LANE)[0]! };
+  };
+
+  it('leaves the mode in charge when preparations sharing a heater give up a dear booking, as a single one does', () => {
+    const heater = steppedInputDevice({ id: 'load-1', selectedStepId: 'low' });
+    const single = sharedPreparations([58]);
+    const shared = sharedPreparations([58, 59]);
+    for (const { report } of [single, shared]) {
+      expect(report.goals.map(({ diagnostic }) => readDiagnosticPlan(diagnostic)?.claimReason))
+        .toEqual(report.goals.map(() => 'cheaper_periods'));
+    }
+    const alone = resolveModePreparationAdmission(single.report.diagnostic, heater, single.now);
+    expect(alone?.kind).toBe('ordinary');
+    expect(shared.report.joint).toBeDefined();
+    expect(resolveGroupedAdmission(shared.report, heater, shared.now, new Set(), everydayWithoutMode)).toEqual(alone);
   });
 
   it('leaves the mode in charge before a joint booking, unless the action was withdrawn', () => {
@@ -2374,6 +2415,22 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     const view = lowerView(home, () => home.tick(START_MS + 30_000));
     // The preparation cannot plan, so the heater's 4 kW stays unbooked load and the lower task books nothing.
     expect(view).toEqual({ held: [], unbookedPowerKw: 4, lowerKWh: 0, lowerFromMinutes: undefined });
+  });
+
+  it('holds a heater\'s everyday load around its bookings until the last one, for the tasks below', () => {
+    const home = createHome(18);
+    home.setDrawsBetweenBookings(() => true);
+    home.setPriceRead(() => prices().map((entry, index) => ({ ...entry, price: index === 2 ? 1 : 10 + index })));
+    home.tick(START_MS);
+    const view = lowerView(home, () => home.tick(START_MS + 30_000));
+    const booked = view.held.filter(([ordinary]) => !ordinary);
+    const lastBookedMinute = Math.max(...booked.map((row) => Number(row.at(-1))));
+    expect(booked.length).toBeGreaterThan(0);
+    expect(view.held.at(-1)?.slice(0, 3)).toEqual([true, 4, 0.5]);
+    // The heater can take its 4 kW until then, so the lower task books after it.
+    expect(view.unbookedPowerKw).toBe(0);
+    expect(view.lowerKWh).toBe(2);
+    expect(view.lowerFromMinutes).toBeGreaterThanOrEqual(lastBookedMinute);
   });
 
   // A suppressed user goal's device contributes nothing beyond the bookings a

@@ -84,7 +84,8 @@ function readTaskReservations(
 
 /**
  * The actions the device still serves. A task with no work left books nothing more but still
- * governs its device until the deadline: every hour it did not book holds the device off.
+ * governs its device until the deadline. Everyday draw between bookings is no booking and is not
+ * reported here (`notes/managed-load-forecast.md`).
  * Shared-device actions are served by their goals' levels; a single goal's actions carry no level yet.
  */
 function readServedActions(

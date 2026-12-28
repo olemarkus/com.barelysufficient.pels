@@ -105,13 +105,25 @@ type BuildIntent = {
   priceLevel: PriceLevel;
 };
 
+/**
+ * Compares a Smart task's target with the active mode's. Admission and the
+ * allocation of lower tasks both ask it, in every evaluation lane.
+ */
+export function createModeDemandRead(
+  { modes, getThermalDirection }: Pick<TemperatureIntentReads, 'modes' | 'getThermalDirection'>,
+): (device: Pick<PlanInputDevice, 'id' | 'targets'>, targetC: number) => boolean {
+  return ({ id, targets }, targetC) => taskAddsDemand(everydayTemperatureTarget(
+    modes.getModeDeviceTargets()[modes.getOperatingMode()]?.[id],
+    getThermalDirection(id), getPrimaryTargetCapability(targets),
+  ), targetC);
+}
+
 export function createTemperatureSetpointResolver(reads: TemperatureIntentReads): PrepareTemperatureSetpoints {
   return (devices) => {
     const temperatureDevices = devices.filter(isTemperatureInputDevice);
     if (temperatureDevices.length === 0) {
       return {
         holds: new Map(),
-        taskAddsModeDemand: () => false,
         resolveSetpoints: () => {
           reads.reportActivePreparation?.([]);
           return new Map();
@@ -127,9 +139,6 @@ export function createTemperatureSetpointResolver(reads: TemperatureIntentReads)
     }));
     return {
       holds,
-      taskAddsModeDemand: (device, targetC) => taskAddsDemand(everydayTemperatureTarget(
-        intent.modeTargets[device.id], reads.getThermalDirection(device.id), getPrimaryTargetCapability(device.targets),
-      ), targetC),
       resolveSetpoints: (admittedDevices) => resolveTemperatureSetpoints(reads, intent, admittedDevices, holds),
     };
   };

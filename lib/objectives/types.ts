@@ -185,10 +185,20 @@ export type ObjectiveStateOfCharge = {
     | Extract<ObservedStateOfCharge['level'], { kind: 'unavailable' }>;
 };
 
+/** The standing settings that decide what a device does between its Smart task's bookings. */
+export type EverydayControlDevice = Pick<PlanInputDeviceBase,
+  'id' | 'targets' | 'control' | 'startPolicyInForce' | 'chargeTargetHold' | 'surplusOnly' | 'surplusTracking'>;
+
+/** Whether a task's target asks for more than the active mode's, answered by the thermostat owner. */
+export type TaskAddsModeDemand = (device: Pick<EverydayControlDevice, 'id' | 'targets'>, targetC: number) => boolean;
+
 /** Planner device data before metering and observer direction are resolved. */
 export type ObjectiveDeviceSource = Omit<
   ObjectiveDeviceInput, 'currentDrawKw' | 'thermalDirection' | 'energyIdleCapable'
 > & { controlModel?: DeviceControlModel; expectedPowerSource: ExpectedPowerSource };
+
+/** The device a Smart task is evaluated for: what it plans with, and its everyday settings. */
+export type TaskDeviceSource = ObjectiveDeviceSource & EverydayControlDevice;
 
 /** Future physical permission reaches every objective consumer without replacing live device geometry. */
 export function withPermittedChargingEnvelopes<T extends ObjectiveDeviceSource>(

@@ -9,6 +9,7 @@ export const taskReaderDefaults = {
 
 export const taskSourceDefaults = {
   ...taskReaderDefaults,
+  taskAddsModeDemand: () => false,
   isCurrentPreparation: () => true,
   readPreparationGoals: () => undefined,
   getOperatingMode: () => ({ mode: 'metered' as const, generation: 0 }),
