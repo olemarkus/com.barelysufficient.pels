@@ -3804,6 +3804,14 @@ md-filled-tonal-button.is-busy {
   margin-top: var(--spacing-2);
 }
 
+.plan-last-resort:first-child {
+  margin-top: 0;
+}
+
+.plan-last-resort > h2 {
+  margin: 0;
+}
+
 /* The Overview's way into Activity, a quiet text button under the cards. */
 .plan-activity-link {
   display: flex;

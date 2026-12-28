@@ -3,7 +3,7 @@ import { MonthlyCapacityOverview } from './NorwayMonthlyCapacity.tsx';
 import type { NorwayMonthlyCapacityRead } from '../../../../contracts/src/norwayMonthlyCapacity.ts';
 import { PhaseLoadRow } from './PhaseLoadRow.tsx';
 import type { SettingsUiPhaseLoad } from '../../../../contracts/src/settingsUi/power.ts';
-import { render } from 'preact';
+import { render, type VNode } from 'preact';
 import { MdElevation, MdOutlinedButton, MdRipple, MdTextButton } from './materialWebJSX.tsx';
 import { PlanHero, type HeroContext } from './PlanHero.tsx';
 import {
@@ -215,6 +215,45 @@ const PlanUndecidedCard = ({ row, warning }: {
   </section>
 );
 
+const OverviewDeviceCards = ({ devices, controlWarnings, evStateLines, context, nowMs }: Pick<
+  OverviewProps, 'devices' | 'controlWarnings' | 'evStateLines' | 'context' | 'nowMs'
+>) => {
+  const standardCards: VNode[] = [];
+  const lastResortCards: VNode[] = [];
+  for (const row of devices.state === 'resolved' ? devices.rows : []) {
+    const id = row.device.id;
+    const warning = controlWarnings.get(id);
+    if (row.kind === 'undecided') {
+      standardCards.push(<PlanUndecidedCard key={id} row={row} warning={warning} />);
+      continue;
+    }
+
+    const cards = row.plan.status.lastResort === true ? lastResortCards : standardCards;
+    cards.push(
+      <PlanCard
+        key={id}
+        dev={row.plan}
+        dryRun={context.dryRun}
+        nowMs={nowMs}
+        evStateLine={evStateLines.get(id) ?? null}
+        warning={warning}
+      />,
+    );
+  }
+
+  return (
+    <div id="plan-cards" class="plan-cards">
+      {standardCards}
+      {lastResortCards.length > 0 && (
+        <section class="plan-cards plan-last-resort" aria-labelledby="plan-last-resort-title">
+          <h2 class="pels-text-card-title" id="plan-last-resort-title">Last-resort devices</h2>
+          {lastResortCards}
+        </section>
+      )}
+    </div>
+  );
+};
+
 // Honest per-home state (multi-home), the Usage tab's `#usage-scope-unavailable`
 // contract on the Preact surface: one notice card INSTEAD of the data sections.
 // Copy comes from `homeScopeCopy.ts`, shared with the Usage notice.
@@ -340,22 +379,8 @@ const PlanOverviewRoot = ({
           </div>
         </div>
       )}
-      <div id="plan-cards" class="plan-cards">
-        {devices.state === 'resolved' && devices.rows.map((row) => (
-          row.kind === 'decided' ? (
-            <PlanCard
-              key={row.device.id}
-              dev={row.plan}
-              dryRun={context.dryRun}
-              nowMs={nowMs}
-              evStateLine={evStateLines.get(row.device.id) ?? null}
-              warning={controlWarnings.get(row.device.id)}
-            />
-          ) : (
-            <PlanUndecidedCard key={row.device.id} row={row} warning={controlWarnings.get(row.device.id)} />
-          )
-        ))}
-      </div>
+      <OverviewDeviceCards devices={devices} controlWarnings={controlWarnings} evStateLines={evStateLines}
+        context={context} nowMs={nowMs} />
       <ActivityLink offered={activityLink} devices={devices} />
     </div>
   );
