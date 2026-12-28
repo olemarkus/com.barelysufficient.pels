@@ -351,7 +351,8 @@ describe('A car\'s own limit, learnt from its answer to the offer (SDK-boundary 
     await session.advanceUntil(() => session.easee.currents().includes(12), 10 * MINUTE_MS);
     expect(planCharger(session.app)?.stepUpSparePowerOnly).toBe(true);
     await session.advance(10 * MINUTE_MS);
-    expect(session.easee.currents()).toEqual([12, 32]);
+    // Up to the saved limit it is an ordinary step; the level above is the try.
+    expect(session.easee.currents()).toEqual([10, 12, 32]);
     expect(readLimits()).toEqual({ cars: {}, chargers: {} });
   });
 
@@ -374,7 +375,7 @@ describe('A car\'s own limit, learnt from its answer to the offer (SDK-boundary 
     await session.plugIn(6);
     await confirm('car-a');
     await session.advanceUntil(() => readLimits()?.cars['car-a']?.retryCount === 0, 20 * MINUTE_MS);
-    expect(session.sinceS(sessionA)).toEqual([12, 10]);
+    expect(session.sinceS(sessionA)).toEqual([10, 12, 10]);
     await leave('car-a');
 
     const sessionB = session.nowS();
@@ -389,7 +390,7 @@ describe('A car\'s own limit, learnt from its answer to the offer (SDK-boundary 
     await session.plugIn(6, capped(10));
     await confirm('car-a');
     await session.advanceUntil(() => readLimits()?.cars['car-a']?.nextRetryAtMs !== firstConfirmAtMs, 20 * MINUTE_MS);
-    expect(session.sinceS(againA)).toEqual([12, 10]);
+    expect(session.sinceS(againA)).toEqual([10, 12, 10]);
     expect(readLimits()).toEqual({ cars: { 'car-a': expect.objectContaining({ limitA: 10, retryCount: 0 }) }, chargers: {} });
   });
 
@@ -427,6 +428,26 @@ describe('A car\'s own limit, learnt from its answer to the offer (SDK-boundary 
     await session.advance(10 * MINUTE_MS);
     expect(session.easee.currents()).toEqual([12, 10]);
     expect(chargerLimit()).toMatchObject({ limitA: 10 });
+  });
+
+  it('n: steps a car below its saved limit up to the limit as an ordinary step, and tries only above it on spare power', async () => {
+    const session = await startSession({
+      car: full, plugged: false,
+      saved: { cars: {}, chargers: { [CHARGER_ID]: { limitA: 16, retryCount: 0, nextRetryAtMs: Date.now() + 60 * MINUTE_MS } } },
+    });
+    // Room for less than the limit.
+    backgroundW = 18_500;
+    await session.advance(MINUTE_MS);
+    await session.plugIn(6);
+    await session.app.refreshTargetDevicesSnapshot();
+    await session.advance(3 * MINUTE_MS);
+    expect(session.easee.currents()).toEqual([8]);
+    expect(planCharger(session.app)).toMatchObject({ id: CHARGER_ID });
+    expect(planCharger(session.app)?.stepUpSparePowerOnly).toBeUndefined();
+    backgroundW = 1_000;
+    await session.advanceUntil(() => session.easee.currents().includes(20), 20 * MINUTE_MS);
+    expect(session.easee.currents()).toEqual([8, 16, 20]);
+    expect(planCharger(session.app)?.stepUpSparePowerOnly).toBe(true);
   });
 
   it('o: holds a car that draws 7 A at the 10 A its range starts at, and offers it more once it takes the 10 A', async () => {

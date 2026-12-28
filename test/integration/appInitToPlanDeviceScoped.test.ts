@@ -332,6 +332,22 @@ describe('toPlanDevice — R7b per-home options', () => {
       expect(planOf().stepUpSparePowerOnly).toBe(true);
       limits.readCarOfferTrial = () => ({ aboveA: 16 });
       expect(planOf().stepUpSparePowerOnly).toBeUndefined();
+      // Under where trials begin, or off, the ladder ends there and its steps are ordinary.
+      limits.readCarOfferTrial = () => ({ aboveA: 10, levelA: 16 });
+      for (const below of [
+        { reportedStepId: '6a', selectedStepId: '6a', chargerPhaseCurrentsA: [6, 6, 6] as const },
+        { binaryControl: { on: false } },
+      ]) {
+        const plan = toPlanDevice(ctx, withDeviceConfiguration({ ...charger, ...below })) as ReturnType<typeof planOf>;
+        expect(idsOf(plan.steppedLoadProfile)).toEqual(['off', '6a', '10a']);
+        expect(plan.stepUpSparePowerOnly).toBeUndefined();
+      }
+      // A limit under the lowest level leaves that level an ordinary step.
+      limits.readCarOfferTrial = () => ({ aboveA: 4 });
+      const lowest = toPlanDevice(ctx, withDeviceConfiguration({ ...charger, binaryControl: { on: false } })) as
+        ReturnType<typeof planOf>;
+      expect(idsOf(lowest.steppedLoadProfile)).toEqual(['off', '6a']);
+      expect(lowest.stepUpSparePowerOnly).toBeUndefined();
       limits.readCarOfferTrial = () => undefined;
     }
 
