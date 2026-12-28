@@ -81,7 +81,15 @@ export const initTooltips = (): void => {
   };
   delegate(document.body, {
     ...options,
-    target: `${TOOLTIP_SELECTOR}:not([data-tooltip-guide])`,
+    target: `${TOOLTIP_SELECTOR}:not([data-tooltip-guide]):not([data-tooltip-explains])`,
+  });
+  // A control whose only job is to explain itself also opens on a mouse click.
+  // It has no hover delay: a click during one would cancel the pending tooltip.
+  delegate(document.body, {
+    ...options,
+    delay: [0, 0],
+    target: `${TOOLTIP_SELECTOR}[data-tooltip-explains]`,
+    trigger: useTouch ? 'click' : 'mouseenter focus click',
   });
   delegate(document.body, {
     ...options,

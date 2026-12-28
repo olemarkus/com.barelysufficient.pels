@@ -1,5 +1,5 @@
 import type {
-  DevicePowerSetupEntry, DevicePowerSetupRead, DevicePowerSetupSocket,
+  DevicePowerSetupEntry, DevicePowerSetupRead, DevicePowerSetupSocket, DeviceWaitingForValue, MissingControlValue,
 } from '../../../packages/contracts/src/settingsUi/devices';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { hasObservedMeasuredPower, normalizeMeasuredPowerKw }
@@ -10,7 +10,7 @@ import { toCapabilityTimestampMs } from '../managerControl';
 import { isHomeBatteryDevice, isSolarPanelDevice, readHomeyEnergyDeviceWatts } from '../managerEnergy';
 import { getHomeyEnergyEstimateWatts } from '../devicePowerEstimate';
 import { getDeviceAdapter } from '../deviceAdapterRegistry';
-import { resolveZoneId } from './managerHelpers';
+import { isControllableDeviceClass, resolveDeviceClassKey, resolveZoneId } from './managerHelpers';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import {
   availableBinarySwitches, hasAcceptedBinarySwitch, hasOrdinaryLoadSwitch, type BinarySwitchBindings,
@@ -103,6 +103,22 @@ function ownPowerReading(device: HomeyDeviceLike): Pick<DevicePowerSetupEntry, '
 const hasOwnSourceIdentity = (device: HomeyDeviceLike): boolean => (
   getDeviceAdapter(device).sourceDeviceId(device) === device.id
 );
+
+const TEMPERATURE_CONTROL_VALUES: readonly (readonly [string, MissingControlValue])[] = [
+  ['target_temperature', 'target_temperature'], ['measure_temperature', 'temperature'],
+  ['thermostat_mode', 'thermostat_mode'],
+];
+
+/** The control readings the device-read contract withheld from a device of this class. */
+function missingControlValues(device: HomeyDeviceLike, deviceClass: string): MissingControlValue[] {
+  const withheld = device.withheldCapabilityIds ?? [];
+  if (deviceClass === 'evcharger') return withheld.includes('evcharger_charging') ? ['charging'] : [];
+  const switchId = device.selectedBinarySwitch?.id ?? 'onoff';
+  return [
+    ...(withheld.includes(switchId) ? ['on_off' as const] : []),
+    ...TEMPERATURE_CONTROL_VALUES.flatMap(([id, value]) => (withheld.includes(id) ? [value] : [])),
+  ];
+}
 
 const METER_SOCKET_CAPABILITIES = ['measure_power', 'onoff'] as const;
 
@@ -203,7 +219,7 @@ export class ExternalDevicePower {
     throw new Error('Device control is unavailable for the configured power source.');
   }
 
-  readSetup(): Pick<DevicePowerSetupRead, 'devices' | 'meteringSockets'> {
+  readSetup(): Pick<DevicePowerSetupRead, 'devices' | 'meteringSockets' | 'waitingForValue'> {
     const inventory = [...this.inventory.getLastAcceptedRawDevicesById().values()];
     const homes = new Map(inventory.map((device) => [
       device.id, this.resolveEligibleHome(device.id, resolveZoneId(device) ?? null),
@@ -241,7 +257,16 @@ export class ExternalDevicePower {
         && hasGenericSetupControls(device) && hasOwnSourceIdentity(device),
       sourceReady: this.isSourceReady(device),
     }));
-    return { devices, meteringSockets };
+    const waitingForValue = inventory.flatMap((device): DeviceWaitingForValue[] => {
+      const homeId = homes.get(device.id);
+      const deviceClass = resolveDeviceClassKey(device);
+      if (homeId === undefined || deviceClass === null || !isControllableDeviceClass(deviceClass)
+        || socketTargets.has(device.id)) return [];
+      const missing = missingControlValues(device, deviceClass);
+      if (missing.length === 0) return [];
+      return [{ id: device.id, name: device.name, homeId, deviceClass, available: device.available, missing }];
+    });
+    return { devices, meteringSockets, waitingForValue };
   }
 
   /**

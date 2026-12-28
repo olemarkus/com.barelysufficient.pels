@@ -287,7 +287,7 @@ describe('Setup device picker', () => {
       choices: { state: 'ready', devices: [{
         id: 'heater', name: 'Mill', detail: 'Heater · Living room · 0 kW',
         managed: false, canManage: true, busy: false, hint: 'PELS may lower or pause this device.',
-        chargingBreaks: null,
+        chargingBreaks: null, hasDevicePage: true,
       }] },
       onManaged: vi.fn(), onChargingBreaks: vi.fn(), onOpen: vi.fn(), onRetry: vi.fn(),
     }), root));

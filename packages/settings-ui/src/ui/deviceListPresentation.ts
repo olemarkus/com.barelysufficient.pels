@@ -1,3 +1,4 @@
+import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import {
   devicePowerSetupHint, devicePowerSetupWarning, isDeviceReservedBySetup, readLastResortSetup,
   resolveLastResortHint,
@@ -27,10 +28,14 @@ import {
 } from '../../../shared-domain/src/batteryControlCopy.ts';
 import { LEGEND_ONLY_REASONS, type RowDisabledReasons } from './deviceControlAvailability.ts';
 
+/** A device PELS cannot use until Homey holds a value for its controls, and why. */
+export type WaitingDeviceRow = { id: string; name: string; deviceClass: string; reason: string };
+
 export type DeviceGroup = {
   key: string;
   label: string;
   devices: SettingsUiDeviceListItem[];
+  waiting: WaitingDeviceRow[];
 };
 
 type GroupManagedState = 'all' | 'partial' | 'none';
@@ -99,15 +104,13 @@ export function resolveDevicePowerSetupPresentation(device: SettingsUiDeviceList
   };
 }
 
-export const createPowerSetupWarning = (deviceName: string): HTMLElement => {
-  const reason = HOMEY_ENERGY_SETUP_REASON;
+/** The amber triangle beside a device's name; tapping it says why. */
+const createRowWarning = (label: string, reason: string): HTMLElement => {
   const button = document.createElement('md-icon-button');
   button.className = 'pels-device-card__power-warning';
   button.setAttribute('type', 'button');
-  button.setAttribute('aria-label', `Power use needs setup for ${deviceName}. ${reason}.`);
+  button.setAttribute('aria-label', label);
   setTooltip(button, reason);
-  button.dataset.tooltipGuide = HOMEY_ENERGY_SETUP_DOCS_URL;
-  button.dataset.tooltipGuideLabel = 'Set up power use in Homey';
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   icon.setAttribute('viewBox', '0 0 24 24');
   icon.setAttribute('aria-hidden', 'true');
@@ -117,6 +120,21 @@ export const createPowerSetupWarning = (deviceName: string): HTMLElement => {
   path.setAttribute('fill', 'currentColor');
   icon.append(path);
   button.append(icon);
+  return button;
+};
+
+export const createPowerSetupWarning = (deviceName: string): HTMLElement => {
+  const reason = HOMEY_ENERGY_SETUP_REASON;
+  const button = createRowWarning(`Power use needs setup for ${deviceName}. ${reason}.`, reason);
+  button.dataset.tooltipGuide = HOMEY_ENERGY_SETUP_DOCS_URL;
+  button.dataset.tooltipGuideLabel = 'Set up power use in Homey';
+  return button;
+};
+
+export const createWaitingWarning = ({ id, name, reason }: WaitingDeviceRow): HTMLElement => {
+  const button = createRowWarning(`PELS cannot use ${formatDisplayDeviceName(name)} yet. ${reason}`, reason);
+  button.dataset.waitingDeviceId = id;
+  button.dataset.tooltipExplains = '';
   return button;
 };
 
@@ -223,21 +241,23 @@ export const resolveControlSwitchLabel = (device: SettingsUiDeviceListItem): str
   isHomeBatteryClassKey(device.deviceClass) ? BATTERY_CONTROL_SWITCH_LABEL : undefined
 );
 
-export const groupDevicesByClass = (devices: SettingsUiDeviceListItem[]): DeviceGroup[] => {
-  const groups = new Map<string, SettingsUiDeviceListItem[]>();
-  devices.forEach((device) => {
-    const key = (device.deviceClass || 'other').trim().toLowerCase() || 'other';
-    const bucket = groups.get(key) || [];
-    bucket.push(device);
-    groups.set(key, bucket);
+export const groupDevicesByClass = (
+  devices: readonly SettingsUiDeviceListItem[], waiting: readonly WaitingDeviceRow[],
+): DeviceGroup[] => {
+  const groups = new Map<string, DeviceGroup>();
+  const groupOf = (deviceClass: string | undefined): DeviceGroup => {
+    const key = (deviceClass || 'other').trim().toLowerCase() || 'other';
+    const group = groups.get(key) ?? { key, label: resolveDeviceClassLabel(key), devices: [], waiting: [] };
+    groups.set(key, group);
+    return group;
+  };
+  devices.forEach((device) => { groupOf(device.deviceClass).devices.push(device); });
+  waiting.forEach((device) => { groupOf(device.deviceClass).waiting.push(device); });
+  groups.forEach((group) => {
+    group.devices.sort((a, b) => a.name.localeCompare(b.name));
+    group.waiting.sort((a, b) => a.name.localeCompare(b.name));
   });
-  return Array.from(groups.entries())
-    .map(([key, items]) => ({
-      key,
-      label: resolveDeviceClassLabel(key),
-      devices: items.sort((a, b) => a.name.localeCompare(b.name)),
-    }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+  return Array.from(groups.values()).sort((a, b) => a.label.localeCompare(b.label));
 };
 
 export const countManagedInGroup = (group: DeviceGroup): { managed: number; manageable: number; total: number } => {
@@ -248,7 +268,7 @@ export const countManagedInGroup = (group: DeviceGroup): { managed: number; mana
     if (m.canManage) manageable += 1;
     if (m.canManage && m.isManaged) managed += 1;
   });
-  return { managed, manageable, total: group.devices.length };
+  return { managed, manageable, total: group.devices.length + group.waiting.length };
 };
 
 export const resolveGroupManagedState = (counts: { managed: number; manageable: number }): GroupManagedState => {

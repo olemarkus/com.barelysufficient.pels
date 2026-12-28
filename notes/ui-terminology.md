@@ -1258,6 +1258,17 @@ A device whose draw is set in Homey reads `From Homey Energy: 2,000 W when on.`
 and can be reviewed as it is.
 These dialog actions apply to the selected device and its meter.
 
+A device of a class PELS controls that Homey holds no usable control value for,
+such as a virtual switch nobody has switched yet, is listed in its class card
+on **Devices**, not under **Needs setup**: PELS has nothing to set up. Its row
+has no switches, reads `No value in Homey yet` and has the amber triangle beside
+its name; first-run setup lists it locked, with the reason written out. Tapping the triangle says which value is missing and what gives it one:
+`Homey has no usable on/off state for this device. Turn it on or off once in
+Homey. Then select Refresh devices.` An unavailable device reads `Homey reports
+it as unavailable, so check it in Homey first.` instead. In **Homey devices**
+its row says `No value in Homey yet`, and tapping it opens that explanation on
+Devices, never a support request.
+
 ### "Check the power for <Device>" — the power-figure recommendation
 
 A dismissable recommendation, so it reaches the Overview counter: owners do not

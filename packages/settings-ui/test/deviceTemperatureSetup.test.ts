@@ -22,7 +22,7 @@ const sensors = [
 
 const setup = (overrides?: Partial<DevicePowerSetupEntry>): DevicePowerSetupRead => ({
   devices: [entry(overrides)],
-  meteringSockets: [],
+  waitingForValue: [], meteringSockets: [],
   temperatureSensorsByHome: {
     main: [{ id: 'relay', name: 'Self', available: true, temperatureC: 21 }, ...sensors],
     other: [{ id: 'other-sensor', name: 'Another home', available: true, temperatureC: 20 }],

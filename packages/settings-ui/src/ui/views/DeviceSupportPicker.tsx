@@ -1,13 +1,15 @@
 import { render } from 'preact';
+import { NO_VALUE_YET } from '../waitingForValueCopy.ts';
 import { AppBar } from './AppBar.tsx';
 import { MdFilledTextField, MdList, MdListItem, MdOutlinedButton, MdTextButton } from './materialWebJSX.tsx';
 
 /**
  * Where a Homey device stands with PELS: on Devices, the whole-home meter PELS
- * reads power from, one the owner can add through guided setup, or not on
- * Devices at all because PELS does not support it.
+ * reads power from, one the owner can add through guided setup, one PELS can
+ * use once Homey holds a value for it, or not on Devices at all because PELS
+ * does not support it.
  */
-export type DevicePickerStatus = 'listed' | 'power_source' | 'addable' | 'unsupported';
+export type DevicePickerStatus = 'listed' | 'power_source' | 'addable' | 'waiting' | 'unsupported';
 
 export type DevicePickerRow = {
   id: string;
@@ -96,7 +98,7 @@ export const resolveDevicePickerList = (rows: readonly DevicePickerRow[], query:
 /** Under a row's name: its device type, and where PELS has it when PELS supports it. */
 const rowDetail = (row: DevicePickerRow): string | null => {
   if (row.status === 'power_source') return 'Whole-home meter';
-  const place = { listed: 'On Devices', addable: 'Can be set up', unsupported: null }[row.status];
+  const place = { listed: 'On Devices', addable: 'Can be set up', waiting: NO_VALUE_YET, unsupported: null }[row.status];
   return [row.deviceType, place].filter(Boolean).join(' · ') || null;
 };
 

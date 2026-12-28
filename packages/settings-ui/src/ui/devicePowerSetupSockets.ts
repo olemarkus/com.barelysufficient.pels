@@ -1,5 +1,5 @@
 import type {
-  DevicePowerSetupEntry, DevicePowerSetupRead, DevicePowerSetupSocket,
+  DevicePowerSetupEntry, DevicePowerSetupRead, DevicePowerSetupSocket, DeviceWaitingForValue,
 } from '../../../contracts/src/settingsUi/devices.ts';
 
 import { findMeteringSocket, meteringSocketState } from '../../../shared-domain/src/meteringSocketSetup.ts';
@@ -30,7 +30,9 @@ export function withMeteringSocketChoices(
   };
 }
 
-let setupRead: DevicePowerSetupRead = { devices: [], meteringSockets: [], temperatureSensorsByHome: {} };
+let setupRead: DevicePowerSetupRead = {
+  devices: [], waitingForValue: [], meteringSockets: [], temperatureSensorsByHome: {},
+};
 
 const isTemperatureSensor = (sensor: unknown): boolean => (
   isUnknownRecord(sensor) && typeof sensor.id === 'string' && typeof sensor.name === 'string'
@@ -46,12 +48,20 @@ const isMeteringSocket = (socket: unknown): boolean => (
   && (socket.measuredPowerW === undefined || Number.isFinite(socket.measuredPowerW))
 );
 
+const isWaitingForValue = (device: unknown): boolean => (
+  isUnknownRecord(device) && typeof device.id === 'string' && typeof device.name === 'string'
+  && typeof device.homeId === 'string' && typeof device.deviceClass === 'string'
+  && typeof device.available === 'boolean'
+  && Array.isArray(device.missing) && device.missing.length > 0
+);
+
 export const hasDevicePowerSetup = (read: unknown): read is DevicePowerSetupRead => (
   isUnknownRecord(read) && Array.isArray(read.devices)
   && read.devices.every((entry: unknown) => (
     isUnknownRecord(entry) && typeof entry.acceptsMeteringSocket === 'boolean'
     && (typeof entry.homeId === 'string' || entry.homeId === null)
   ))
+  && Array.isArray(read.waitingForValue) && read.waitingForValue.every(isWaitingForValue)
   && Array.isArray(read.meteringSockets) && read.meteringSockets.every(isMeteringSocket)
   && isUnknownRecord(read.temperatureSensorsByHome)
   && Object.values(read.temperatureSensorsByHome).every((sensors: unknown) => (
@@ -68,6 +78,8 @@ export const findSetupEntry = (id: string): DevicePowerSetupEntry | undefined =>
 );
 
 export const readDeviceSetupEntries = (): readonly DevicePowerSetupEntry[] => setupRead.devices;
+
+export const readWaitingForValueEntries = (): readonly DeviceWaitingForValue[] => setupRead.waitingForValue;
 
 export function readMeteringSocketChoice(
   entry: DevicePowerSetupEntry, socketId: string,

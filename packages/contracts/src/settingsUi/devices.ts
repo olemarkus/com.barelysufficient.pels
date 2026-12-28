@@ -150,8 +150,30 @@ export type DevicePowerSetupSocket = {
   measuredPowerW?: number;
 };
 
+/** A control reading PELS needs before it can use a device. */
+export type MissingControlValue = 'on_off' | 'charging' | 'target_temperature' | 'temperature' | 'thermostat_mode';
+
+/**
+ * A device of a class PELS controls whose control readings hold no usable
+ * value, typically a virtual device nobody has switched yet. One that PELS can
+ * use through another control is on Devices all the same, so a reader shows
+ * only those that are not.
+ */
+export type DeviceWaitingForValue = {
+  id: string;
+  name: string;
+  homeId: string;
+  /** The class PELS reads the device as, as a listed device's `deviceClass`. */
+  deviceClass: string;
+  /** Whether Homey can reach the device now. */
+  available: boolean;
+  /** Never empty. */
+  missing: readonly MissingControlValue[];
+};
+
 export type DevicePowerSetupRead = {
   devices: DevicePowerSetupEntry[];
+  waitingForValue: readonly DeviceWaitingForValue[];
   /** Once per power-reporting socket, in inventory order. */
   meteringSockets: readonly DevicePowerSetupSocket[];
   temperatureSensorsByHome: Readonly<Record<string, readonly DeviceTemperatureSensor[]>>;
