@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@awc-ui/core": "2.1.2",
     "@material/web": "^2.4.1",
     "preact": "^11.3.0",
     "socket.io-client": "^4.8.4",
@@ -22,5 +21,8 @@
     "test:layout": "npm run test:e2e -- tests/e2e/layout-regressions.spec.ts --project=chromium-mobile-width",
     "test:e2e": "node ../../scripts/with-validation-lock.mjs settings-ui:test:e2e -- playwright test --config playwright.config.ts",
     "test:e2e:capture": "node ../../scripts/with-validation-lock.mjs settings-ui:test:e2e:capture -- playwright test --config playwright.capture.config.ts"
+  },
+  "devDependencies": {
+    "@awc-ui/core": "2.1.2"
   }
 }
