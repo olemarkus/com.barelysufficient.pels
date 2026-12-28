@@ -28,6 +28,7 @@ import {
   resolvePriceSourceAssumption,
 } from './priceSetupStatus.ts';
 import {
+  confirmExportPriceSource,
   createExportPriceHandlers,
   createExportSourceHandler,
   type ExportPriceStatePatch,
@@ -429,13 +430,21 @@ const handleRefreshGridTariff = async () => {
 };
 
 // The export section's offer: Power by the Hour as the price source, with its
-// feed-in price as the export price, turned on. Each step is the page's own
-// handler, so a failed source change stops before export is touched.
+// feed-in price as the export price, turned on. Confirm the export source
+// before enabling it because its own handler repaints optimistically.
 const handleUsePowerhourForExport = async () => {
+  const exportSource = 'power_by_the_hour';
   await handleSchemeChange('powerhour');
   if (configState.priceScheme !== 'powerhour') return;
-  await exportSourceHandler('power_by_the_hour');
-  if (!configState.exportPriceEnabled) await exportPriceHandlers.onEnabledChange(true);
+  await exportSourceHandler(exportSource);
+  if (configState.exportPriceEnabled || configState.exportPriceSource !== exportSource) return;
+  if (!(await confirmExportPriceSource(exportSource))) {
+    await showToast('Choose Power by the Hour under Export price to finish setup.', 'warn');
+    return;
+  }
+  if (configState.priceScheme === 'powerhour' && !configState.exportPriceEnabled) {
+    await exportPriceHandlers.onEnabledChange(true);
+  }
 };
 
 const electricityPricesHandlers: ElectricityPricesHandlers = {
@@ -533,8 +542,7 @@ const ensureLoaded = async () => {
 // stored the new list there.
 export const renderPriceConfigDevices = () => {
   renderPriceAwareDevices();
-  // The devices payload also carries the home-level managed-solar flag that
-  // gates the export-price section, so the prices view must repaint too.
+  // The devices payload also carries the solar signal for the forecast-source section.
   renderElectricityPrices();
 };
 

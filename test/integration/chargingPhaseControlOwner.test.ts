@@ -36,8 +36,9 @@ function fixture() {
     totalPower: { watts: 4140, observedAtMs: NOW }, phaseVoltagesV: [null, null, null],
   };
   let simulation = false;
+  let hasReadings = true;
   const source: ChargingPhaseSource = {
-    readDevices: () => [device],
+    readDevices: () => hasReadings ? [device] : [],
     isSimulation: () => simulation,
     releasePlanningEnvelope: vi.fn((_id, forceSinglePhase) => {
       device = { ...device, planningPhases: forceSinglePhase ? 1 : 3 };
@@ -67,6 +68,7 @@ function fixture() {
     values, settings, source, apply, create, contest, pauses, owner: create(),
     setDevice: (patch: Partial<ChargingPhaseDevice>) => { device = { ...device, ...patch }; },
     setSimulation: (enabled: boolean) => { simulation = enabled; },
+    setHasReadings: (available: boolean) => { hasReadings = available; },
   };
 }
 
@@ -195,6 +197,33 @@ describe('physical charging-phase ownership', () => {
       f.owner.readPlanning(NOW + 3001);
       expect(f.values.get(RECORD_KEY)).toMatchObject({ kind: 'free' });
     });
+
+  it('reports hand-back pending after opting out with missing phase readings until release is confirmed', async () => {
+    const f = fixture();
+    f.owner.readPlanning(NOW);
+    await f.owner.apply(switchDecision(1), NOW + 1);
+    f.setDevice({ forceSinglePhase: true, ...singlePhaseRead(NOW + 1000) });
+    f.owner.readPlanning(NOW + 1001);
+    expect(f.owner.read(ID)).toMatchObject({ status: { kind: 'waiting' } });
+
+    f.setHasReadings(false);
+    f.values.delete(CHARGING_PHASE_SETTINGS_KEY);
+    const pending = f.owner.readPlanning(NOW + 2000);
+    expect(pending.releases).toEqual([{ kind: 'release', deviceId: ID }]);
+    expect(await f.owner.apply(pending.releases[0], NOW + 2001)).toEqual({ requested: false });
+    expect(f.apply).toHaveBeenCalledTimes(1);
+    expect(f.values.get(RECORD_KEY)).toMatchObject({ kind: 'held' });
+    expect(f.owner.read(ID)).toMatchObject({ mode: 'charger', status: { kind: 'releasing' } });
+
+    f.setHasReadings(true);
+    const ready = f.owner.readPlanning(NOW + 3000);
+    await f.owner.apply(ready.releases[0], NOW + 3001);
+    const stopped = { watts: 0, observedAtMs: NOW + 4000 };
+    f.setDevice({ forceSinglePhase: false, totalPower: stopped, powers: [stopped, stopped, stopped] });
+    f.owner.readPlanning(NOW + 4001);
+    expect(f.values.get(RECORD_KEY)).toMatchObject({ kind: 'free' });
+    expect(f.owner.read(ID)).toMatchObject({ mode: 'charger', status: { kind: 'charger' } });
+  });
 
   it('permits an active hand-back in price-only control only after the charger moves to a meter area', () => {
     const f = fixture();
