@@ -52,6 +52,21 @@ describe('extractBatteryState', () => {
     expect(result.batteryPowerW).toBe(-1500);
   });
 
+  it('keeps individual Huawei views listed without combining them with the home battery reading', () => {
+    const view = (driver: string) => ({
+      ...battery(`${driver}~battery`, { measure_battery: 60, measure_power: -2000 }),
+      driverId: `homey:app:solaredge.modbus:${driver}`,
+    });
+    const result = extractBatteryState([
+      view('huaweiwithemma'), view('huaweiwithbatt'),
+      battery('local', { measure_battery: 40, measure_power: -1500 }),
+    ], new Set(['huaweiwithemma~battery', 'huaweiwithbatt~battery']));
+    expect(result).toEqual({
+      batterySoc: 40, batteryPowerW: -1500, batteryDeviceCount: 1,
+      batteryDeviceIds: ['huaweiwithemma~battery', 'huaweiwithbatt~battery', 'local'],
+    });
+  });
+
   it('detects a battery via the homeBattery energy role even when class differs', () => {
     const dev = battery('b1', { measure_battery: 80, measure_power: 500 }, { class: 'other', homeBattery: true });
     const result = extractBatteryState([dev]);

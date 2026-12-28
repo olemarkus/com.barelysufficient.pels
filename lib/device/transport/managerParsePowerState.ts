@@ -1,6 +1,7 @@
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import { estimatePower } from '../devicePowerEstimate';
 import { resolveMeasuredPowerKw } from '../managerMeasuredPower';
+import { isDeviceOnlyBatteryView } from '../deviceAdapterRegistry';
 import { getCurrentTemperature } from './managerParse';
 import {
   hasHomeyEnergySettingsWithoutDraw, readHomeyEnergyDeviceWatts, type LiveDevicePowerWatts,
@@ -21,6 +22,7 @@ export function resolveDevicePowerState(
 } {
   const { effectiveDevice: device, deviceId } = identity;
   const currentTemperature = getCurrentTemperature(overlay.capabilityObj);
+  if (isDeviceOnlyBatteryView(device)) return { currentTemperature, measuredPower: { measuredPowerKw: undefined } };
   const externalPower = deps.externalPower?.kind === 'external' ? deps.externalPower : undefined;
   const sourceDeviceId = externalPower?.socket.id ?? deviceId;
   // A socket's reading replaces Homey Energy's figure, and a figure from settings

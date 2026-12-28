@@ -43,7 +43,7 @@ import { zinvoltAdapter } from './zinvolt';
 import { marstekConnectorAdapter } from './marstek';
 import { sigenergyAdapter } from './sigenergy';
 import { zendureLocalAdapter } from './zendure';
-import { huaweiLuna2000Adapter, huaweiSun2000Adapter } from './huawei';
+import { huaweiLuna2000Adapter, huaweiSun2000Adapter, solarEdgeModbusHuaweiBatteryAdapter } from './huawei';
 import { solaxBatteryAdapter, solaxInverterAdapter } from './solax';
 import { froniusGen24Adapter, froniusSymoAdapter } from './fronius';
 import { homeWizardAdapter } from './homewizard';
@@ -91,7 +91,7 @@ const adapters: readonly DeviceAdapter[] = [
   thermiaHeatPumpAdapter,
   stiebelHeatPumpAdapter, sessyAdapter, ankerSolixAdapter, zinvoltAdapter, marstekConnectorAdapter, sigenergyAdapter,
   zendureLocalAdapter, huaweiLuna2000Adapter, solaxBatteryAdapter, froniusGen24Adapter,
-  huaweiSun2000Adapter, solaxInverterAdapter, froniusSymoAdapter,
+  huaweiSun2000Adapter, solarEdgeModbusHuaweiBatteryAdapter, solaxInverterAdapter, froniusSymoAdapter,
   homeWizardAdapter, hoiaxAdapter, lixeeZlinkyAdapter, nousEnergyMonitorAdapter, deyeLocalGridMeterAdapter,
   evaMeterReaderAdapter,
   tessieCarAdapter, polestarCarAdapter, hyundaiKiaCarAdapter, skodaCarAdapter,
@@ -104,6 +104,12 @@ export function getDeviceAdapter(device: HomeyDeviceLike): DeviceAdapter {
     if (adapter.matches(device)) return adapter;
   }
   return plainDeviceAdapter;
+}
+
+export function isDeviceOnlyBatteryView(device: HomeyDeviceLike): boolean {
+  if (device.class !== 'battery') return false;
+  const binding = getDeviceAdapter(device).homeBatteryBinding(device);
+  return binding.kind === 'watch_only' && binding.reason === 'device_only';
 }
 
 /** Settings-only integrations have priority here and do not participate in device control. */

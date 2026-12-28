@@ -42,6 +42,10 @@ export const isHomeBatterySnapshot = <T extends HomeBatteryDescriptorProbe>(
     snapshot.homeBattery !== undefined
 );
 
+export const isDeviceOnlyBatterySurface = (surface: HomeBatteryControlSurface): boolean => (
+    surface.kind === 'observe_only' && surface.reason === 'device_only'
+);
+
 /** Finite signed watts: the sign is the battery's direction, so it is kept. */
 const readSignedPowerW = (value: unknown): number | undefined => (
     typeof value === 'number' && Number.isFinite(value) ? value : undefined
@@ -171,8 +175,8 @@ export const toBatteryControlRead = (
     if (surface.kind !== 'setpoint') {
         return {
             kind: 'observe_only',
-            cause: surface.kind === 'observe_only' && surface.reason === 'controlled_through_local_device'
-                ? 'controlled_through_local_device' : 'other',
+            cause: surface.reason === 'controlled_through_local_device' || surface.reason === 'device_only'
+                ? surface.reason : 'other',
         };
     }
     // No claim cluster is a battery that has reported no claim value yet.
@@ -215,7 +219,11 @@ export function withHomeBatteryParseFields(
         ...snapshot,
         homeBattery: { controlSurface },
         ...(batteryPower !== undefined
-            ? { batteryPower, ...resolveDischargingDrawView(snapshot, batteryPower) }
+            ? {
+                batteryPower,
+                ...(isDeviceOnlyBatterySurface(controlSurface) ? {}
+                    : resolveDischargingDrawView(snapshot, batteryPower)),
+            }
             : {}),
         ...(batteryClaim !== undefined ? { batteryClaim } : {}),
         ...(batteryLevel !== undefined ? { batteryLevel } : {}),

@@ -102,6 +102,7 @@ export const resolveSetupBatteryGoal = (device: SettingsUiDeviceListItem): Setup
         reason: 'Add or select the battery’s local network device in Homey to let PELS control it.',
       };
     case 'observe_only':
+    case 'device_only':
     case 'not_battery':
       return { state: 'observe_only', reason: 'This Homey device does not offer battery control.' };
     case 'watch_only':

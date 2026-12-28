@@ -37,8 +37,10 @@ import { handleThermostatModeCapabilityUpdate } from './thermostatModeRealtime';
 import { echoSettlesWrite } from './ownCapabilityWrites';
 import { handleAcknowledgedCurrentUpdate } from './acknowledgedStepRealtime';
 import {
+    applyHomeBatteryPowerObservation,
     handleHomeBatteryClaimCapabilityUpdate,
     handleHomeBatteryLevelCapabilityUpdate,
+    isDeviceOnlyBatterySurface,
 } from './homeBatteryObservation';
 import type { ObservedControlStateChangedEvent, ObservedStateChangedEvent } from '../../ports/observedStateEvents';
 
@@ -121,6 +123,13 @@ function handleFreshnessOnlyCapabilityUpdate(
     value: unknown,
 ): void {
     const deviceId = snapshot.id;
+    if (capabilityId === 'measure_power' && isHomeBatterySnapshot(snapshot)
+        && isDeviceOnlyBatterySurface(snapshot.homeBattery.controlSurface)) {
+        if (applyHomeBatteryPowerObservation(snapshot, value, Date.now()) !== null) {
+            dispatchRealtimeObservation(ingest, deviceId, capabilityId);
+        }
+        return;
+    }
     const previousPowerKw = capabilityId === 'measure_power'
         ? snapshot.measuredPowerKw
         : undefined;

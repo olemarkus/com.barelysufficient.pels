@@ -163,6 +163,7 @@ function peerOpposes(
 ): boolean {
   return devices.some(peer => {
     if (peer.id === battery.deviceId || !isHomeBatteryClassKey(peer.deviceClass)) return false;
+    if (owner.readControlCapability(peer.id) === 'device_only') return false;
     if (battery.trade?.mayHaveLiveLease(peer.id, -requestedW, battery.now)) return true;
     const watts = peer.batteryPower?.signedW;
     if (watts !== undefined && watts * requestedW < 0 && Math.abs(watts) >= 50) return true;

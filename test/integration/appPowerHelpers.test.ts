@@ -4,6 +4,7 @@ import type { PowerTrackerState } from '../../lib/power/tracker';
 import {
   recordDailyBudgetCap,
   recordPowerSampleForApp,
+  selectPowerSampleDevices,
   updateDailyBudgetAndRecordCapForApp,
   type DailyBudgetCapSnapshot,
   type UpdateObjectiveProfiles,
@@ -115,6 +116,37 @@ describe('recordDailyBudgetCap', () => {
 });
 
 describe('recordPowerSampleForApp', () => {
+  it('still checks meter movement against measured load when the only battery view is device-only', async () => {
+    let tracker: PowerTrackerState = {};
+    const nowMs = Date.UTC(2026, 11, 28, 1);
+    const devices = deviceSurfacesFixtures([
+      {
+        id: 'heater', name: 'Heater', available: true, targets: [],
+        expectedPowerKw: 1.2, expectedPowerSource: 'default',
+        measuredPowerKw: 1.2, measuredPowerObservedAtMs: nowMs, measuredPowerIsDirectMeasurement: true,
+      },
+      {
+        id: 'battery-view', name: 'Battery view', available: true, targets: [], deviceClass: 'battery',
+        expectedPowerKw: 0, expectedPowerSource: 'default',
+      },
+    ]);
+    await recordPowerSampleForApp({
+      generationSegments: [],
+      generationW: 0,
+      currentPowerW: 1200,
+      nowMs,
+      timeZone: 'UTC',
+      capacitySettings: { limitKw: 10, marginKw: 0.2, periodMinutes: 60 },
+      getDeviceSurfaces: () => selectPowerSampleDevices(devices, () => 'device_only'),
+      readTaskBudgetExemptions: () => new Map(),
+      getPowerTracker: () => tracker,
+      updateObjectiveProfiles: (state) => state,
+      schedulePlanRebuild: async () => {},
+      saveState: (state) => { tracker = state; },
+    });
+    expect(tracker.heldReading?.baseline.totalW).toBe(1200);
+  });
+
   it('records measured budget exempt usage into exempt buckets', async () => {
     let tracker: PowerTrackerState = {};
     const start = Date.UTC(2025, 0, 1, 0, 0, 0);

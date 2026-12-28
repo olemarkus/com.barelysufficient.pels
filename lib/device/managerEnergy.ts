@@ -336,14 +336,18 @@ const aggregateAllOrNull = (
     : null
 );
 
-export const extractBatteryState = (devices: readonly HomeyDeviceLike[]): BatteryStateAggregate => {
+export const extractBatteryState = (
+  devices: readonly HomeyDeviceLike[], deviceOnlyIds?: ReadonlySet<string>,
+): BatteryStateAggregate => {
   // ID SET: every role-detected battery, INCLUDING offline ones.
   const batteries = devices.filter(isHomeBatteryDevice);
   const batteryDeviceIds = batteries.map((device) => device.id);
 
   // EMISSION SET: only AVAILABLE batteries contribute to the surfaced aggregate —
   // an offline device's retained caps are stale and must never be emitted.
-  const availableBatteries = batteries.filter((device) => device.available !== false);
+  const availableBatteries = batteries.filter((device) => (
+    device.available !== false && !deviceOnlyIds?.has(device.id)
+  ));
   if (availableBatteries.length === 0) {
     return { batterySoc: null, batteryPowerW: null, batteryDeviceCount: 0, batteryDeviceIds };
   }

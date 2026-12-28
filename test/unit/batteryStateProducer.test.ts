@@ -183,6 +183,23 @@ describe('BatteryStateProducer', () => {
       expect(producer.hasBatteryDevices()).toBe(true);
     });
 
+    it('keeps the home battery through transient omissions when an individual view is still reporting', () => {
+      const producer = new BatteryStateProducer(noopEmit);
+      const view = {
+        ...battery('emma~battery', { measure_battery: 60, measure_power: 100 }),
+        driverId: 'homey:app:solaredge.modbus:huaweiwithemma',
+      };
+      producer.observe([battery('b1', { measure_battery: 60, measure_power: 100 }), view], { fullRefresh: true });
+      producer.observe([view], { fullRefresh: true });
+      expect(producer.hasBatteryDevices()).toBe(true);
+      producer.observe([view], { fullRefresh: true });
+      producer.noteBatteryDevice(view);
+      expect(producer.hasBatteryDevices()).toBe(true);
+      producer.observe([view], { fullRefresh: true });
+      expect(producer.hasBatteryDevices()).toBe(false);
+      expect(producer.isBatteryDevice(view.id)).toBe(true);
+    });
+
     it('a realtime battery event during the grace resets the miss counter', () => {
       const producer = new BatteryStateProducer(noopEmit);
       producer.observe(([battery('b1', { measure_battery: 60, measure_power: 100 })]), { fullRefresh: true });

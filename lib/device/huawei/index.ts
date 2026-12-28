@@ -6,6 +6,8 @@ import type { InverterZeroExportBinding } from '../inverterZeroExportBinding';
 import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
+export { solarEdgeModbusHuaweiBatteryAdapter } from './solarEdgeModbusBattery';
+
 /*
  * Huawei LUNA2000 on its Modbus driver (`com.huawei.fusionsolar`, driver
  * `luna2000_modbus`):

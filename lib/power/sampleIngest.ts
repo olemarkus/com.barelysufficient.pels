@@ -12,6 +12,7 @@ import { aggregateAndPruneHistory, recordPowerSample as recordPowerSampleCore } 
 import { resolveUsableCapacityKw } from './capacityModel';
 import type { CapacitySettings } from '../../packages/contracts/src/capacitySettings';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
+import type { HomeBatteryControlCapability } from '../../packages/contracts/src/types';
 import {
   hasObservedMeasuredPower,
   normalizeMeasuredPowerKw,
@@ -92,6 +93,14 @@ export function recordDailyBudgetCap(params: {
 }
 
 const NO_LOAD_EVIDENCE: ManagedLoadDraw = { totalW: 0, loadKey: resolveManagedLoadKey([]) };
+
+/** A device-only battery view cannot establish household power or conceal a load behind the meter. */
+export function selectPowerSampleDevices(
+  devices: readonly DeviceSurfaces[],
+  batteryControl: (id: string) => HomeBatteryControlCapability | 'not_battery',
+): DeviceSurfaces[] {
+  return devices.filter((device) => device.deviceClass !== 'battery' || batteryControl(device.id) !== 'device_only');
+}
 
 /**
  * Whether something behind the meter may be covering a load's move and holding

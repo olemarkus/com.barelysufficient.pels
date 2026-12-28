@@ -72,9 +72,9 @@ export type BatteryUnobservedCause = 'no_readings' | 'local_api_off' | 'unknown'
  * Why PELS only observes a battery, for the owner's copy only:
  * `controlled_through_local_device` is a driver whose app controls the same
  * battery through its local-network device (`HomeBatteryWatchOnlyBinding`);
- * `other` is every other reason. Control treats both alike.
+ * `device_only` is an individual reading excluded from home battery totals.
  */
-export type BatteryObserveOnlyCause = 'controlled_through_local_device' | 'other';
+export type BatteryObserveOnlyCause = 'controlled_through_local_device' | 'device_only' | 'other';
 
 /**
  * Who a battery's own app reports running it, where the app reports it
