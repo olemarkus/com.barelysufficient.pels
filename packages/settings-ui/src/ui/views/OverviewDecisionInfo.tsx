@@ -2,7 +2,8 @@ import { createPortal } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import type { OverviewDecisionItem } from '../overviewDecision.ts';
 import { InformationIcon } from './icons.tsx';
-import { MdDialog, MdIconButton, MdTextButton } from './materialWebJSX.tsx';
+import { AwcButton, AwcIconButton } from './components/AwcButton.tsx';
+import { MdDialog } from './materialWebJSX.tsx';
 
 const STATE_LABELS: Record<OverviewDecisionItem['state'], string> = {
   met: 'Met',
@@ -33,11 +34,11 @@ export const OverviewDecisionInfo = ({ title, subject, items }: OverviewDecision
   return (
     <span class="overview-decision-info" onClick={stopCardActivation}
       onKeyDown={stopCardActivation} onKeyUp={stopCardActivation} onPointerDown={stopCardActivation}>
-      <MdIconButton ref={trigger} type="button" class="overview-decision-info__button"
+      <AwcIconButton buttonRef={trigger} class="overview-decision-info__button"
         aria-label={subject ? `${title} (${subject})` : title}
         aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
         <InformationIcon />
-      </MdIconButton>
+      </AwcIconButton>
       {open && createPortal(
         <MdDialog open aria-label={title} onClose={close}>
           <div slot="headline">{title}</div>
@@ -52,7 +53,7 @@ export const OverviewDecisionInfo = ({ title, subject, items }: OverviewDecision
             </ul>
           </div>
           <div slot="actions">
-            <MdTextButton type="button" onClick={close}>Close</MdTextButton>
+            <AwcButton variant="text" onClick={close}>Close</AwcButton>
           </div>
         </MdDialog>,
         document.body,

@@ -16,13 +16,50 @@ test('a scheduled task explains its waiting period and the checks that have not 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   const section = page.locator('#plan-smart-task-status');
   await expect(section).toContainText('Next scheduled period starts at');
-  await section.getByRole('button', { name: 'What is this task waiting for? (Connected 300)' }).click();
+  const trigger = section.getByRole('button', { name: 'What is this task waiting for? (Connected 300)' });
+  await trigger.press('Enter');
   const dialog = page.locator('md-dialog[open]');
   await expect(dialog).toContainText('Run time scheduled');
   await expect(dialog).toContainText('Not checked yet');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
   await expect(page.locator(ROW)).toHaveCount(0);
+});
+
+test('a charging decision opens without activating its device card', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const card = page.locator('#plan-cards [data-device-id="dev_zaptec"]');
+  await expect(card).toBeVisible();
+  await page.evaluate(() => {
+    const { __stub: stub } = (window as unknown as StubWindow).Homey;
+    const plan = stub.getSetting('plan_snapshot') as {
+      devices: { id: string; status: Record<string, unknown> }[];
+    };
+    const devices = plan.devices.map((device) => device.id === 'dev_zaptec'
+      ? { ...device, status: { ...device.status, reason: {
+        text: 'Waiting for available power',
+        chargingStartChecks: [{ label: 'Enough power', state: 'waiting' }],
+      } } }
+      : device);
+    stub.emitHomeyEvent('plan_updated', { ...plan, devices });
+  });
+  const trigger = card.getByRole('button', { name: /What needs to happen before charging starts/ });
+  const detail = page.locator('#device-detail-panel');
+  const dialog = page.getByRole('dialog', { name: 'What needs to happen before charging starts?' });
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('md-dialog[open]')).toContainText('Enough power');
+  await expect(detail).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await trigger.press('Space');
+  await expect(dialog).toBeVisible();
+  await expect(detail).toBeHidden();
 });
 
 test('cannot-finish replaces the scheduled status with an actionable status', async ({ page }) => {

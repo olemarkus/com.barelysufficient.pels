@@ -424,7 +424,7 @@ md-text-button:where([has-icon][trailing-icon]) {
     var(--md-text-button-with-trailing-icon-trailing-space, var(--spacing-3));
 }
 
-:where(md-dialog > [slot="actions"]) md-text-button {
+:where(md-dialog > [slot="actions"]) :is(md-text-button, awc-button[data-variant="text"]) {
   --md-sys-color-primary: var(--pels-text-primary);
 }
 
