@@ -82,6 +82,22 @@ describe('Swedish peak-hours tariff owner', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(now); });
   afterEach(() => { vi.useRealTimers(); });
 
+  it.each([
+    ['a company alone', { companyOrgNo: ORG }],
+    ['a complete tariff', { companyOrgNo: ORG, tariffName: NAME }],
+  ])('keeps %s saved in a home that never saved its Swedish price source', (_label, selection) => {
+    const settings = new MockSettings();
+    settings.set(SWEDEN_TARIFF, selection);
+    const grid = new GridTariffOwner(settings, { fetchJson: async () => DIRECTORY });
+    grid.syncSelection();
+    expect(settings.get(SWEDEN_TARIFF)).toEqual(selection);
+    expect(grid.readSelected().kind === 'not_selected').toBe(!('tariffName' in selection));
+
+    settings.set(PRICE_SCHEME, 'homey');
+    grid.syncSelection();
+    expect(settings.getKeys()).not.toContain(SWEDEN_TARIFF);
+  });
+
   it('discovers the directory and only the requested company, sharing the fetch with refresh', async () => {
     const settings = new MockSettings();
     const { owner, fetchJson } = ownerFor(settings, async () => goteborgTariffFixture());

@@ -136,8 +136,11 @@ export class GridTariffOwner {
 
   constructor(private readonly settings: SettingsPort, private readonly ports: GridTariffPorts) {}
 
-  /** Only an explicit saved Swedish source selects this catalogue. Missing
-   * keys are real absence; listed malformed reads retain the accepted choice. */
+  /** The saved tariff selects this catalogue, on a saved Swedish source or on
+   * one never saved: only the Swedish source's form writes the tariff, and an
+   * owner whose home already priced on that source has no source to save. Only
+   * a saved switch to another source removes the tariff. Missing keys are real
+   * absence; listed malformed reads retain the accepted choice. */
   syncSelection(): void {
     this.selectionReadAttempted = true;
     try {
@@ -151,7 +154,7 @@ export class GridTariffOwner {
         this.retrySelection();
         return;
       }
-      if (scheme !== 'sweden') {
+      if (keys.keys.includes(PRICE_SCHEME) && scheme !== 'sweden') {
         this.timers?.clear(SELECTION_RETRY_KEY);
         this.clearSelection(keys.keys);
         if (keys.keys.includes(SWEDEN_TARIFF)) this.settings.unset(SWEDEN_TARIFF);

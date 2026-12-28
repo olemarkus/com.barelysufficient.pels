@@ -93,7 +93,7 @@ describe('createCapacitySettingsStore', () => {
     owner.syncSelection();
     const store = createStore(settings, MAIN_HOME_ID, fallback, new PeakHoursTariffPolicy(() => owner.readSelected()));
     expect(resolvedValue(store.read())).toMatchObject({ capacityTariff: selection, periodMinutes: 60, followMonthPeak: false });
-    settings.unset(PRICE_SCHEME);
+    settings.set(PRICE_SCHEME, 'homey');
     owner.syncSelection();
     const current = resolvedValue(store.read());
     expect(current.capacityTariff).toBeUndefined();
