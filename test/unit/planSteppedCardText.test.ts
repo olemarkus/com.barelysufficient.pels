@@ -193,6 +193,11 @@ describe('formatStepDisplayLabel', () => {
     expect(formatStepDisplayLabel('6A')).toBe('6 A');
   });
 
+  it('formats watt step ids in kW', () => {
+    expect(formatStepDisplayLabel('7360w')).toBe('7.4 kW');
+    expect(formatStepDisplayLabel('1380w')).toBe('1.4 kW');
+  });
+
   it('capitalizes non-ampere step ids', () => {
     expect(formatStepDisplayLabel('off')).toBe('Off');
     expect(formatStepDisplayLabel('low')).toBe('Low');

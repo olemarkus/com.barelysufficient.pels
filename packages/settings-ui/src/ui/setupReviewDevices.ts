@@ -1,5 +1,6 @@
 import { state } from './state.ts';
 import { assessSetupDevice } from './setupJobs.ts';
+import { resolveSetupBatteryGoal } from './setupBatteryPlan.ts';
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import type { SetupReviewDevice } from './views/SetupJourney.tsx';
 import { chargingPriorityGroup, orderModePriorityDevices, rankDisplayedModePriorities } from './modePriorityDisplay.ts';
@@ -18,6 +19,7 @@ export const readReviewDevices = (preview: SetupPreview): SetupReviewDevice[] =>
     .map(({ item: device, rank }) => ({
       ...assessSetupDevice(device),
       status: statuses.get(device.id) ?? null,
+      watchOnly: resolveSetupBatteryGoal(device)?.state === 'observe_only',
       configuration: [
         ...(mode === null || isMainPriceOnly() ? [] : [`Priority ${rank}`]),
         ...readReviewTarget(device, mode),

@@ -44,11 +44,14 @@ afterEach(() => { act(() => render(null, root)); });
 describe('New smart task goal field', () => {
   it('compares valid battery goals with the everyday level independently of the car’s own limit', () => {
     const everyday = { kind: 'ev_soc', targetPercent: 80 } as const;
-    const warning = () => root.querySelector('[data-everyday-target-note]')?.textContent;
+    const note = () => root.querySelector('[data-everyday-target-note]');
+    const warning = () => note()?.textContent;
     expect(paint('80', CHARGER, everyday)).not.toBeNull();
     expect(warning()).toBe('This goal matches your everyday charge target of 80%.');
+    expect(note()?.className).toBe('field__hint');
     expect(paint('60', CHARGER, everyday)).toBeNull();
     expect(warning()).toBe('This goal is below your everyday charge target of 80%.');
+    expect(note()?.className).toBe('pels-notice-warning');
     for (const goal of ['85', '', '0']) {
       paint(goal, CHARGER, everyday);
       expect(warning()).toBeUndefined();

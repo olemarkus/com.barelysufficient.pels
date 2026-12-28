@@ -12,6 +12,8 @@
 // ampere, separated with a space per the SI unit convention) so the label cannot
 // read as `"6 am"`.
 const AMPERE_STEP_PATTERN = /^([0-9]+)a$/i;
+// A ladder built from a power target names its steps by watts (`7360w`).
+const WATT_STEP_PATTERN = /^([0-9]+)w$/i;
 
 const capitalize = (s: string): string => (
   s.length === 0 ? s : `${s.charAt(0).toUpperCase()}${s.slice(1)}`
@@ -22,6 +24,8 @@ export const formatStepDisplayLabel = (stepId: string): string => {
   if (trimmed.length === 0) return '';
   const match = AMPERE_STEP_PATTERN.exec(trimmed);
   if (match) return `${match[1]} A`;
+  const watts = WATT_STEP_PATTERN.exec(trimmed);
+  if (watts) return `${(Number(watts[1]) / 1000).toFixed(1)} kW`;
   // Humanize underscore-delimited ids so an internal token never surfaces raw:
   // the device-detail editor's default new-step id `step_2` renders `Step 2`,
   // not `Step_2`. Named/level ids (`low`, `max`) carry no underscore and are

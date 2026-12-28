@@ -240,7 +240,7 @@ export const SetupRecommendationsBanner = (props: SetupRecommendationsBannerProp
   return <>
     {action && (
       <div class="banner setup-recommendations-banner">
-        <span class="banner__text">{action.title}</span>
+        <strong class="banner__text">{action.title}</strong>
         <MdTextButton type="button" class="banner__action" onClick={action.open}>{action.label}</MdTextButton>
       </div>
     )}

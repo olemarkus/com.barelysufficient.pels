@@ -783,7 +783,7 @@ const resolveDutchNoLimitSentence = (input: DecisionSentenceInput): DecisionSent
 const resolveNoLimitSentence = (counts: MainHomeJobs): { text: string; positive: boolean } => {
   // Uncounted names no jobs rather than claim none.
   if (counts.state === 'uncounted') return { text: 'No limit to hold.', positive: false };
-  if (counts.state === 'setup') return { text: `Saved for ${counts.name} · ${counts.description}`, positive: false };
+  if (counts.state === 'setup') return { text: `${counts.name} · ${counts.description}`, positive: false };
   const prices = counts.priceFollowingCount;
   const tasks = counts.smartTaskDeviceCount;
   const jobs = [
