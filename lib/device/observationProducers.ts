@@ -78,7 +78,8 @@ const createCarLinkEventEmitter = (
 
 export const createObservationProducers = (
     emit: (payload: Record<string, unknown>) => void,
-    options: Pick<DeviceTransportOptions, 'deviceJournal' | 'evCarLinkSnapshotAccess' | 'evCarOfferLimitStore'>,
+    options: Pick<DeviceTransportOptions,
+        'deviceJournal' | 'evCarLinkSnapshotAccess' | 'evCarOfferLimitStore' | 'settings'>,
     snapshots: CommittedDevices,
     onAssociatedCarStateOfCharge: EvCarLinkProducerDeps['onAssociatedCarStateOfCharge'],
     onAssociationEnded: EvCarLinkProducerDeps['onAssociationEnded'],
@@ -123,7 +124,7 @@ export const createObservationProducers = (
         getLinkedCar: (chargerId) => evCarLink.getFinalLinkedCar(chargerId),
         getDriverId: (deviceId) => snapshots.getLatestRawDevices().find(({ id }) => id === deviceId)?.driverId,
     });
-    const evCarOfferLimits = new EvCarOfferLimits(getSnapshots, options.evCarOfferLimitStore, cars);
+    const evCarOfferLimits = new EvCarOfferLimits(getSnapshots, options.evCarOfferLimitStore, cars, options.settings);
     return {
         temperature: new TemperatureAdjustmentObserver(),
         battery: new BatteryStateProducer((payload) => observationEmit({ ...payload })),

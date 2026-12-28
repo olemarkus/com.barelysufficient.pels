@@ -273,7 +273,7 @@ figures, because Activity logs each new line and the draw moves all the time.
 `EvCarOfferLimits` (`lib/device/evCarOfferLimits.ts`) decides it from the
 charger's last device read, the same reading it judges the car on
 (`lib/device/evCarOfferJudgement.ts`). Once the draw has stopped climbing, a car
-under 85 % of its offer is offered the highest level it takes in full, and
+under 85 % of its offer is offered the highest level of its range it takes in full, and
 is held at the lowest level of its range, with nothing saved, when it takes no
 level in full. A car
 whose draw follows that lowering takes a share of any offer and goes back to the
@@ -283,7 +283,8 @@ latest reading shows the car under 85 % of its offer, the plan does not step it
 up (`lib/planInput/chargerSessionProfile.ts`); the one way up is a trial of the
 level above its hold or its limit, on spare power only. The plan follows that
 range; the card copy is the same either way. A charger that
-reports no phase currents or no charging state judges no car, and the charger
+reports no phase currents or no charging state, or shares its installation's
+current with others, judges no car, and the charger
 level alone counts.
 
 ## Stopped, versus never started

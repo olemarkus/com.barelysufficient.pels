@@ -217,8 +217,9 @@ const judgeOffer = (
 };
 
 /**
- * Takes one reading into a connection's judgement. `ladderA` is the charger's
- * levels in amps; `savedLimitA` is the limit saved for the car, or for the
+ * Takes one reading into a connection's judgement. `ladderA` is the levels in
+ * amps PELS may offer; a lowering to a level no longer among them is dropped.
+ * `savedLimitA` is the limit saved for the car, or for the
  * charger when no car is confirmed on it, which an offer above it retries.
  */
 export const judgeCarOffer = (
@@ -239,7 +240,8 @@ export const judgeCarOffer = (
     ): CarOfferStep => ({
         judgement: { maxDrawA, offer: watched, stage }, verdict, ...(change ? { change } : {}),
     });
-    const { stage } = judgement;
+    const waits = judgement.stage.kind !== 'lowering' || ladderA.includes(judgement.stage.levelA);
+    const stage: Stage = waits ? judgement.stage : { kind: 'judging' };
     if (stage.kind === 'follows') return at(stage, TAKEN);
     if (stage.kind === 'holding') {
         const judged = judgeHeldCar(stage, offer, reading, ladderA);

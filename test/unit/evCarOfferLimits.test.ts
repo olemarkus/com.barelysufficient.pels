@@ -33,6 +33,9 @@ const runCharger = (initialCar: (offeredA: number) => number) => {
   const limits = new EvCarOfferLimits(() => [charger], store, {
     getAssociatedCar: () => undefined,
     getCarConfirmation: (id) => confirmations.get(id),
+  }, {
+    resolveEvCarCurrentLimits: () => ({ kind: 'unrestricted' }),
+    resolveEvChargerCurrentLimits: () => ({ kind: 'unrestricted' }),
   });
   let nowMs = 0;
   let offeredA = 6;
