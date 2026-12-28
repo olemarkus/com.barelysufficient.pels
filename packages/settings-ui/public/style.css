@@ -4863,16 +4863,10 @@ label.pels-text-settings-label {
  * `--radius-md` (10 px), so the rebind both removes the literal AND normalizes the
  * card-family corner shape. */
 
-/* Inline contextual notices — same M3 status pattern as the tonal cards /
-   heroes (TODO M3 alignment items #3/#7 "reduce orange weight"): a calm
-   neutral surface + neutral hairline on three sides + a 4px role-coloured
-   left state-rail. The notice text itself is already role-toned, so the rail
-   completes the status read without a full role-coloured edge or tint. */
-/* Railed info-notice primitive, generalized from the price surface exactly as
-   `.pels-notice-warning` was from `.price-notice-warning`: the left info rail
-   + contained surface carry the signal, so `.pels-notice-info` keeps body text
-   in the normal tone; the original `.price-notice-info` alias retains its
-   info-toned text + bottom margin for the existing price surfaces. */
+/* Inline contextual notices: a tonal state surface with an even neutral
+   hairline, and body text in the normal tone. No coloured leading edge: that is
+   the Material 2 accent idiom (notes/ui-terminology.md § "Style rules"). The
+   `.price-notice-*` aliases keep their toned text for the price surfaces. */
 .pels-notice-info,
 .price-notice-info,
 .pels-notice-warning,
@@ -4880,33 +4874,21 @@ label.pels-text-settings-label {
   font-style: normal;
   font-size: var(--font-size-sm);
   padding: var(--spacing-3);
-  background: var(--pels-surface-container-low);
-  border-width: 1px 1px 1px var(--spacing-1);
-  border-style: solid;
+  border: 1px solid var(--color-border-default);
   border-radius: var(--radius-md);
 }
 
 .pels-notice-info,
 .price-notice-info {
-  border-color: var(--color-border-default) var(--color-border-default)
-    var(--color-border-default) var(--color-state-info-border);
+  background: var(--color-state-info-bg);
 }
 
-.pels-notice-info {
-  color: var(--text);
-}
-
-/* Railed warning-notice primitive: the left warning rail + contained surface
-   carry the signal. The generalized `.pels-notice-warning` keeps body text in
-   the normal tone (no wall-of-yellow prose); the original `.price-notice-warning`
-   alias below retains its warn-toned text + top margin for the existing price
-   surfaces. */
 .pels-notice-warning,
 .price-notice-warning {
-  border-color: var(--color-border-default) var(--color-border-default)
-    var(--color-border-default) var(--color-state-warning-border);
+  background: var(--color-state-warning-bg);
 }
 
+.pels-notice-info,
 .pels-notice-warning {
   color: var(--text);
 }
@@ -8750,14 +8732,12 @@ md-dialog md-switch {
 
   /* Hero — tone states (desktop light). The base rules already supply the
      M3 status treatment for every canvas: neutral surface + neutral hairline
-     on three sides + a 4px role-coloured left state-rail + a role-toned
-     headline (the semantic also rides the inline chips / meter overflow
+     + a role-toned headline (the semantic also rides the inline chips / meter overflow
      segments / status text). On the desktop light canvas the only deviation
      from the mobile-dark base is the surface tier: the base
      `--pels-surface-container-high` (= mono-10 `#dddee2`) reads as a heavy
      gray slab against the ice-white page, so lift the toned hero onto white
-     like the idle hero above. The per-side `border-color` (and therefore the
-     left rail) flows through from the base `[data-tone=…]` rules unchanged. */
+     like the idle hero above. */
   @media (min-width: 481px) {
     .plan-hero[data-tone="good"],
     .pels-hero[data-tone="good"],
@@ -8805,11 +8785,9 @@ md-dialog md-switch {
 
   /* Device cards — M3 status pattern (desktop light). The base
      `[data-state-kind=…]` rules already supply the full treatment for every
-     canvas: neutral base surface + neutral hairline on three sides + a 4px
-     role-coloured left state-rail + role-toned status text. On the desktop
-     light canvas the only deviation is to reset the `unavailable` opacity so
-     the role-coloured status text reads at full contrast on white; the rail
-     and the per-side border flow through from the base rules unchanged. */
+     canvas: neutral base surface + neutral hairline + role-toned status text. On
+     the desktop light canvas the only deviation is to reset the `unavailable`
+     opacity so the role-coloured status text reads at full contrast on white. */
   .plan-card[data-state-kind="held"],
   .plan-card[data-state-kind="resuming"],
   .plan-card[data-state-kind="unavailable"] {
