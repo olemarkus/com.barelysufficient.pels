@@ -1,8 +1,7 @@
 import { render } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { WebPushAlertType } from '../../../../shared-domain/src/settings/webPushSubscriptions.ts';
-import type { MdSwitchElement } from '../dom.ts';
-import { MdOutlinedButton, MdSwitch, readSwitchSelected } from './materialWebJSX.tsx';
+import { AwcSwitch } from './components/AwcSwitch.tsx';
+import { MdOutlinedButton } from './materialWebJSX.tsx';
 
 // The web app's Notifications page under Settings: which alerts this Homey
 // sends to this device. Rendered into `#webapp-notifications-mount` by the web
@@ -55,30 +54,21 @@ type SwitchRowProps = {
   onChange: (alert: WebPushAlertType, selected: boolean) => void;
 };
 
-// The switch's state is set as properties on every render, so a change this
-// Homey refused shows the switch back where it was.
-const AlertSwitchRow = ({ alert, label, hint, selected, disabled, onChange }: SwitchRowProps) => {
-  const ref = useRef<MdSwitchElement>(null);
-  useLayoutEffect(() => {
-    if (!ref.current) return;
-    ref.current.selected = selected;
-    ref.current.disabled = disabled;
-  });
-  return (
-    <label class="md-switch-row">
-      <MdSwitch
-        ref={ref}
-        id={`webapp-notifications-${alert}`}
-        aria-label={label}
-        onChange={(event: Event) => onChange(alert, readSwitchSelected(event))}
-      />
-      <span class="md-switch-row__content">
-        <span class="md-switch-row__label pels-text-settings-label">{label}</span>
-        <small class="field__hint">{hint}</small>
-      </span>
-    </label>
-  );
-};
+const AlertSwitchRow = ({ alert, label, hint, selected, disabled, onChange }: SwitchRowProps) => (
+  <label class="md-switch-row">
+    <AwcSwitch
+      id={`webapp-notifications-${alert}`}
+      aria-label={label}
+      selected={selected}
+      disabled={disabled}
+      onSelectionChange={(next) => onChange(alert, next)}
+    />
+    <span class="md-switch-row__content">
+      <span class="md-switch-row__label pels-text-settings-label">{label}</span>
+      <small class="field__hint">{hint}</small>
+    </span>
+  </label>
+);
 
 type SwitchesProps = Extract<WebAppNotificationsViewProps, { kind: 'switches' }>;
 
