@@ -20,7 +20,6 @@ import { addPerfDuration } from '../../utils/perfCounters';
 import { recordOpRssDelta, safeRss } from '../../utils/opRssTracker';
 import {
   applyDeferredAdmissionToInput,
-  createEverydayControl,
   resolveTaskAdmission,
   type DeferredAdmissionDecision,
 } from './admission';
@@ -173,10 +172,10 @@ export class DeferredObjectiveDecorationController {
     };
   }
 
-  private resolveAdmission({ reports, inputs }: ServedTasks, { devices, temperature }: DeferredDecorationInput) {
+  private resolveAdmission({ reports, inputs }: ServedTasks, { devices }: DeferredDecorationInput) {
     const decisions = new Map<string, DeferredAdmissionDecision>();
     if (!inputs) return decisions;
-    const everyday = createEverydayControl(inputs.operatingMode, temperature);
+    const { everyday } = inputs;
     const byId = new Map(devices.map((device) => [device.id, device]));
     for (const report of reports) {
       const { diagnostic } = report;

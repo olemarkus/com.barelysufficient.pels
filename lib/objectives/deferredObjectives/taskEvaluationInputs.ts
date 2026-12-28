@@ -9,6 +9,7 @@ import type { EnergyTaskIdleState } from '../../../packages/contracts/src/taskDe
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import type { ObjectiveProfiles } from '../profileLadder';
 import type { ObjectiveDeviceInput } from '../types';
+import type { DrawsBetweenBookings } from './admission';
 import type { TaskAllocationRosterSnapshot } from './taskAllocationRoster';
 import type { TaskReservationReader } from './taskDeliveryState';
 import type { BudgetOverlay } from './taskBudgetOverlay';
@@ -54,6 +55,7 @@ export type TaskAllocationSnapshot = {
 // What one evaluation cycle observed, shared by every task evaluated in it.
 export type TaskEvaluationSnapshot = TaskAllocationSnapshot & {
   priceBasis: TaskPriceBasis;
+  drawsBetweenBookings: DrawsBetweenBookings;
   timeZone: string;
   budgetOverlays: readonly BudgetOverlay[];
   tariffBackground?: TariffBackgroundForecast;

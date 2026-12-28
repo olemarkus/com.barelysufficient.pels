@@ -1,7 +1,7 @@
 import type { ThermalDirection } from '../../../packages/contracts/src/types';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
-import { resolveObjectiveDeviceInputs, type ObjectiveDeviceSource } from '../types';
+import { resolveObjectiveDeviceInputs, type TaskDeviceSource } from '../types';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import type { DeferredObjectiveStallClassificationReader } from './diagnosticTypes';
 import type { DeliveredEnergyReader } from './energyDelivery';
@@ -16,7 +16,7 @@ export type CurrentTaskEvaluationReader = (
 ) => TaskEvaluation | undefined;
 
 type CurrentTaskEvaluationDeps = {
-  getDevices: () => ObjectiveDeviceSource[];
+  getDevices: () => TaskDeviceSource[];
   getThermalDirection: (deviceId: string) => ThermalDirection;
   getDeliveredEnergyKWh: DeliveredEnergyReader;
   getStallClassification: DeferredObjectiveStallClassificationReader;

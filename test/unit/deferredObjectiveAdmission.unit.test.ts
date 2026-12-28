@@ -1,4 +1,5 @@
-import { fixtureModeRead, fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
+import { fixtureModeRead } from '../helpers/temperatureSetpointsFixture';
+import { createModeDemandRead } from '../../lib/thermostat/temperatureSetpoints';
 import { NO_TASK_PERMISSIONS, budgetExemptActive } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { acceptedThermalCompletion } from '../helpers/taskDiagnosticFixture';
 import type { TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
@@ -7,7 +8,7 @@ import { buildAllocatedTaskEvaluation } from '../../lib/objectives/deferredObjec
 import { withDeadlineRecovery } from '../../lib/objectives/deferredObjectives/taskEvaluationProducer';
 import { resolvedTrajectoryStatus } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import {
-  applyDeferredAdmissionToInput, createEverydayControl, resolveTaskAdmission,
+  applyDeferredAdmissionToInput, createDrawsBetweenBookings, createEverydayControl, resolveTaskAdmission,
 } from '../../lib/objectives/deferredObjectives/admission';
 import { applyDeferredObjectiveAdmission, everydayWithoutMode } from '../helpers/taskAdmission';
 import { resolveModePreparationAdmission } from '../../lib/objectives/deferredObjectives/modePreparationAdmission';
@@ -216,11 +217,11 @@ describe('everyday temperature between bookings', () => {
     ['cooling', 21, 'ordinary'], ['cooling', 20, 'idle'], ['cooling', 19, 'idle'],
     ['heating', undefined, 'idle'],
   ] as const)('compares 20°C with the active %s mode target %s', (direction, target, expected) => {
-    const temperature = fixtureTemperatureSetpoints({
+    const addsDemand = createModeDemandRead({
       modes: fixtureModeRead({ Home: target === undefined ? {} : { room: target } }),
       getThermalDirection: () => direction,
-    })([device]);
-    const decision = resolveTaskAdmission(evaluation, device, createEverydayControl('metered', temperature));
+    });
+    const decision = resolveTaskAdmission(evaluation, device, createEverydayControl('metered', addsDemand));
     expect(decision?.kind).toBe(expected);
     if (expected === 'ordinary') {
       expect(decision).toEqual({ kind: 'ordinary', budgetExempt: false });
@@ -232,7 +233,7 @@ describe('everyday temperature between bookings', () => {
 
 describe('everyday charging while a higher battery task waits', () => {
   const everyday = everydayWithoutMode;
-  const priceOnly = createEverydayControl('price_only', fixtureTemperatureSetpoints()([]));
+  const priceOnly = createEverydayControl('price_only', () => false);
   const objective = {
     enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80, deadlineAtMs: 6 * 3600_000,
     rescue: { exemptFromBudget: 'always', limitLowerPriorityDevices: 'always', pauseLowerPriorityDevices: 'always' },
@@ -271,6 +272,20 @@ describe('everyday charging while a higher battery task waits', () => {
     expect(resolveTaskAdmission(task(), { ...charger, chargeTargetHold }, everyday)).toMatchObject({
       kind: 'idle', releaseIntent: 'binary_release',
     });
+  });
+
+  it('tells the tasks below that the car draws between bookings only while its everyday settings let it', () => {
+    const draws = (evaluation = task(), change: Partial<typeof charger> = {}) => (
+      createDrawsBetweenBookings(everyday, [{ ...charger, ...change }])(evaluation)
+    );
+    expect(draws()).toBe(true);
+    // In a booking it still charges at its everyday settings afterwards.
+    expect(draws(task({ ...unbooked, currentHourClaim: 'claimed', claimReason: 'booked_with_energy' }))).toBe(true);
+    expect(draws(task(), { chargeTargetHold: { kind: 'target_reached', targetPercent: 50 } })).toBe(false);
+    expect(draws(task(), { chargeTargetHold: { kind: 'no_target' } })).toBe(false);
+    expect(draws(task(), { surplusTracking: true })).toBe(false);
+    expect(draws(task({ ...unbooked, departureHold: 'waiting' }))).toBe(false);
+    expect(draws({ ...task(), completion: { kind: 'target_reached' } })).toBe(false);
   });
 
   it('requires metered Power-limit control even when another setting allows commands', () => {

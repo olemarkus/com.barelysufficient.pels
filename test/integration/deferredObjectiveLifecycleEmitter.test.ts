@@ -29,7 +29,7 @@ import { createDeferredObjectiveHoursRemainingBus } from '../../lib/objectives/d
 import {
   createDeferredObjectiveHoursRemainingTracker,
 } from '../../lib/objectives/deferredObjectives/hoursRemainingCrossings';
-import type { ObjectiveDeviceSource } from '../../lib/objectives/types';
+import type { TaskDeviceSource } from '../../lib/objectives/types';
 import { withMaterializedEvPlugState } from '../utils/planTestUtils';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 
@@ -40,8 +40,8 @@ const NOW_MS = Date.UTC(2026, 0, 1, 17, 0, 0);
 // SoC so the diagnostic resolves to a real (non-`unknown`) trajectory status
 // rather than short-circuiting on missing data.
 const buildEvDevice = (
-  overrides: Partial<ObjectiveDeviceSource> & { evChargingState?: string } = {},
-): ObjectiveDeviceSource => withMaterializedEvPlugState({
+  overrides: Partial<TaskDeviceSource> & { evChargingState?: string } = {},
+): TaskDeviceSource => withMaterializedEvPlugState({
   id: 'ev-1',
   name: 'Driveway EV',
   thermalDirection: 'heating',
@@ -60,7 +60,7 @@ const buildEvDevice = (
   // A smart task plans energy, so its device has a power reading (paused: 0 kW).
   currentDrawKw: 0,
   ...overrides,
-}) as ObjectiveDeviceSource;
+}) as TaskDeviceSource;
 
 const buildEvSettings = (deadlineAtMs: number): DeferredObjectiveRoster => ({
   objectivesByDeviceId: {
@@ -213,8 +213,9 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
       currentDrawKw: 2,
       expectedPowerKw: 2,
       expectedPowerSource: 'manual',
-      objectiveSessionInactive: false, waitingForCarAssociation: false,
-    } satisfies ObjectiveDeviceSource & { currentDrawKw: number };
+      objectiveSessionInactive: false, waitingForCarAssociation: false, targets: [],
+      startPolicyInForce: 'unrestricted', chargeTargetHold: { kind: 'none' }, surplusTracking: false,
+    } satisfies TaskDeviceSource & { currentDrawKw: number };
     const emitter = new DeferredObjectiveLifecycleEmitter(buildDeps({
       getDeferredObjectiveSettings: () => ({
         objectivesByDeviceId: {
@@ -428,7 +429,7 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
   it('owns no fallback before the deadline, satisfied or not, and releases it when the task disappears', () => {
     const onFallbackInactive = vi.fn();
     const onDeadlineReached = vi.fn();
-    let devices: ObjectiveDeviceSource[] = [buildEvDevice({
+    let devices: TaskDeviceSource[] = [buildEvDevice({
       stateOfCharge: stateOfChargeFixture({ percent: 80, observedAtMs: NOW_MS }),
       evChargingState: 'plugged_in_charging',
     })];
@@ -494,8 +495,9 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
       id: 'heater', name: 'Office heater', deviceType: 'temperature', isEvCharger: false,
       controlModel: 'temperature_target', control: { managed: true, commandAuthority: true },
       currentDrawKw: 2, expectedPowerKw: 2, expectedPowerSource: 'manual',
-      currentTemperature: 17, objectiveSessionInactive: false, waitingForCarAssociation: false,
-    } satisfies ObjectiveDeviceSource & { currentDrawKw: number };
+      currentTemperature: 17, objectiveSessionInactive: false, waitingForCarAssociation: false, targets: [],
+      startPolicyInForce: 'unrestricted', chargeTargetHold: { kind: 'none' }, surplusTracking: false,
+    } satisfies TaskDeviceSource & { currentDrawKw: number };
     let settings: DeferredObjectiveRoster = { objectivesByDeviceId: { heater: { ...task, preparation } } };
     const hoursRemainingBus = createDeferredObjectiveHoursRemainingBus();
     const crossing = vi.fn();

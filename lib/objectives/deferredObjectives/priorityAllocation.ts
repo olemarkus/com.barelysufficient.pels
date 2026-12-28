@@ -485,9 +485,9 @@ export function narrowTaskBookings(
 
 type PriorityReservationSegment = DeferredObjectivePriorityReservation['energySegments'][number];
 
-/** Coverage where a preparation heater keeps its ordinary mode load. */
+/** Coverage where a device between its bookings keeps its ordinary load. */
 /* eslint-disable functional/immutable-data -- The complement is a newly created local array. */
-const unbookedPreparationLoad = (
+const unbookedOrdinaryLoad = (
   bookings: readonly DeferredObjectivePriorityReservation[],
   nowMs: number,
   horizonEndMs: number,
@@ -507,7 +507,7 @@ const unbookedPreparationLoad = (
 };
 /* eslint-enable functional/immutable-data */
 
-const releasedPreparationLoad = (
+const releasedOrdinaryLoad = (
   evaluation: TaskEvaluation, nowMs: number, horizonEndMs: number,
 ): PriorityReservationSegment[] => {
   if (evaluation.planning.kind !== 'allocated') return [];
@@ -520,8 +520,8 @@ const releasedPreparationLoad = (
   return startMs < endMs ? [{ startMs, endMs, plannedKWh: 0 }] : [];
 };
 
-/** Ordinary admission load never adds booked energy or preparation authority. */
-export const buildPreparationOrdinaryLoad = (
+/** Ordinary admission load never adds booked energy or task authority. */
+export const buildOrdinaryLoad = (
   evaluation: TaskEvaluation,
   bookings: readonly DeferredObjectivePriorityReservation[],
   admissionPowerKw: number,
@@ -530,12 +530,12 @@ export const buildPreparationOrdinaryLoad = (
   serveLiveRelease: boolean,
 ): DeferredObjectivePriorityReservation[] => {
   const energySegments = [
-    ...unbookedPreparationLoad(bookings, nowMs, horizonEndMs),
-    ...(serveLiveRelease ? releasedPreparationLoad(evaluation, nowMs, horizonEndMs) : []),
+    ...unbookedOrdinaryLoad(bookings, nowMs, horizonEndMs),
+    ...(serveLiveRelease ? releasedOrdinaryLoad(evaluation, nowMs, horizonEndMs) : []),
   ];
   return energySegments.length > 0 ? [{
     deviceId: evaluation.deviceId,
-    topologyKey: 'mode-preparation-ordinary',
+    topologyKey: 'ordinary-load',
     startsAtMs: nowMs,
     admissionOnly: true,
     plannedKWh: 0,

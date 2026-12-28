@@ -1,5 +1,5 @@
 import {
-  createTemperatureSetpointResolver, resolveGoalSetpointC, type TemperatureIntentReads,
+  createModeDemandRead, createTemperatureSetpointResolver, resolveGoalSetpointC, type TemperatureIntentReads,
 } from '../../lib/thermostat/temperatureSetpoints';
 import { readActiveTemperatureOverride } from '../../lib/overrides/deviceOverrides';
 import type { PrepareTemperatureSetpoints } from '../../packages/planner-types/src/temperaturePlanningCycle';
@@ -23,6 +23,8 @@ import type { HomeScope } from '../homeRuntime/homeScope';
  */
 /** The setpoint the thermostat owner writes for a goal's temperature, for the Smart task's claim. */
 export { resolveGoalSetpointC };
+/** Whether a Smart task asks for more than the active mode, for every evaluation lane. */
+export { createModeDemandRead };
 
 /** A device's temperature override while it is in force, read through the key's owner. */
 export const bindTemporaryTemperatureRead = (

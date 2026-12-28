@@ -2,7 +2,7 @@ import { everydayChargeTarget, taskAddsDemand } from '../../../packages/shared-d
 import type { HomeOperatingMode } from '../../../packages/contracts/src/homeOperatingMode';
 import type { HeldChargeTarget, PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
 import type {
-  DeferredDecorationInput, DeferredDeviceDecision, DeferredHoldCause,
+  DeferredDeviceDecision, DeferredHoldCause,
 } from '../../../packages/planner-types/src/deferredDecoration';
 import type {
   GoalTemperatureIntent, ModePreparationTemperaturePosture,
@@ -10,6 +10,7 @@ import type {
 import { isTaskMet, resolveTaskRemainingWork } from './taskCompletion';
 import type { TaskEvaluation } from './taskEvaluation';
 import type { DeferredObjectiveHorizonPlan } from './types';
+import type { EverydayControlDevice, TaskAddsModeDemand } from '../types';
 
 type AdmissionTemperature = {
   deadlineFloorTargetC?: number;
@@ -134,19 +135,50 @@ const resolveDecision = (
   return resolveAllocatedDecision(evaluation, evaluation.planning.plan, device, everyday);
 };
 
-export type EverydayControl = (evaluation: TaskEvaluation, device: PlanInputDevice) => boolean;
+export type EverydayControl = (evaluation: TaskEvaluation, device: EverydayControlDevice) => boolean;
 
 /** Read the standing posture before a task can lend authority or set its own target. */
 export function createEverydayControl(
-  mode: HomeOperatingMode, temperature: DeferredDecorationInput['temperature'],
+  mode: HomeOperatingMode, taskAddsModeDemand: TaskAddsModeDemand,
 ): EverydayControl {
   return ({ targetControl, requestedTarget }, device) => {
     if (mode !== 'metered' || !device.control.managed || !device.control.commandAuthority
       || device.startPolicyInForce !== 'unrestricted') return false;
-    if (targetControl.kind === 'temperature') return temperature.taskAddsModeDemand(device, requestedTarget);
+    if (targetControl.kind === 'temperature') return taskAddsModeDemand(device, requestedTarget);
     const hold = device.chargeTargetHold;
     return targetControl.kind === 'ev_soc' && (hold.kind === 'below_target' || hold.kind === 'target_reached')
       && taskAddsDemand(everydayChargeTarget(hold), requestedTarget);
+  };
+}
+
+/**
+ * Whether an unfinished task leaves its device to its everyday settings in the
+ * periods it does not book. Admission asks it for the current period, and the
+ * tasks below for the periods ahead (`DrawsBetweenBookings`).
+ */
+const leavesUnbookedPeriods = (
+  evaluation: TaskEvaluation, { departureHold, partialPriceSchedule }: DeferredObjectiveHorizonPlan,
+  device: EverydayControlDevice, everyday: EverydayControl,
+): boolean => evaluation.completion.kind === 'unmet' && departureHold === undefined
+  && partialPriceSchedule === undefined && everyday(evaluation, device);
+
+/**
+ * Whether the device can take grid power between its task's bookings: the task
+ * leaves it to its everyday settings, and those settings do not hold it off (its
+ * charge target is reached) or keep it to measured surplus.
+ */
+export type DrawsBetweenBookings = (evaluation: TaskEvaluation) => boolean;
+
+export function createDrawsBetweenBookings(
+  everyday: EverydayControl, devices: readonly EverydayControlDevice[],
+): DrawsBetweenBookings {
+  const byId = new Map(devices.map((device) => [device.id, device]));
+  return (evaluation) => {
+    const device = byId.get(evaluation.deviceId);
+    const { planning } = evaluation;
+    return device !== undefined && planning.kind === 'allocated'
+      && device.chargeTargetHold.kind !== 'target_reached' && !followsSurplusWhileWaiting(device)
+      && leavesUnbookedPeriods(evaluation, planning.plan, device, everyday);
   };
 }
 
@@ -154,9 +186,8 @@ export function resolveReleasedDecision(
   evaluation: TaskEvaluation, horizonPlan: DeferredObjectiveHorizonPlan, device: PlanInputDevice | undefined,
   everyday: EverydayControl | undefined,
 ): DeferredAdmissionDecision {
-  if (device && evaluation.completion.kind === 'unmet' && horizonPlan.currentHourClaim === 'released'
-    && horizonPlan.claimReason === 'unbooked' && horizonPlan.departureHold === undefined
-    && everyday?.(evaluation, device)) return ORDINARY_CONTROL;
+  if (device && everyday && horizonPlan.currentHourClaim === 'released' && horizonPlan.claimReason === 'unbooked'
+    && leavesUnbookedPeriods(evaluation, horizonPlan, device, everyday)) return ORDINARY_CONTROL;
   // A released period that still belongs to the task holds the device until
   // its next booking or deadline. A binary release agrees with that hold.
   // Stepped devices with standing authority follow the planner's hold directly.

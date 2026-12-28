@@ -60,7 +60,7 @@ export type DeferredDecorationInput = {
   /** Whole-home observations, including batteries outside the managed roster. */
   storageDischargeObservations: ReadonlyMap<string, StorageDischargeObservation>;
   dailyBudgetSnapshot: DailyBudgetUiPayload | null;
-  temperature: Pick<TemperaturePlanningCycle, 'holds' | 'taskAddsModeDemand'>;
+  temperature: Pick<TemperaturePlanningCycle, 'holds'>;
   nowTs: number;
 };
 

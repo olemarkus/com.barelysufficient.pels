@@ -5,7 +5,7 @@ import type { TaskDeviceConstraint, TaskDeliveryControl } from '../../../package
 import { reportTaskDeliveryStatus, resolveTaskDeliveryFacts } from './deliveryEvidence';
 import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
 import type { RecordedDevicePlans } from './deviceCommitment';
-import type { ObjectiveDeviceSource } from '../types';
+import type { TaskDeviceSource } from '../types';
 import { getDebugEmitter, isDebugTopicEnabled } from '../../logging/logger';
 import type { EnergyTaskDeliveryTracker } from './energyDelivery';
 import type { TaskDeliveryIntervals } from './deviceDelivery';
@@ -91,7 +91,7 @@ export type DeferredObjectiveLifecycleEmitterDeps = {
   reconcileModePreparation?: (nowMs: number) => boolean;
   getDeferredObjectiveSettings: () => DeferredObjectiveRoster | undefined;
   /** Live device inputs (the same source the plan loop reads via getPlanDevices). */
-  getDevices: () => ObjectiveDeviceSource[];
+  getDevices: () => TaskDeviceSource[];
   // The budget overlay; the allocation horizon's prices come from the source.
   getDailyBudgetSnapshot: () => DailyBudgetUiPayload | null;
   deferredObjectiveHoursRemainingBus: DeferredObjectiveHoursRemainingBus;
