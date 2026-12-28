@@ -121,14 +121,18 @@ describe.each([NISSAN, MERCEDES])('a car read through $label', (app) => {
     ['an unreported plug', { value: null }, { value: false }],
     ['a plug that is not a boolean', { value: 'yes' }, { value: null }],
     ['an undated plug', { value: false, lastUpdated: null }, { value: false }],
-  ] as const)('reads no plug state from %s until a full read reports one', async (_case, plugged, charging) => {
+  ] as const)('lists the car with %s and waits for a valid plug reading', async (_case, plugged, charging) => {
     const transport = await startTransport(car(app, plugged, charging));
     expect(plugState(transport)).toBeUndefined();
-    expect(transport.readCarAssociationCandidates()).toMatchObject({ state: 'resolved', cars: [] });
+    expect(transport.readCarAssociationCandidates()).toMatchObject({
+      state: 'resolved', cars: [{ id: CAR_ID, available: false }],
+    });
 
     await seedTransportDevices(transport, [charger(), car(app, { value: true }, { value: false })]);
     expect(plugState(transport)).toBe('plugged_in');
-    expect(transport.readCarAssociationCandidates()).toMatchObject({ state: 'resolved', cars: [{ id: CAR_ID }] });
+    expect(transport.readCarAssociationCandidates()).toMatchObject({
+      state: 'resolved', cars: [{ id: CAR_ID, available: true }],
+    });
   });
 
   it.each([

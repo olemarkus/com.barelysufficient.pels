@@ -240,7 +240,7 @@ function clearWithheldReport(device: HomeyDeviceLike, capabilityId: string): rea
 }
 
 const RESTORABLE_OBSERVATION_CAPABILITIES = new Set([
-    'thermostat_mode', 'measure_power', 'meter_power', 'measure_battery',
+    'thermostat_mode', 'measure_power', 'meter_power', 'measure_battery', 'ev_charging_state',
 ]);
 
 function restoreReportedCapabilityDeclaration(device: HomeyDeviceLike, capabilityId: string): string[] {

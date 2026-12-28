@@ -23,16 +23,8 @@ import { isEvChargingState } from '../../packages/shared-domain/src/evPlugState'
 import { toCapabilityTimestampMs } from './managerControl';
 import { normalizeStateOfChargePercent } from './stateOfChargePercent';
 
-/**
- * The capabilities a car must publish for an association to be possible at all.
- * A car missing `ev_charging_state` is never even tracked (`readCarDevice`
- * returns nothing without a resolved plug state), and one missing
- * `measure_battery` can associate but has no battery level to contribute — so
- * offering either in the charger's car picker would be offering a car that can
- * never do the job. Exported so the picker filters on exactly what this module
- * reads.
- */
-export const EV_CAR_REQUIRED_CAPABILITY_IDS = ['ev_charging_state', 'measure_battery'] as const;
+/** A selectable car must be able to report its plug state and battery level. */
+const EV_CAR_REQUIRED_CAPABILITY_IDS = ['ev_charging_state', 'measure_battery'] as const;
 
 export type CarObservation = {
     name: string;
@@ -76,24 +68,16 @@ export const readCarIdentity = (device: HomeyDeviceLike): { deviceId: string; na
     return { deviceId, name: typeof device.name === 'string' ? device.name : deviceId };
 };
 
-export const supportsCarAssociation = (device: HomeyDeviceLike): boolean => {
-    const capabilities = device.capabilities;
-    return readCarIdentity(device) !== null
-        && Array.isArray(capabilities)
-        && EV_CAR_REQUIRED_CAPABILITY_IDS.every((capability) => capabilities.includes(capability));
-};
-
 export type CarAssociationCandidate = { id: string; name: string };
 
-/**
- * Resolve picker candidates at the Homey-device boundary. Consumers receive
- * only cars with both capabilities the association probe requires.
- */
+/** A withheld reading still establishes capability support for the picker. */
 export const resolveCarAssociationCandidates = (
     devices: readonly HomeyDeviceLike[],
 ): CarAssociationCandidate[] => devices.flatMap((device) => {
     const identity = readCarIdentity(device);
-    return identity && supportsCarAssociation(device)
+    return identity && EV_CAR_REQUIRED_CAPABILITY_IDS.every((id) => (
+        device.capabilities.includes(id) || device.withheldCapabilityIds?.includes(id)
+    ))
         ? [{ id: identity.deviceId, name: identity.name }]
         : [];
 });
