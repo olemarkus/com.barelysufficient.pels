@@ -16,7 +16,7 @@ import { HomeyApiKeyAccessController } from './homeyApiKeyAccess.ts';
 import { logSettingsWarn } from './logging.ts';
 import { isMainPriceOnly } from './operatingMode.ts';
 import { state } from './state.ts';
-import { formatTimeInTimeZone } from './zonedDateFormat.ts';
+import { formatDayFirstInTimeZone, formatTimeInTimeZone } from './zonedDateFormat.ts';
 import {
   ApplianceDetail, applianceNeedLine, applianceStatusText, needsHomeyApiKey,
 } from './views/ApplianceDetail.tsx';
@@ -40,7 +40,7 @@ const NEEDS: readonly unknown[] = Object.keys({
   unavailable: true,
 } satisfies Record<SettingsUiApplianceNeed, true>);
 const UNSTARTED_REASONS: readonly unknown[] = Object.keys({
-  not_started: true, start_refused: true, cancelled: true,
+  not_started: true, start_refused: true, cancelled: true, simulated_start: true,
 } satisfies Record<UnstartedReason, true>);
 const STATUS_KINDS: readonly unknown[] = Object.keys({
   idle: true, armed: true, starting: true, running: true, paused: true, done: true, unavailable: true,
@@ -52,16 +52,18 @@ const isOptionalUnstarted = (value: unknown): boolean => {
     || (unstarted !== null && UNSTARTED_REASONS.includes(unstarted.reason) && Number.isFinite(unstarted.atMs));
 };
 
-const isOptionalStarted = (value: unknown): boolean => {
-  const started = asUnknownRecord(value);
+const isOptionalTarget = (value: unknown): boolean => {
+  const target = asUnknownRecord(value);
   return value === undefined
-    || (started !== null && Number.isFinite(started.atMs) && Number.isFinite(started.readyByMs));
+    || (target !== null && Number.isFinite(target.atMs) && typeof target.mayFinishLate === 'boolean');
 };
 
 const isArmedStart = (value: unknown): boolean => {
   const start = asUnknownRecord(value);
-  return start !== null && (start.kind === 'choosing' || start.kind === 'waiting_for_room'
-    || (start.kind === 'planned' && Number.isFinite(start.atMs)));
+  return start !== null && (
+    start.kind === 'choosing' || start.kind === 'waiting_for_prices' || start.kind === 'waiting_for_room'
+    || (start.kind === 'planned' && Number.isFinite(start.atMs))
+  );
 };
 
 type PausedBy = Extract<SettingsUiApplianceStatus, { kind: 'paused' }>['by'];
@@ -73,7 +75,9 @@ const isStatus = (value: unknown): value is SettingsUiApplianceStatus => {
   switch (status.kind) {
     case 'done': return Number.isFinite(status.endedAtMs);
     case 'idle': return isOptionalUnstarted(status.unstarted);
-    case 'running': return isOptionalStarted(status.started);
+    case 'starting': return isOptionalTarget(status.target);
+    case 'running': return isOptionalTarget(status.target)
+      && (status.startedAtMs === undefined || Number.isFinite(status.startedAtMs));
     case 'armed': return Number.isFinite(status.readyByMs) && isArmedStart(status.start);
     case 'paused': return PAUSED_BY.includes(status.by);
     default: return true;
@@ -128,9 +132,12 @@ const settingsFor = (deviceId: string): ApplianceSettings => (
   state.applianceSettings[deviceId] ?? DEFAULT_APPLIANCE_SETTINGS
 );
 
-const formatHomeTime = (atMs: number): string => formatTimeInTimeZone(
-  new Date(atMs), { hour: '2-digit', minute: '2-digit', hour12: false }, getHomeyTimezone(),
-);
+const formatHomeTime = (atMs: number, withDate = false): string => {
+  const at = new Date(atMs);
+  const zone = getHomeyTimezone();
+  const time = formatTimeInTimeZone(at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, zone);
+  return withDate ? `${formatDayFirstInTimeZone(at, { day: 'numeric', month: 'short' }, zone)} ${time}` : time;
+};
 
 /** One appliance's settings with a patch applied; a cleared Maximum power leaves the key out. */
 const patched = (entry: ApplianceSettings, patch: Partial<ApplianceSettings>): ApplianceSettings => {

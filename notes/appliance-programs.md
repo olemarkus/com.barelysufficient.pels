@@ -212,9 +212,9 @@ a switch to turn off and on again because this stretch already armed a run,
 or an appliance PELS cannot read now), and one status:
 
 - `idle`, or `done` for 12 hours after an end of cycle. For 12 hours after a
-  run that never ran, `idle` carries why (`not_started`, `start_refused`, or
-  `cancelled` when the offer was withdrawn or the switch turned off) and
-  when. Neither last outcome shows over a program at the machine: with no
+  run that never ran, `idle` carries why (`not_started`, `start_refused`,
+  `cancelled` when the offer was withdrawn or the switch turned off, or
+  `simulated_start` when Simulation mode sent no command) and when. Neither last outcome shows over a program at the machine: with no
   session of PELS's, a program the reading shows running (`running`, or Home
   Connect progress it offers no start on while remote start is on) reads
   `running`, and one paused at the machine reads `paused` with `by:
@@ -223,14 +223,17 @@ or an appliance PELS cannot read now), and one status:
   no program. A Home Connect program the owner stopped part-way leaves its
   progress, which reads `running` until the machine shows another program,
   ends or is switched off: with no session there is no clock net.
-- `armed` with its ready-by and its start: the cheapest start PELS chose, not
-  chosen yet (prices do not reach the latest start, or the machine offers no
-  start now), or waiting for room under the limit (`capacity` or
-  `room_check`).
-- `starting` (start sent, not yet shown), `running` (also a pause the
-  machine has not confirmed; on a machine that cannot show an owner stop,
-  a run PELS started carries its start and ready-by times), `paused` with
-  `by: 'pels'` (`Paused by PELS`, with `Resumes when there is room` under
+- `armed` carries the ready-by target and the latest start decision. It can
+  be choosing, waiting for electricity prices to cover the possible runs,
+  waiting for room under the limit, or showing the cheapest start. Armed
+  start and target labels include the date in the home's time zone.
+- `starting` means PELS sent the start and the machine has yet to confirm
+  it. `running` also covers a pause the machine has yet to confirm. A run
+  PELS started carries its target and a late-finish warning when the
+  target has passed or the start plus its planned duration and confirmed
+  pause time exceeds the target at minute precision. A machine that cannot
+  show an owner stop also shows the time PELS sent the start.
+- `paused` with `by: 'pels'` (`Paused by PELS`, with `Resumes when there is room` under
   it: a confirmed pause of PELS's, and while its resume is on its way) or
   `by: 'machine'` (`Paused`, with `Resume it on the machine` under it: a
   pause PELS did not send, which it does not resume).

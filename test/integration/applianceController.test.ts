@@ -158,6 +158,9 @@ describe('appliance sessions', () => {
     expect(h.run).not.toHaveBeenCalled();
     expect(capture.findEvent('appliance_start_sent')).toMatchObject({ delivery: 'simulated', simulated: true });
     expect(capture.findEvent('appliance_session_ended')).toMatchObject({ reason: 'simulated_start' });
+    expect(controller.readForUi(T0 + MINUTE)).toMatchObject([{
+      need: 'rearm_remote_start', status: { kind: 'idle', unstarted: { reason: 'simulated_start', atMs: T0 + MINUTE } },
+    }]);
     await controller.tick(T0 + 2 * MINUTE);
     expect(capture.findEvents('appliance_session_armed')).toHaveLength(1);
   });

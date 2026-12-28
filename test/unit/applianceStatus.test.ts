@@ -23,9 +23,10 @@ const withPhase = (phase: ApplianceSessionPhase): ApplianceDeviceState => {
   return { ...EMPTY_APPLIANCE_DEVICE_STATE, episodeConsumed: true, session };
 };
 
-const status = (state: ApplianceDeviceState, read: ApplianceDeviceRead = device()) => describeApplianceForUi(
-  read, { kind: 'resolved', state }, 'ready', NOW,
-).status;
+const status = (state: ApplianceDeviceState, read: ApplianceDeviceRead = device(), nowMs = NOW) => (
+  describeApplianceForUi(read, { kind: 'resolved', state }, 'ready', nowMs).status
+);
+const target = { atMs: READY_BY, mayFinishLate: false };
 const run: ApplianceRun = { startedAtMs: NOW - HOUR, start: { kind: 'sent', readyByMs: READY_BY }, pausedMinutes: 0 };
 const armedAt = { armedAtMs: NOW - HOUR, readyBy: '07:00', readyByMs: READY_BY, mark: 'idle' } as const;
 
@@ -38,28 +39,48 @@ describe('appliance status for the settings UI', () => {
     expect(status(withPhase({ kind: 'armed', ...armedAt, plan: null })))
       .toMatchObject({ kind: 'armed', start: { kind: 'choosing' } });
     expect(status(withPhase({
+      kind: 'armed', ...armedAt, plan: { kind: 'wait', plannedStartMs: null, reason: 'prices_incomplete' },
+    }))).toMatchObject({ start: { kind: 'waiting_for_prices' } });
+    expect(status(withPhase({
       kind: 'armed', ...armedAt, plan: { kind: 'wait', plannedStartMs: NOW, reason: 'capacity' },
     }))).toMatchObject({ start: { kind: 'waiting_for_room' } });
     // No plan has judged its room yet: it waits for room all the same.
     expect(status(withPhase({
       kind: 'armed', ...armedAt, plan: { kind: 'wait', plannedStartMs: null, reason: 'room_check' },
     }))).toMatchObject({ start: { kind: 'waiting_for_room' } });
-    expect(status(withPhase({ kind: 'start_sent', run, mark: 'idle' }))).toEqual({ kind: 'starting' });
-    expect(status(withPhase({ kind: 'running', run }))).toEqual({ kind: 'running' });
+    expect(status(withPhase({ kind: 'start_sent', run, mark: 'idle' }))).toEqual({ kind: 'starting', target });
+    expect(status(withPhase({ kind: 'running', run }))).toEqual({ kind: 'running', target });
     // A pause shows once the machine confirms it, and while PELS's resume is on its way.
     expect(status(withPhase({ kind: 'pause_sent', run, atMs: NOW, hourMs: NOW, mark: 'm', confirmed: false, settled: false })))
-      .toEqual({ kind: 'running' });
+      .toEqual({ kind: 'running', target });
     expect(status(withPhase({ kind: 'pause_sent', run, atMs: NOW, hourMs: NOW, mark: 'm', confirmed: true, settled: false })))
       .toEqual({ kind: 'paused', by: 'pels' });
     expect(status(withPhase({ kind: 'resume_sent', run, atMs: NOW, mark: 'm' })))
       .toEqual({ kind: 'paused', by: 'pels' });
   });
 
-  it('shows when a run PELS started should be ready on a machine that shows no owner stop', () => {
+  it('shows the start time on a machine that cannot report an owner stop', () => {
     expect(status(withPhase({ kind: 'running', run }), device(true, true, false)))
-      .toEqual({ kind: 'running', started: { atMs: NOW - HOUR, readyByMs: READY_BY } });
+      .toEqual({ kind: 'running', startedAtMs: NOW - HOUR, target });
     const joined: ApplianceRun = { ...run, start: { kind: 'joined' } };
     expect(status(withPhase({ kind: 'running', run: joined }), device(true, true, false))).toEqual({ kind: 'running' });
+  });
+
+  it('warns from the planned duration, confirmed pauses, or a target that has passed', () => {
+    const tooLate = { ...run, startedAtMs: READY_BY - 30 * 60_000 };
+    const lateTarget = { atMs: READY_BY, mayFinishLate: true };
+    expect(status(withPhase({ kind: 'start_sent', run: tooLate, mark: 'idle' })))
+      .toEqual({ kind: 'starting', target: lateTarget });
+    expect(status(withPhase({ kind: 'running', run: tooLate }), device(true, false, false)))
+      .toEqual({ kind: 'running', startedAtMs: tooLate.startedAtMs, target: lateTarget });
+    const onTime = { ...run, startedAtMs: READY_BY - 3 * HOUR };
+    expect(status(withPhase({ kind: 'running', run: onTime }))).toEqual({ kind: 'running', target });
+    const nextTick = { ...onTime, startedAtMs: onTime.startedAtMs + 30_000 };
+    expect(status(withPhase({ kind: 'running', run: nextTick }))).toEqual({ kind: 'running', target });
+    expect(status(withPhase({ kind: 'running', run: { ...onTime, pausedMinutes: 10 } })))
+      .toEqual({ kind: 'running', target: lateTarget });
+    expect(status(withPhase({ kind: 'running', run }), device(), READY_BY))
+      .toEqual({ kind: 'running', target: lateTarget });
   });
 
   it('shows a run done, or why it never ran, for a while after its end, then idle', () => {
@@ -71,6 +92,8 @@ describe('appliance status for the settings UI', () => {
     expect(status(ended(NOW - HOUR, 'start_refused')))
       .toEqual({ kind: 'idle', unstarted: { reason: 'start_refused', atMs: NOW - HOUR } });
     expect(status(ended(NOW - HOUR, 'not_started'))).toMatchObject({ unstarted: { reason: 'not_started' } });
+    expect(status(ended(NOW - HOUR, 'simulated_start')))
+      .toEqual({ kind: 'idle', unstarted: { reason: 'simulated_start', atMs: NOW - HOUR } });
     expect(status(ended(NOW - HOUR, 'cancelled'))).toMatchObject({ unstarted: { reason: 'cancelled' } });
     // Switched off while it ran: the program ran, so no reason it never did.
     expect(status(ended(NOW - HOUR, 'disabled'))).toEqual({ kind: 'idle' });

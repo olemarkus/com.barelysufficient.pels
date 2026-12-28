@@ -77,12 +77,21 @@ describe('Appliances group in the Devices list', () => {
 
   it.each([
     [{ kind: 'running' }, 'Running'],
-    [{ kind: 'running', started: { atMs: at(2, 15), readyByMs: at(7) } }, 'Started 02:15 · Ready by 07:00'],
-    [{ kind: 'armed', readyByMs: at(7), start: { kind: 'planned', atMs: at(2, 15) } }, 'Starts 02:15 · Ready by 07:00'],
-    [{ kind: 'armed', readyByMs: at(7), start: { kind: 'choosing' } }, 'Ready by 07:00 · Start time not chosen yet'],
+    [{ kind: 'running', startedAtMs: at(2, 15), target: { atMs: at(7), mayFinishLate: false } },
+      'Started 02:15 · Target 11 Jan 07:00'],
+    [{ kind: 'running', startedAtMs: at(6, 30), target: { atMs: at(7), mayFinishLate: true } },
+      'Started 06:30 · May finish after the 11 Jan 07:00 target'],
+    [{ kind: 'starting', target: { atMs: at(7), mayFinishLate: true } },
+      'Starting · May finish after the 11 Jan 07:00 target'],
+    [{ kind: 'armed', readyByMs: at(7), start: { kind: 'planned', atMs: at(2, 15) } }, 'Starts 11 Jan 02:15 · Ready by 11 Jan 07:00'],
+    [{ kind: 'armed', readyByMs: at(7), start: { kind: 'choosing' } }, 'Ready by 11 Jan 07:00 · Start time not chosen yet'],
     [{ kind: 'armed', readyByMs: at(7), start: { kind: 'waiting_for_room' } },
-      'Starts when there is room under your limit · Ready by 07:00'],
+      'Starts when there is room under your limit · Ready by 11 Jan 07:00'],
+    [{ kind: 'armed', readyByMs: at(7), start: { kind: 'waiting_for_prices' } },
+      'Ready by 11 Jan 07:00 · Waiting for electricity prices'],
     [{ kind: 'idle' }, 'No run planned'],
+    [{ kind: 'idle', unstarted: { reason: 'simulated_start', atMs: at(4) } },
+      'Start simulated at 04:00. No command sent to the appliance.'],
     [{ kind: 'idle', unstarted: { reason: 'start_refused', atMs: at(4) } },
       'Did not start at 04:00. Its app refused the start.'],
     [{ kind: 'idle', unstarted: { reason: 'not_started', atMs: at(4) } }, 'Did not start by 04:00'],
@@ -94,6 +103,14 @@ describe('Appliances group in the Devices list', () => {
   ] as const)('shows the status %j as %s', async (status, text) => {
     await accept([{ ...running, status } as SettingsUiAppliance]);
     expect(statusOf('aeg')).toBe(text);
+  });
+
+  it('uses the home calendar on both sides of a start that crosses local midnight', async () => {
+    homey.getHomeyTimezone.mockReturnValue('America/New_York');
+    await accept([{ ...armed, status: {
+      kind: 'armed', start: { kind: 'planned', atMs: at(4, 30) }, readyByMs: at(7),
+    } }]);
+    expect(statusOf('hc')).toBe('Starts 10 Jan 23:30 · Ready by 11 Jan 02:00');
   });
 
   it('keeps the last list when a paused status does not say who paused it', async () => {
@@ -154,7 +171,7 @@ describe('Appliance device page', () => {
     expect([...cards[0].querySelectorAll('[data-appliance-field]')].map((field) => (field as HTMLElement).dataset.applianceField))
       .toEqual(['enabled', 'readyBy', 'maximumW', 'pauseEnabled']);
     expect(page().textContent).toContain('PELS starts the program once, at the cheapest time before Ready by. Turn this off to cancel a planned run.');
-    expect(page().textContent).toContain('Used each time you turn on remote start on the machine. Changing it moves a planned run.');
+    expect(page().textContent).toContain('The target finish time for each run. Changing it moves a planned run.');
     expect(page().textContent).toContain('at most once an hour. It resumes its own pause when there is room, at the latest by the end of the next hour. A paused program can finish after Ready by.');
     // Each switch keeps only its label in the row; its description is the full-width paragraph under it.
     for (const field of ['enabled', 'pauseEnabled']) {
@@ -167,8 +184,8 @@ describe('Appliance device page', () => {
     expect(page().textContent).not.toContain('Run once');
 
     await openPage('hc');
-    expect(page().querySelector('.plan-hero__headline')?.textContent).toBe('Starts 02:15');
-    expect(page().querySelector('[data-appliance-status-detail]')?.textContent).toBe('Ready by 07:00');
+    expect(page().querySelector('.plan-hero__headline')?.textContent).toBe('Starts 11 Jan 02:15');
+    expect(page().querySelector('[data-appliance-status-detail]')?.textContent).toBe('Ready by 11 Jan 07:00');
     expect(page().querySelector('.plan-hero [data-appliance-need]')?.textContent)
       .toBe('Select a program and turn on remote start on the machine.');
     expect(switchNamed('Pause Cabin dishwasher when nothing else can be limited')).toBeNull();
@@ -212,7 +229,7 @@ describe('Appliance device page', () => {
     const field = () => page().querySelector('[data-appliance-field="maximumW"]') as HTMLElement & {
       value: string; label: string; suffixText: string; error: boolean;
     };
-    const FILLED = 'Enter the highest power this appliance draws. At the cheapest time, PELS waits for room for that amount under your limit before it starts the program. Without room, it still starts in time for Ready by.';
+    const FILLED = 'Enter the highest power this appliance draws. At the cheapest time, PELS waits for room for that amount under your limit before it starts the program. If there’s still no room at the latest start, PELS starts the program anyway.';
     const expectError = (shown: boolean) => {
       expect(Boolean(field().error)).toBe(shown);
       expect(field().getAttribute('error-text')).toBe(shown ? 'Enter the maximum power in whole watts.' : null);

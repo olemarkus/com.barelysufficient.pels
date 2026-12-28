@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import type {
-  SettingsUiAppliance, SettingsUiApplianceNeed, SettingsUiApplianceStatus,
+  SettingsUiAppliance, SettingsUiApplianceNeed, SettingsUiApplianceRunTarget, SettingsUiApplianceStatus,
 } from '../../../../contracts/src/settingsUi/appliances.ts';
 import {
   isApplianceTimeOfDay, type ApplianceSettings,
@@ -50,38 +50,59 @@ const KEY_COPY: HomeyApiKeyCopy = {
  */
 export type ApplianceStatusParts = { headline: string; detail?: string; join?: ' · ' | ' ' };
 
-const unstartedParts = (
-  reason: 'not_started' | 'start_refused' | 'cancelled', at: string,
-): ApplianceStatusParts => {
+type Unstarted = NonNullable<Extract<SettingsUiApplianceStatus, { kind: 'idle' }>['unstarted']>;
+type ApplianceTimeFormatter = (atMs: number, withDate?: boolean) => string;
+
+const unstartedParts = (reason: Unstarted['reason'], at: string): ApplianceStatusParts => {
+  if (reason === 'simulated_start') {
+    return { headline: `Start simulated at ${at}.`, detail: 'No command sent to the appliance.', join: ' ' };
+  }
   if (reason === 'start_refused') {
     return { headline: `Did not start at ${at}.`, detail: 'Its app refused the start.', join: ' ' };
   }
   return { headline: reason === 'cancelled' ? `Planned run cancelled at ${at}` : `Did not start by ${at}` };
 };
 
+const runParts = (
+  headline: string, target: SettingsUiApplianceRunTarget | undefined, formatTime: ApplianceTimeFormatter,
+): ApplianceStatusParts => {
+  if (target === undefined) return { headline };
+  const time = formatTime(target.atMs, true);
+  return {
+    headline,
+    detail: target.mayFinishLate ? `May finish after the ${time} target` : `Target ${time}`,
+    join: ' · ',
+  };
+};
+
 export function applianceStatusParts(
-  status: SettingsUiApplianceStatus, formatTime: (atMs: number) => string,
+  status: SettingsUiApplianceStatus, formatTime: ApplianceTimeFormatter,
 ): ApplianceStatusParts {
   switch (status.kind) {
     case 'idle':
       return status.unstarted ? unstartedParts(status.unstarted.reason, formatTime(status.unstarted.atMs))
         : { headline: 'No run planned' };
     case 'armed': {
-      const readyBy = `Ready by ${formatTime(status.readyByMs)}`;
+      const readyBy = `Ready by ${formatTime(status.readyByMs, true)}`;
       if (status.start.kind === 'planned') {
-        return { headline: `Starts ${formatTime(status.start.atMs)}`, detail: readyBy, join: ' · ' };
+        return { headline: `Starts ${formatTime(status.start.atMs, true)}`, detail: readyBy, join: ' · ' };
       }
       if (status.start.kind === 'waiting_for_room') {
         return { headline: 'Starts when there is room under your limit', detail: readyBy, join: ' · ' };
       }
-      return { headline: readyBy, detail: 'Start time not chosen yet', join: ' · ' };
+      return {
+        headline: readyBy,
+        detail: status.start.kind === 'waiting_for_prices'
+          ? 'Waiting for electricity prices'
+          : 'Start time not chosen yet',
+        join: ' · ',
+      };
     }
-    case 'starting': return { headline: 'Starting' };
-    case 'running':
-      return status.started ? {
-        headline: `Started ${formatTime(status.started.atMs)}`,
-        detail: `Ready by ${formatTime(status.started.readyByMs)}`, join: ' · ',
-      } : { headline: 'Running' };
+    case 'starting': return runParts('Starting', status.target, formatTime);
+    case 'running': {
+      const headline = status.startedAtMs === undefined ? 'Running' : `Started ${formatTime(status.startedAtMs)}`;
+      return runParts(headline, status.target, formatTime);
+    }
     case 'paused':
       return status.by === 'pels'
         ? { headline: 'Paused by PELS', detail: 'Resumes when there is room', join: ' · ' }
@@ -97,7 +118,7 @@ export function applianceStatusParts(
 }
 
 /** The one-line status of an appliance's run, as its Devices list row shows it. */
-export function applianceStatusText(status: SettingsUiApplianceStatus, formatTime: (atMs: number) => string): string {
+export function applianceStatusText(status: SettingsUiApplianceStatus, formatTime: ApplianceTimeFormatter): string {
   const { headline, detail, join } = applianceStatusParts(status, formatTime);
   if (detail === undefined) return headline;
   // A no-break space keeps the dot on the first fact's line when the row wraps.
@@ -112,7 +133,7 @@ export const needsHomeyApiKey = ({ need }: SettingsUiAppliance): boolean => (
 const fieldValue = (event: Event): string => (event.currentTarget as HTMLInputElement).value;
 
 export const APPLIANCE_MAXIMUM_POWER_TEXT = {
-  helper: 'Enter the highest power this appliance draws. At the cheapest time, PELS waits for room for that amount under your limit before it starts the program. Without room, it still starts in time for Ready by.',
+  helper: 'Enter the highest power this appliance draws. At the cheapest time, PELS waits for room for that amount under your limit before it starts the program. If there’s still no room at the latest start, PELS starts the program anyway.',
   empty: 'Enter the highest power this appliance draws, in watts, to have PELS wait for room under your limit. Without it, PELS starts the program at the cheapest time.',
   invalid: 'Enter the maximum power in whole watts.',
 } as const;
@@ -177,8 +198,8 @@ export type ApplianceDetailProps = {
   /** Main runs price-only control: no room is checked, so Maximum power is not offered. */
   priceOnly: boolean;
   keyAccess: HomeyApiKeyAccessProps;
-  /** Formats a time as the home's clock shows it, `HH:MM`. */
-  formatTime(atMs: number): string;
+  /** Formats a time in the home's time zone, with the calendar date for scheduled times. */
+  formatTime: ApplianceTimeFormatter;
   onChange(patch: Partial<ApplianceSettings>): void;
 };
 
@@ -247,7 +268,7 @@ export function ApplianceDetail({
               const readyBy = fieldValue(event);
               if (isApplianceTimeOfDay(readyBy)) onChange({ readyBy });
             }} />
-          <span class="field__hint">Used each time you turn on remote start on the machine. Changing it moves a planned run.</span>
+          <span class="field__hint">The target finish time for each run. Changing it moves a planned run.</span>
         </label>
         {!priceOnly && <MaximumPowerField name={name} maximumW={settings.maximumW} onChange={onChange} />}
         {canPause && (

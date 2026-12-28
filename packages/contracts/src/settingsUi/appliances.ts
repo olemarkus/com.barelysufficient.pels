@@ -5,22 +5,25 @@
  * the runtime's session record. See `notes/appliance-programs.md`.
  */
 
+/** The requested finish time of a run PELS started and whether the planned duration puts it at risk. */
+export type SettingsUiApplianceRunTarget = { atMs: number; mayFinishLate: boolean };
+
 /**
  * Where the appliance's run is, as PELS holds it:
  * - `idle`: no run armed and none in progress. `unstarted`: the last run
  *   ended without running, within the last few hours: PELS could not start it
- *   by its latest start, the app refused the start, or the run was cancelled
- *   (remote start withdrawn at the machine, or PELS switched off for it).
- * - `armed`: a run waits for its start, done by `readyByMs`. `start` says when:
- *   `planned` at the cheapest start PELS chose, `choosing` while prices do not
- *   cover the program from the latest start yet or the machine does not offer a start now, and
- *   `waiting_for_room` while the cheapest start is now but the capacity
- *   period has no room for the program's start.
- * - `starting`: PELS sent the start and waits for the machine to show it.
+ *   by its latest start, the app refused the start, the run was cancelled, or
+ *   PELS simulated the start.
+ * - `armed`: a run waits for its start, with target `readyByMs`. `start` says when:
+ *   `planned` at the cheapest start PELS chose, `choosing` before the first decision,
+ *   `waiting_for_prices` when price coverage is incomplete, and `waiting_for_room`
+ *   while the cheapest start is now but the capacity period has no room for the program's start.
+ * - `starting`: PELS sent the start for the requested finish target and waits
+ *   for the machine to show it.
  * - `running`: a program runs, started by PELS or by the owner, whether or
- *   not PELS holds a session for it. `started`:
- *   PELS started it, on a machine whose app does not show an owner's stop
- *   apart from a run, so PELS can say only when it started it.
+ *   not PELS holds a session for it. PELS-started runs carry their requested
+ *   finish target. They also carry `startedAtMs` when the app cannot distinguish
+ *   an owner's stop from a run.
  * - `paused`: `by: 'pels'` when PELS paused the program as a last resort and
  *   resumes it; `by: 'machine'` when the machine reports a pause PELS did not
  *   send (the owner's, at the machine), which PELS does not resume.
@@ -31,14 +34,17 @@
  *   so it starts nothing until it can.
  */
 export type SettingsUiApplianceStatus =
-  | { kind: 'idle'; unstarted?: { reason: 'not_started' | 'start_refused' | 'cancelled'; atMs: number } }
+  | {
+    kind: 'idle';
+    unstarted?: { reason: 'not_started' | 'start_refused' | 'cancelled' | 'simulated_start'; atMs: number };
+  }
   | {
     kind: 'armed';
     readyByMs: number;
-    start: { kind: 'planned'; atMs: number } | { kind: 'choosing' } | { kind: 'waiting_for_room' };
+    start: { kind: 'planned'; atMs: number } | { kind: 'choosing' | 'waiting_for_prices' | 'waiting_for_room' };
   }
-  | { kind: 'starting' }
-  | { kind: 'running'; started?: { atMs: number; readyByMs: number } }
+  | { kind: 'starting'; target?: SettingsUiApplianceRunTarget }
+  | { kind: 'running'; target?: SettingsUiApplianceRunTarget; startedAtMs?: number }
   | { kind: 'paused'; by: 'pels' | 'machine' }
   | { kind: 'done'; endedAtMs: number }
   | { kind: 'unavailable' };
