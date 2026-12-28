@@ -82,6 +82,9 @@ const isMainBannerStoodDown = (read: MainBannerRead): boolean => (
 
 const paintSelectedBanner = (): void => {
   const homeId = getShownPanelHomeId();
+  document.getElementById('limits-panel')?.toggleAttribute(
+    'data-awaiting-power-reading', homeId === MAIN_HOME_ID && mainRead?.readings.state !== 'received',
+  );
   if (homeId === MAIN_HOME_ID) {
     const content = mainRead && !isMainBannerStoodDown(mainRead) ? resolveMainBanner(mainRead) : null;
     const useMeterPicker = mainRead?.readings.state === 'received' && mainRead.source === 'homey_energy';

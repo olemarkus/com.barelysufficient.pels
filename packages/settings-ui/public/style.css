@@ -9903,11 +9903,18 @@ md-dialog md-switch {
 #monthly-capacity-card .monthly-capacity-details .disclosure-chevron { flex-shrink: 0; }
 
 .meter-required-note,
+#limits-meter-setup-note,
+[data-awaiting-power-reading] #settings-limits-form,
+[data-awaiting-power-reading] #monthly-capacity-limits-mount,
 .pels-main-price-only #settings-limits-form,
 .pels-main-price-only #monthly-capacity-limits-mount,
 .pels-main-price-only #budget-panel > :not(.meter-required-note),
 .pels-main-price-only #usage-panel > :not(.meter-required-note) {
   display: none;
+}
+
+body:not(.pels-main-price-only) [data-awaiting-power-reading] #limits-meter-setup-note {
+  display: block;
 }
 
 .pels-main-price-only :is(#budget-panel, #usage-panel) > .meter-required-note {

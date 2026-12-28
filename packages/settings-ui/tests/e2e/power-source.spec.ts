@@ -15,8 +15,24 @@ const setMaterialSelectValue = async (page: Page, selector: string, value: strin
   }, value);
 };
 
+const reportFirstReading = (page: Page) => page.evaluate(() => {
+  const stub = (window as unknown as StubWindow).Homey.__stub;
+  const lastPowerUpdateMs = Date.now();
+  stub.setSetting('power_tracker_state', { lastPowerW: 850, lastTimestamp: lastPowerUpdateMs });
+  stub.emitHomeyEvent('power_updated', {
+    tracker: null,
+    readings: { state: 'received', lastPowerUpdateMs },
+    status: { state: 'unavailable', reason: 'no_status_recorded' },
+  });
+});
+
 test.describe('Power source setting', () => {
   test('reads "Not set" when no setting is stored, and choosing Flow card saves it', async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as StubWindow).__PELS_HOMEY_STUB__ = {
+        settings: { power_tracker_state: null, pels_status: null },
+      };
+    });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await openLimitsAndSafety(page);
 
@@ -24,10 +40,18 @@ test.describe('Power source setting', () => {
     await expect(select).toBeVisible();
     await expect(select).toHaveJSProperty('value', '__pels_power_source_unset__');
     await expect(select).toHaveJSProperty('displayText', 'Not set');
+    const meterNote = page.locator('#limits-meter-setup-note');
+    const limits = page.locator('#settings-limits-form');
+    await expect(meterNote).toBeInViewport();
+    await expect(meterNote).toContainText('after the first reading');
+    await expect(limits).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Use prices without a meter' })).toBeVisible();
 
     // Flow card is a real change from the placeholder, so the choice persists.
     await setMaterialSelectValue(page, '#settings-power-source', 'flow');
     await expect(page.locator('#toast')).toContainText('Power source saved');
+    await expect(meterNote).toBeVisible();
+    await expect(limits).toBeHidden();
     const stored = await page.evaluate(() => new Promise<unknown>((resolve, reject) => {
       (window as unknown as StubWindow).Homey.get(
         'power_source',
@@ -35,6 +59,9 @@ test.describe('Power source setting', () => {
       );
     }));
     expect(stored).toBe('flow');
+    await reportFirstReading(page);
+    await expect(meterNote).toBeHidden();
+    await expect(limits).toBeVisible();
   });
 
   test('loads persisted "homey_energy" value on startup', async ({ page }) => {
@@ -50,8 +77,14 @@ test.describe('Power source setting', () => {
   });
 
   test('switching to Power meter is a two-step save: pick the meter to finish', async ({ page }) => {
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await openLimitsAndSafety(page);
+    await page.addInitScript(() => {
+      (window as unknown as StubWindow).__PELS_HOMEY_STUB__ = {
+        settings: { power_tracker_state: null, pels_status: null },
+      };
+    });
+    await page.goto('/?page=settings/limits&setup=hardCap');
+    const setup = page.locator('#limits-panel .setup-journey');
+    await expect(setup.getByText('Connect your meter', { exact: true })).toBeVisible();
 
     const select = page.locator('#settings-power-source');
     await expect(select).toHaveJSProperty('value', '__pels_power_source_unset__');
@@ -61,6 +94,7 @@ test.describe('Power source setting', () => {
     await setMaterialSelectValue(page, '#settings-power-source', 'homey_energy');
     await expect(page.locator('#toast')).toContainText('Pick a whole-home meter to finish switching');
     await expect(page.locator('#settings-homey-energy-meter-field')).toBeVisible();
+    await expect(page.locator('#settings-limits-form')).toBeHidden();
     const draftStored = await page.evaluate(() => new Promise<unknown>((resolve, reject) => {
       (window as unknown as StubWindow).Homey.get(
         'power_source',
@@ -70,8 +104,11 @@ test.describe('Power source setting', () => {
     expect(draftStored).not.toBe('homey_energy');
 
     // Step 2: picking the meter posts the atomic pair and persists both keys.
+    await expect(page.locator('#settings-homey-energy-meter md-select-option[value="dev_han"]')).toBeAttached();
     await setMaterialSelectValue(page, '#settings-homey-energy-meter', 'dev_han');
     await expect(page.locator('#toast')).toContainText('Whole-home meter saved');
+    await expect(page.locator('#limits-meter-setup-note')).toBeVisible();
+    await expect(page.locator('#settings-limits-form')).toBeHidden();
     const stored = await page.evaluate(() => new Promise<unknown[]>((resolve, reject) => {
       (window as unknown as StubWindow).Homey.get(
         'power_source',
@@ -87,6 +124,9 @@ test.describe('Power source setting', () => {
       );
     }));
     expect(stored).toEqual(['homey_energy', 'dev_han']);
+    await reportFirstReading(page);
+    await expect(setup.getByText('Confirm your limits', { exact: true })).toBeVisible();
+    await expect(page.locator('#settings-limits-form')).toBeVisible();
   });
 
   test('switching back to "flow" persists correctly', async ({ page }) => {

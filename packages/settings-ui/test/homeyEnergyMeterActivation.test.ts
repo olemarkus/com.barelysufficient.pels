@@ -21,9 +21,13 @@ beforeEach(() => {
 
 afterEach(() => vi.mocked(window.scrollTo).mockRestore());
 
-const openSettings = async () => {
+const openSettings = async (hasReading = false) => {
   const homey = installHomeyMock({
-    settings: buildSettingsHomeyState({ power_source: 'homey_energy', homey_energy_meter_device_id: 'han' }),
+    settings: buildSettingsHomeyState({
+      power_source: 'homey_energy',
+      homey_energy_meter_device_id: 'han',
+      ...(hasReading ? { power_tracker_state: { lastPowerW: 850, lastTimestamp: Date.now() } } : {}),
+    }),
     uiState: {
       homeyEnergyMeters: [{ id: 'han', name: 'HAN meter' }],
       homes: { homes: [{ homeId: 'garage', name: 'Garage' }], membershipByDeviceId: {}, configDegraded: false },
@@ -63,12 +67,17 @@ it('keeps the saved meter on Overview and loads choices once per visit to Main l
   expect(reads()).toBe(2);
 });
 
-it('loads meter choices on the power step and skips the hard cap step on the same panel', async () => {
-  const { showTab, reads } = await openSettings();
+it.each([
+  { hasReading: false, limitsReads: 1 },
+  { hasReading: true, limitsReads: 0 },
+])('loads meter choices on the power step and on Limits only while waiting for a reading ($hasReading)', async ({
+  hasReading, limitsReads,
+}) => {
+  const { showTab, reads } = await openSettings(hasReading);
   showTab('limits', 'hardCap');
   await flushPromises();
-  expect(reads()).toBe(0);
+  expect(reads()).toBe(limitsReads);
   showTab('limits', 'power');
   await flushPromises();
-  expect(reads()).toBe(1);
+  expect(reads()).toBe(limitsReads + 1);
 });

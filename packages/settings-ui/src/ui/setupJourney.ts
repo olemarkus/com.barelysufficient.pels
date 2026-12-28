@@ -25,7 +25,8 @@ import { showTab } from './tabNavigation.ts';
 import { selectHomeScope, subscribeToHomeScope, getHomeScope } from './homeScope.ts';
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import {
-  readSetupReview, readSetupMarket, onSetupPathChange, notifySetupPathChange, readSetupLimitsInForce,
+  readSetupReview, readSetupMarket, onSetupPathChange, notifySetupPathChange,
+  readSetupLimitsInForce, hasReceivedSetupPower,
 } from './setupPathFacts.ts';
 import { resolveSetupPriorityFraming, setupPriorityDetail, setupPriorityTitle } from './setupPriorityStep.ts';
 import {
@@ -376,7 +377,7 @@ const headerProps = (step: SetupJourneyStep, path: SetupPath | null): SetupJourn
 };
 
 const paintJourney = (): void => {
-  const step = currentStep();
+  let step = currentStep();
   for (const panel of document.querySelectorAll<HTMLElement>('[data-setup-journey-panel]')) {
     delete panel.dataset.setupJourneyPanel;
   }
@@ -395,9 +396,12 @@ const paintJourney = (): void => {
     // A prior Modes visit may still show another mode until its reload lands.
     if (state.editingMode !== state.activeMode) setEditingMode(state.activeMode);
   }
+  const path = readSetupReview();
+  if (step === 'hardCap' && !isMainPriceOnly() && !hasReceivedSetupPower()) {
+    step = 'power';
+  }
   const root = mountHeader(PANEL_BY_STEP[step]);
   if (!root) return;
-  const path = readSetupReview();
   markOptionalSetupVisit(step, path);
   root.hidden = false;
   root.parentElement!.dataset.setupJourneyPanel = step;

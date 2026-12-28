@@ -328,8 +328,8 @@ type CapacityPowerRead =
 
 const readCapacityPowerModel = async (): Promise<CapacityPowerRead> => {
   try {
-    const payload = await getPowerReadModel();
     const scheme = await getSetting(PRICE_SCHEME).catch(() => undefined);
+    const payload = await getPowerReadModel();
     return { state: 'resolved', payload: resolveCapacityTariffPowerRead(payload, scheme) };
   } catch (caught) {
     await logSettingsError('Failed to load runtime capacity state', caught, 'capacity');
