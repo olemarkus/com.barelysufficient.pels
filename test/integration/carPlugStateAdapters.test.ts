@@ -221,28 +221,11 @@ describe('a Mercedes-Benz that reports the standard plug state itself', () => {
   });
 });
 
-describe('car location from MyNissan and Mercedes-Benz', () => {
+describe('car confirmation after starting with the charger already plugged in', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     setMockGeolocation(HOME.latitude, HOME.longitude);
   });
-
-  /** A transport with no car history and the charger plugged in: only location can link the car. */
-  const startWithoutHistory = async (carDevice: HomeyDeviceLike) => {
-    let history: EvCarLinkSnapshot = createEmptyEvCarLinkSnapshot();
-    const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger, {
-      settings: { getEvCarAssociationCarIds: () => [CAR_ID] },
-    }, undefined, { evCarLinkSnapshotAccess: {
-      get: () => history, set: (next) => { history = next; },
-    } });
-    await initWithLiveFeed(transport);
-    await seedTransportDevices(transport, [charger(), carDevice]);
-    return transport;
-  };
-  const linkState = (transport: Transport) => {
-    const diagnostics = transport.getCarLinkDiagnostics(CHARGER_ID, Date.now());
-    return diagnostics?.role === 'charger' ? diagnostics.linkState : undefined;
-  };
 
   const AT_HOME = {
     MyNissan: { car_at_home: { value: true, lastUpdated: READ_AT } },
@@ -251,37 +234,20 @@ describe('car location from MyNissan and Mercedes-Benz', () => {
       measure_longitude: { value: HOME.longitude, lastUpdated: READ_AT },
     },
   } satisfies Record<CarApp['label'], Record<string, Reading>>;
-  const AWAY = {
-    MyNissan: { car_at_home: { value: false, lastUpdated: READ_AT } },
-    'Mercedes-Benz': {
-      measure_latitude: { value: HOME.latitude + 0.05, lastUpdated: READ_AT },
-      measure_longitude: { value: HOME.longitude, lastUpdated: READ_AT },
-    },
-  } satisfies Record<CarApp['label'], Record<string, Reading>>;
-  const REPORTED_HOME = { MyNissan: ['car_at_home', true], 'Mercedes-Benz': ['measure_latitude', HOME.latitude] } as const;
 
-  it.each([NISSAN, MERCEDES])('links the one plugged-in $label car at home to the charger', async (app) => {
+  it.each([NISSAN, MERCEDES])('requires confirmation of an unmatched $label car at home', async (app) => {
     setMockGeolocation(HOME.latitude, HOME.longitude);
-    const transport = await startWithoutHistory(car(app, { value: true }, { value: true }, AT_HOME[app.label]));
-    expect(linkState(transport)).toMatchObject({ state: 'location', carId: CAR_ID });
-    expect(transport.getAssociatedCar(CHARGER_ID)).toMatchObject({ carId: CAR_ID, socPct: 64 });
-  });
+    let history = createEmptyEvCarLinkSnapshot();
+    const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger, {
+      settings: { getEvCarAssociationCarIds: () => [CAR_ID] },
+    }, undefined, { evCarLinkSnapshotAccess: {
+      get: () => history, set: (next) => { history = next; },
+    } });
+    await initWithLiveFeed(transport);
+    await seedTransportDevices(transport, [charger(), car(app, { value: true }, { value: true }, AT_HOME[app.label])]);
 
-  it.each([NISSAN, MERCEDES])('links a $label car away from home once it reports home', async (app) => {
-    setMockGeolocation(HOME.latitude, HOME.longitude);
-    const transport = await startWithoutHistory(car(app, { value: true }, { value: true }, AWAY[app.label]));
-    expect(linkState(transport)).toMatchObject({ state: 'none' });
     expect(transport.getAssociatedCar(CHARGER_ID)).toBeUndefined();
-
-    const [capabilityId, value] = REPORTED_HOME[app.label];
-    await emitCapability(CAR_ID, capabilityId, value);
-    expect(linkState(transport)).toMatchObject({ state: 'location', carId: CAR_ID });
-  });
-
-  it('keeps a Mercedes-Benz link when its app reports a position that is no latitude', async () => {
-    setMockGeolocation(HOME.latitude, HOME.longitude);
-    const transport = await startTransport(car(MERCEDES, { value: true }, { value: true }, AT_HOME['Mercedes-Benz']));
-    await emitCapability(CAR_ID, 'measure_latitude', 'not a latitude');
-    expect(transport.getAssociatedCar(CHARGER_ID)).toMatchObject({ carId: CAR_ID });
+    transport.confirmCarAssociation(CHARGER_ID, CAR_ID);
+    expect(transport.getAssociatedCar(CHARGER_ID)).toMatchObject({ carId: CAR_ID, confirmed: true, socPct: 64 });
   });
 });

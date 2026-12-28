@@ -47,8 +47,6 @@ import {
 } from './evCarLinkProvisional';
 import { admitsCar, type EvCarLinkChargerView } from './evCarLinkChargerView';
 import { EvCarLinkRoster } from './evCarLinkRoster';
-import type { CarLocationSource } from './evCarLinkLocation';
-import { EvCarLinkLocationLinks } from './evCarLinkLocationLinks';
 import {
     applyCarCapability,
     mergeCarObservation,
@@ -115,8 +113,6 @@ export type EvCarLinkProducerDeps = {
     onAssociatedCarStateOfCharge?: (reading: AssociatedCarLevel) => void;
     /** A car association ended or was suspended, so its derived level must be cleared. */
     onAssociationEnded?: (chargerId: string) => void;
-    /** Where a car is, read at each decision (`evCarLinkLocation.ts`). */
-    location: CarLocationSource;
 };
 
 export class EvCarLinkProducer {
@@ -141,7 +137,6 @@ export class EvCarLinkProducer {
     private readonly socShadows: EvCarLinkSocShadowReporter;
     /** Plug edges and waits, as the device journal and problem reports read them. */
     readonly waitReports: EvCarLinkWaitReporter;
-    private readonly location: EvCarLinkLocationLinks;
 
     constructor(private readonly deps: EvCarLinkProducerDeps) {
         this.selfStop = new EvCarSelfStopWatcher({
@@ -156,10 +151,6 @@ export class EvCarLinkProducer {
             (chargerId) => this.activeLinks.has(chargerId)
                 || deps.getSnapshot().sessions[chargerId]?.confirmed === true,
         );
-        this.location = new EvCarLinkLocationLinks({
-            ...deps, cars: this.cars, activeLinks: this.activeLinks, chargerStates: this.lastChargerState,
-            commit: (...args) => this.commitLink(...args), canOpenSession: (...args) => this.canOpenSession(...args),
-        });
     }
 
     /** This charger's car for the CURRENT session; rules in `evCarLinkReadModel.ts`. */
@@ -455,7 +446,6 @@ export class EvCarLinkProducer {
         // charger, where the cold-start path only has vote history to guess from.
         this.resumePersistedSessions(chargers);
         this.resolveColdStartSessions(chargers, nowMs);
-        this.location.linkWaitingChargers(chargers, this.chargerConnectedAtMs, nowMs);
         this.linkStates.observe(chargers, this.activeLinks, this.chargerConnectedAtMs, nowMs,
             match.ambiguousChargerEdges, this.edges.chargerEdges);
         // Only edges the matcher could not explain, and only after their window
@@ -739,9 +729,6 @@ export class EvCarLinkProducer {
         if (settled.kind === 'linked') {
             return this.commitLink(chargerId, charger, settled.resolution, sessionStartedAtMs);
         }
-        // Location decides only where the rules above found a plugged-in car and refused it.
-        if (settled.reason !== 'no_connected_car'
-            && this.location.linkCarAtHome(chargerId, charger, sessionStartedAtMs)) return { kind: 'linked' };
         return { ...settled, weighed };
     }
 

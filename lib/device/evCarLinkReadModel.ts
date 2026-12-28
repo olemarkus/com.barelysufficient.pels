@@ -207,7 +207,6 @@ export type ActiveLink = ActiveLinkView & {
 const LINK_STATES = {
     coincidence: 'timing',
     affinity_prior: 'past_matches',
-    location: 'location',
     confirmed: 'confirmed',
     standing_car: 'confirmed',
     resumed: 'resumed',

@@ -533,7 +533,7 @@ const latestEdge = (edges: EvLinkEdges): EvLinkEdge => {
 export type EvLinkResolution = {
     carId: string;
     /** `location`: the one plugged-in car at home (`pickCarAtHome`); earns no vote. */
-    source: 'coincidence' | 'affinity_prior' | 'location';
+    source: 'coincidence' | 'affinity_prior';
     votes: number;
 };
 

@@ -1,8 +1,6 @@
 /**
- * Whether a car is at home, as the car's own app reports it. Integration
- * adapters project their app's at-home flag or coordinates onto the PELS-owned
- * capabilities below (`DeviceAdapter.projectRead`); the EV car link reads them
- * (`evCarLinkLocation.ts`). See `notes/ev-car-link/README.md` § "Location evidence".
+ * Car location capabilities projected by integration adapters and shared
+ * coordinate validation for adapter sessions.
  */
 import type { CarCapabilityBinding } from './carCapabilityProjection';
 import type { CarPresence } from './deviceAdapter';

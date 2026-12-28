@@ -18,7 +18,7 @@ import {
   canSetChargingCurrent, hasSharedChargingInstallation, resolveChargingCurrentAdapter, resolveChargingCurrentAction,
   assertCurrentActionCeiling, builtInInstallationLevelW, installationPresetWattsPerAmp, sharedCircuitLadder,
 } from './chargingCurrentAdapter';
-import type { CapabilityWrite, ChargingCurrentBinding, InstallationCurrentAccess, CarPresence } from './deviceAdapter';
+import type { CapabilityWrite, ChargingCurrentBinding, InstallationCurrentAccess } from './deviceAdapter';
 import {
   actionControlHoldReason, changedCurrentRoutes, currentSettingWrites, currentSettingFlows,
   hasBuiltInAccess, installationCurrentFlows,
@@ -127,7 +127,6 @@ export class ChargingCurrentControl {
   /** Read before the first snapshot, so a home session can start on the first observation. */
   refreshHomeLocation(): Promise<void> { return this.homeLocation.refreshIfDue(); }
   homeCoordinates(): Coordinates | undefined { return this.homeLocation.coordinates(); }
-  companionCarPresence(carDeviceId: string): CarPresence | undefined { return this.sessions.carPresence(carDeviceId); }
 
   synchronizeTrust(): boolean {
     const trust = this.readTrust();

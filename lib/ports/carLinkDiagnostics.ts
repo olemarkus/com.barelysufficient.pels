@@ -37,7 +37,7 @@ export type CarLinkConnection = { atMs: number; seen: 'plug_in' | 'already_plugg
 
 /** Probe decision and when this runtime first observed it in that state. */
 export type ChargerCarLinkState = {
-  state: 'none' | 'provisional' | 'timing' | 'past_matches' | 'confirmed' | 'ambiguous' | 'location' | 'resumed';
+  state: 'none' | 'provisional' | 'timing' | 'past_matches' | 'confirmed' | 'ambiguous' | 'resumed';
   sinceMs?: number;
   /** Original session start, which can predate the current runtime or link state. */
   sessionSinceMs?: number;
