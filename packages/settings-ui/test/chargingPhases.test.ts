@@ -5,6 +5,16 @@ import { renderChargingPhases } from '../src/ui/deviceDetail/chargingPhases.tsx'
 import type { SettingsUiDeviceDetailItem } from '../src/ui/deviceUtils.ts';
 import { state } from '../src/ui/state.ts';
 import type { ChargingPhaseRead } from '../../contracts/src/chargingPhases.ts';
+import { CHARGING_PHASE_SETTINGS_KEY } from '../../shared-domain/src/settings/chargingPhases.ts';
+import { setHomeyClient } from '../src/ui/homey.ts';
+import { showToastError } from '../src/ui/toast.ts';
+import { createHomeyMock } from './helpers/homeyApiMock.ts';
+import { withDescriptorIdentity } from './helpers/deviceSnapshotFixture.ts';
+
+vi.mock('../src/ui/toast.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/ui/toast.ts')>(),
+  showToastError: vi.fn(),
+}));
 
 const read: Extract<ChargingPhaseRead, { kind: 'supported' }> = {
   kind: 'supported', deviceId: 'garage', mode: 'charger', installationConfirmed: false,
@@ -16,6 +26,8 @@ afterEach(() => {
   render(null, document.getElementById('phases')!);
   render(null, document.getElementById('device-detail-charging-phases')!);
   state.chargingPhaseSettings = {};
+  setHomeyClient(null);
+  vi.clearAllMocks();
 });
 
 const saveButton = () => document.querySelector<HTMLElement>('md-outlined-button')!;
@@ -68,6 +80,24 @@ test('lets an owner hand back a saved mode when readings disappear and recovers 
   act(() => renderChargingPhases(read.deviceId, device, refresh));
   expect(root.textContent).not.toContain('PELS is waiting for');
   expect(root.querySelector('md-filled-select')).toBeTruthy();
+});
+
+test.each([null, 'unreadable'])('refuses hand-back if the current phase settings read is %s', async (value) => {
+  const homey = createHomeyMock({ settings: { [CHARGING_PHASE_SETTINGS_KEY]: value } });
+  setHomeyClient(homey);
+  const set = vi.spyOn(homey, 'set');
+  state.chargingPhaseSettings = { [read.deviceId]: { mode: 'automatic', installationConfirmed: true } };
+  const device = withDescriptorIdentity<SettingsUiDeviceDetailItem>({
+    id: read.deviceId, name: 'Garage charger', deviceClass: 'evcharger', available: true, targets: [],
+    expectedPowerKw: 3.68, expectedPowerSource: 'default',
+    chargingPhaseControl: { kind: 'unsupported' }, missingChargingPhaseReadings: ['total_power'],
+  });
+
+  act(() => renderChargingPhases(read.deviceId, device, vi.fn()));
+  await act(async () => saveButton().click());
+  await vi.waitFor(() => expect(showToastError).toHaveBeenCalled());
+  expect(set.mock.calls.some(([key]) => key === CHARGING_PHASE_SETTINGS_KEY)).toBe(false);
+  expect(state.chargingPhaseSettings[read.deviceId]?.mode).toBe('automatic');
 });
 
 test('requires an explicit house phase and installation confirmation before enabling physical control', async () => {

@@ -12,7 +12,7 @@ import {
   type ExportPriceSourceSetting,
 } from '../../../shared-domain/src/settings/exportPriceSource.ts';
 import { isPriceSchemeSetting } from '../../../shared-domain/src/settings/priceScheme.ts';
-import { getSetting, setSetting } from './homey.ts';
+import { getSetting, getSettingFresh, setSetting } from './homey.ts';
 import { showToast, showToastError } from './toast.ts';
 import { logSettingsError } from './logging.ts';
 import {
@@ -54,6 +54,15 @@ export const readExportPriceSettings = async (): Promise<ExportPriceSettings> =>
     spotFactorPercent: finiteNumberSetting(spotFactorRaw, 0),
     fixed: finiteNumberSetting(fixedRaw, 0),
   };
+};
+
+export const confirmExportPriceSource = async (source: ExportPriceSourceSetting): Promise<boolean> => {
+  try {
+    return await getSettingFresh(EXPORT_PRICE_SOURCE) === source;
+  } catch (error) {
+    await logSettingsError('Failed to confirm the export price source', error, 'exportPriceSettings');
+    return false;
+  }
 };
 
 // Boundary validation for the numeric fields. Throws a user-facing message

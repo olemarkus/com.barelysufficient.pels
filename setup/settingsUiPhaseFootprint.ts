@@ -1,23 +1,17 @@
 import { resolvePhaseFootprintWithSource } from '../lib/phaseFootprint/resolvePhaseFootprint';
 import { resolveOperatingChargingPhases } from '../lib/phaseFootprint/chargingPhaseFootprints';
+import { readSettingsUiChargingPhases } from '../lib/chargingPhases/settingsUiChargingPhases';
 import type { PelsHost } from '../lib/app/pelsHost';
 import type { DecoratedDeviceSnapshot } from '../packages/contracts/src/types';
-import type {
-  SettingsUiDeviceSnapshot, SettingsUiPhaseFootprintRead,
-} from '../packages/contracts/src/settingsUi/devices';
+import type { SettingsUiPhaseFootprintRead } from '../packages/contracts/src/settingsUi/devices';
 
-export function readSettingsUiChargingPhases(
-  host: PelsHost,
-  device: Pick<DecoratedDeviceSnapshot, 'id' | 'isEvCharger'>,
-): Pick<SettingsUiDeviceSnapshot, 'chargingPhaseControl' | 'missingChargingPhaseReadings'> {
-  const chargingPhaseControl = host.planService?.readChargingPhaseControl(device.id);
-  const missingChargingPhaseReadings = device.isEvCharger
-    ? host.deviceManager?.readMissingChargingPhaseReadings(device.id) : undefined;
-  return {
-    ...(chargingPhaseControl ? { chargingPhaseControl } : {}),
-    ...(missingChargingPhaseReadings?.length ? { missingChargingPhaseReadings } : {}),
-  };
-}
+export const createSettingsUiChargingPhaseRead = (host: Pick<PelsHost, 'planService' | 'deviceManager'>) => {
+  const control = (id: string) => host.planService?.readChargingPhaseControl(id);
+  const missing = (id: string) => host.deviceManager?.readMissingChargingPhaseReadings(id);
+  return (device: Pick<DecoratedDeviceSnapshot, 'id' | 'isEvCharger'>) => (
+    readSettingsUiChargingPhases(device, control, missing)
+  );
+};
 
 /** Which phases a listed device loads and how PELS knows, from the footprint owner's own rule. */
 export const readSettingsUiPhaseFootprint = (

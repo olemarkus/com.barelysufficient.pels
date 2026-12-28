@@ -529,8 +529,8 @@ export class ChargingPhaseControlOwner implements ChargingPhaseOwner {
     const record = this.claims.read(deviceId);
     if (!this.claims.canClaim(deviceId)) return { kind: 'failed',
       reason: 'Phase control recovery could not be loaded.' };
-    if (this.recovering.has(deviceId) || this.releaseAttempts.has(deviceId)
-      || (device && record?.kind === 'held' && this.shouldDeferOptOutRelease(device, record.originalForceSingle))) {
+    if (this.recovering.has(deviceId) || this.releaseAttempts.has(deviceId) || (record?.kind === 'held'
+      && (!this.policy[deviceId] || (device && this.shouldDeferOptOutRelease(device, record.originalForceSingle))))) {
       return { kind: 'releasing' };
     }
     if (this.failed.has(deviceId)) return { kind: 'failed',

@@ -45,7 +45,7 @@ import {
 } from '../src/ui/exportPriceSettings.ts';
 
 import { EXPORT_PRICE_SOURCE } from '../../shared-domain/src/settings/settingsKeys.ts';
-import { SETTINGS_UI_PRICES_PATH } from '../../contracts/src/settingsUi/paths.ts';
+import { SETTINGS_UI_PRICES_PATH, SETTINGS_UI_PRICE_SETUP_SUGGESTION_PATH } from '../../contracts/src/settingsUi/paths.ts';
 import { type PriceSchemeSetting as PriceScheme } from '../../contracts/src/settingsUi/prices.ts';
 
 const setSettingMock = setSetting as Mock;
@@ -549,6 +549,56 @@ describe('handleSchemeChange export transition (via priceConfig)', () => {
     const surface = await bootPricesView({ price_scheme: 'norway', export_price_enabled: false });
     expect(exportSection(surface)?.querySelector('#electricity-prices-export-enabled')).toBeInstanceOf(HTMLElement);
   });
+
+  it.each(['write fails', 'read disagrees', 'source confirmed'])(
+    'enables export through the Power by the Hour shortcut only with the saved source (%s)',
+    async (result) => {
+      const stored: Record<string, unknown> = {
+        price_scheme: 'homey', export_price_enabled: false, [EXPORT_PRICE_SOURCE]: 'manual',
+      };
+      setSettingMock.mockImplementation(async (key: string, value: unknown) => {
+        if (key === EXPORT_PRICE_SOURCE && result === 'write fails') throw new Error('export source write failed');
+        if (key !== EXPORT_PRICE_SOURCE || result !== 'read disagrees') stored[key] = value;
+      });
+      homeyMocks.callApi.mockImplementation(async (_method: string, uri: string) => (
+        uri === SETTINGS_UI_PRICE_SETUP_SUGGESTION_PATH ? { powerhour: { kind: 'has_price_device' } } : null
+      ));
+      const surface = await bootPricesView(stored, {
+        powerhourSource: { kind: 'unknown' },
+        priceSetup: {
+          state: 'resolved',
+          setup: {
+            source: { scheme: 'homey', basis: { kind: 'hub_location', country: 'NL' } },
+            norway: {
+              county: { value: '03', chosen: false },
+              gridCompany: { kind: 'none' },
+              tariffGroup: { value: 'Husholdning', chosen: false },
+              pricingModel: { value: 'stromstotte', chosen: false },
+              priceArea: { value: 'NO1', chosen: false },
+            },
+          },
+        },
+      });
+      const { openElectricityPricesView } = await import('../src/ui/priceConfig.ts');
+      await openElectricityPricesView();
+      const shortcut = surface.querySelector<HTMLElement>('[aria-label="Use Power by the Hour for import and export"]');
+      if (!shortcut) throw new Error('Missing Power by the Hour export shortcut');
+      shortcut.click();
+
+      if (result === 'write fails') await vi.waitFor(() => expect(showToastError).toHaveBeenCalled());
+      if (result === 'read disagrees') {
+        await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(
+          'Choose Power by the Hour under Export price to finish setup.', 'warn',
+        ));
+      }
+      if (result === 'source confirmed') {
+        await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Export price enabled.', 'ok'));
+      }
+      expect(stored.price_scheme).toBe('powerhour');
+      expect(setSettingMock).toHaveBeenCalledWith(EXPORT_PRICE_SOURCE, 'power_by_the_hour');
+      expect(stored.export_price_enabled).toBe(result === 'source confirmed');
+    },
+  );
 
   // A current-hour combined-prices row still carrying an export price AND a
   // divergent planning price (budgetPrice != total) — the exact state right after

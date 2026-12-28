@@ -21,6 +21,8 @@ type FreshSettingWriteParams<T> = {
    * (project memory feedback_homey_sdk_unreliable).
    */
   fallbackValue: T;
+  /** Refuse the write if the current value cannot be read. */
+  requireFresh?: boolean;
   /**
    * Normalises a non-null SDK value into the caller's expected shape.
    * Return null/undefined to signal "unrecoverable; use the snapshot
@@ -125,9 +127,11 @@ export const writeFreshSetting = async <T>(params: FreshSettingWriteParams<T>): 
       const normalised = (freshValue === null || freshValue === undefined)
         ? null
         : readFresh(freshValue, params.fallbackValue);
-      const currentValue = (normalised === null || normalised === undefined)
-        ? params.fallbackValue
-        : normalised;
+      const unreadable = normalised === null || normalised === undefined;
+      if (params.requireFresh && unreadable) {
+        throw new Error('Current setting could not be read.');
+      }
+      const currentValue = unreadable ? params.fallbackValue : normalised;
       const nextValue = params.mutate(currentValue);
       await setSetting(params.key, nextValue);
       await params.commit?.(nextValue);

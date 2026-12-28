@@ -1,4 +1,4 @@
-import { readSettingsUiChargingPhases, readSettingsUiPhaseFootprint } from './settingsUiPhaseFootprint';
+import { createSettingsUiChargingPhaseRead, readSettingsUiPhaseFootprint } from './settingsUiPhaseFootprint';
 import { projectPhaseLoadForUi } from '../lib/power/phaseReading';
 import type Homey from 'homey';
 import type {
@@ -249,6 +249,7 @@ const buildSettingsUiDeviceList = (
   const readModeTargetC = host.createModeTargetReadForUi();
   const priorities = host.getModePrioritiesForUi(devices.map((device) => device.id));
   const zoneTree = host.deviceManager?.getZoneTree() ?? null;
+  const readChargingPhases = createSettingsUiChargingPhaseRead(host);
   return devices.map((device) => {
     // The live observed record and car association, never the stored copy: the
     // stored device snapshot is rebuilt on the device poll, so its observed half
@@ -263,7 +264,7 @@ const buildSettingsUiDeviceList = (
     const stateOfCharge = resolveStateOfCharge(device, readObservedStateOfCharge(observed));
     return {
       ...device,
-      ...readSettingsUiChargingPhases(host, device),
+      ...readChargingPhases(device),
       // Two absences are deliberately no-ops rather than writes, because neither
       // is a reading PELS took: a device with no projection entry keeps its
       // stored snapshot (permanent for an unmanaged PICKER row, which the

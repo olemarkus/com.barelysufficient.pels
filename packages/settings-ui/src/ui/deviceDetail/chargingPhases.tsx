@@ -42,6 +42,7 @@ export function renderChargingPhases(
         key: CHARGING_PHASE_SETTINGS_KEY, context: 'charging phases',
         logMessage: 'Failed to save charging phases', toastMessage: 'Charging phases could not be saved.',
         fallbackValue: state.chargingPhaseSettings,
+        requireFresh: mode === 'charger' && Boolean(missing?.length),
         readFresh: (value) => isChargingPhaseSettingsMap(value) ? value : null,
         mutate: (current) => {
           const next = Object.fromEntries(Object.entries(current).filter(([id]) => id !== deviceId));
