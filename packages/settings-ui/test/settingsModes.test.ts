@@ -191,7 +191,7 @@ describe('settings script: devices, modes and diagnostics', () => {
         { id: 'heater', homeId: 'main', sourceId: null, acceptsMeteringSocket: true, lastResortMaximumW: 1500 },
         { id: 'relay', homeId: 'main', sourceId: null, acceptsMeteringSocket: true, lastResortMaximumW: 1000 },
       ],
-      meteringSockets: [],
+      waitingForValue: [], meteringSockets: [],
       temperatureSensorsByHome: {},
     });
     renderPriorities(state.latestDevices);

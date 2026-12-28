@@ -58,7 +58,7 @@ describe('Setup device choices', () => {
       name: 'Relay', homeId: 'main', configured: true, sourceId: null, sourceReady: false, usedBy: null, acceptsMeteringSocket: true,
       lastResortMaximumW: 4500, lastResortAvailable: true, defaultBinarySwitchAvailable: true,
     };
-    acceptDevicePowerSetup({ meteringSockets: [], temperatureSensorsByHome: {}, devices: [
+    acceptDevicePowerSetup({ waitingForValue: [], meteringSockets: [], temperatureSensorsByHome: {}, devices: [
       { ...configuration, id: 'active' },
       { ...configuration, id: 'dormant', binarySwitchId: 'onoff.unavailable' },
     ] });
@@ -73,12 +73,52 @@ describe('Setup device choices', () => {
     expect(choices.devices.every(({ canManage, busy }) => canManage && !busy)).toBe(true);
   });
 
+  it('lists a device without a value in Homey with its reason, and never offers to set it up', async () => {
+    const { readAddableDeviceIds, readGuidedDeviceChoices, readSetupDeviceChoices } = await load();
+    const { acceptDevicePowerSetup } = await import('../src/ui/devicePowerSetup.ts');
+    const { readWaitingDeviceIds, readWaitingDeviceRows } = await import('../src/ui/setupDevices.ts');
+    const waiting = { homeId: 'main', deviceClass: 'socket', available: true };
+    acceptDevicePowerSetup({
+      meteringSockets: [], temperatureSensorsByHome: {},
+      devices: [{
+        id: 'thermostat', name: 'Virtual thermostat', homeId: 'main', configured: true, sourceId: null,
+        sourceReady: true, usedBy: null, acceptsMeteringSocket: true,
+      }],
+      waitingForValue: [
+        { ...waiting, id: 'thermostat', name: 'Virtual thermostat', missing: ['on_off', 'target_temperature'] },
+        { ...waiting, id: 'switch', name: 'Virtual car', missing: ['on_off'] },
+        { ...waiting, id: 'offline', name: 'Offline plug', available: false, missing: ['on_off'] },
+        { ...waiting, id: 'other-home', name: 'Cabin plug', homeId: 'cabin', missing: ['on_off'] },
+        // Usable through its other control, so it is on Devices.
+        { ...waiting, id: 'listed', name: 'Listed', missing: ['target_temperature'] },
+      ],
+    });
+    const devices = [device('listed', 'Listed')];
+    expect(readGuidedDeviceChoices(devices, false)).toEqual([]);
+    expect(readAddableDeviceIds(devices).size).toBe(0);
+    expect(readWaitingDeviceIds(devices).has('listed')).toBe(false);
+    expect(readWaitingDeviceRows(devices).map(({ id }) => id)).toContain('other-home');
+    const choices = readSetupDeviceChoices(devices);
+    if (choices.state !== 'ready') throw new Error('Choices unavailable');
+    const locked = choices.devices.filter(({ hasDevicePage }) => !hasDevicePage);
+    expect(locked.every(({ canManage }) => !canManage)).toBe(true);
+    expect(locked.map(({ id, name, hint }) => ({ id, name, reason: hint }))).toEqual([
+      { id: 'offline', name: 'Offline plug', reason: 'Homey has no usable on/off state for this device. '
+        + 'Homey reports it as unavailable, so check it in Homey first.' },
+      { id: 'switch', name: 'Virtual car', reason: 'Homey has no usable on/off state for this device. '
+        + 'Turn it on or off once in Homey. Then select Refresh devices.' },
+      { id: 'thermostat', name: 'Virtual thermostat', reason: 'Homey has no usable on/off state and target temperature '
+        + 'for this device. Turn it on or off once in Homey. Set its target temperature once in Homey. '
+        + 'Then select Refresh devices.' },
+    ]);
+  });
+
   it('says why a device it cannot manage is locked', async () => {
     const { state, readSetupDeviceChoices } = await load();
     const { acceptDevicePowerSetup } = await import('../src/ui/devicePowerSetup.ts');
     const entry = { homeId: 'main', configured: true, sourceId: null, sourceReady: false, usedBy: null,
       acceptsMeteringSocket: true };
-    acceptDevicePowerSetup({ meteringSockets: [], temperatureSensorsByHome: {}, devices: [
+    acceptDevicePowerSetup({ waitingForValue: [], meteringSockets: [], temperatureSensorsByHome: {}, devices: [
       { ...entry, id: 'heat-pump', name: 'Heat pump', sourceId: 'socket' },
       { ...entry, id: 'socket', name: 'Garage socket', usedBy: 'heat-pump' },
     ] });
@@ -267,7 +307,7 @@ it('shows each appliance that needs setup and keeps ready devices and other home
   const { acceptDevicePowerSetup } = await import('../src/ui/devicePowerSetup.ts');
   const entry = { name: 'Setup device', homeId: 'main', configured: false, sourceId: null, sourceReady: false,
     usedBy: null, acceptsMeteringSocket: true };
-  acceptDevicePowerSetup({ meteringSockets: [], temperatureSensorsByHome: {}, devices: [
+  acceptDevicePowerSetup({ waitingForValue: [], meteringSockets: [], temperatureSensorsByHome: {}, devices: [
     { ...entry, id: 'hidden', binarySwitches: [{ id: 'onoff.heater', name: 'Heater' }] },
     { ...entry, id: 'light', name: 'Hall light' },
     { ...entry, id: 'listed', sourceId: 'meter' },
@@ -321,7 +361,7 @@ it('says which Homey devices can be added, and offers Homey Energy to one withou
   const { acceptDevicePowerSetup } = await import('../src/ui/devicePowerSetup.ts');
   const entry = { name: 'Relay', homeId: 'main', configured: false, sourceId: null, sourceReady: true,
     usedBy: null, acceptsMeteringSocket: true, defaultBinarySwitchAvailable: true, lastResortAvailable: true };
-  acceptDevicePowerSetup({ meteringSockets: [], temperatureSensorsByHome: {}, devices: [
+  acceptDevicePowerSetup({ waitingForValue: [], meteringSockets: [], temperatureSensorsByHome: {}, devices: [
     { ...entry, id: 'relay' },
     { ...entry, id: 'figure', lastResortAvailable: false, homeyEnergyW: 2000 },
     { ...entry, id: 'listed' },

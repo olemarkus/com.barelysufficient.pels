@@ -210,7 +210,7 @@ describe('device detail managed state saves', () => {
       name: 'Relay', homeId: 'main', configured: true, sourceId: null, sourceReady: false, usedBy: null, acceptsMeteringSocket: true,
       lastResortMaximumW: 4500, lastResortAvailable: true, defaultBinarySwitchAvailable: true,
     };
-    acceptDevicePowerSetup({ meteringSockets: [], temperatureSensorsByHome: {}, devices: [
+    acceptDevicePowerSetup({ waitingForValue: [], meteringSockets: [], temperatureSensorsByHome: {}, devices: [
       { ...configuration, id: 'active' },
       { ...configuration, id: 'dormant', binarySwitchId: 'onoff.unavailable' },
       { ...configuration, id: 'unconfigured', lastResortMaximumW: undefined },

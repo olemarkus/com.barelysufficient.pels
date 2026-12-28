@@ -8,7 +8,8 @@ import {
   readLastResortSetup,
   type GuidedDeviceSetupActions,
 } from './devicePowerSetup.ts';
-import { hasMeteringSocketChoice } from './devicePowerSetupSockets.ts';
+import { hasMeteringSocketChoice, readWaitingForValueEntries } from './devicePowerSetupSockets.ts';
+import { waitingForValueReason } from './waitingForValueCopy.ts';
 import { powerReadingWays } from './devicePowerNeed.ts';
 import type { DevicePowerSetupEntry } from '../../../contracts/src/settingsUi/devices.ts';
 import { getManagedDisabledReason } from './deviceControlAvailability.ts';
@@ -17,7 +18,7 @@ import { resolveDeviceClassLabel } from './deviceClassLabels.ts';
 import type { DeviceDetailFocus } from './cardActivation.ts';
 import { readHomeMembership, refreshHomeScopeAndNotify } from './homeScope.ts';
 import { setupSavePending, type SetupJourneyStep } from './setupJourneyState.ts';
-import { resolveDeviceManageability } from './deviceListPresentation.ts';
+import { resolveDeviceManageability, type WaitingDeviceRow } from './deviceListPresentation.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import type { SetupDeviceChoices } from './views/SetupJourney.tsx';
 import { DeviceSetupCandidates, DeviceSetupSearch } from './views/DeviceSetupCandidates.tsx';
@@ -181,18 +182,45 @@ export const retrySetupDeviceReads = (): void => {
 /** Whether guided setup can add a device that is not on Devices yet. */
 const isOpenForSetup = (entry: DevicePowerSetupEntry): boolean => typeof entry.homeId === 'string' && !entry.usedBy;
 
+/** The devices PELS cannot list yet because Homey holds no usable value for their controls. */
+const readWaitingDevices = (devices: readonly SettingsUiDeviceListItem[]) => {
+  const roster = new Set(devices.map(({ id }) => id));
+  return readWaitingForValueEntries().filter(({ id }) => !roster.has(id));
+};
+
+export const readWaitingDeviceIds = (devices: readonly SettingsUiDeviceListItem[]): ReadonlySet<string> => (
+  new Set(readWaitingDevices(devices).map(({ id }) => id))
+);
+
+/** The waiting devices as the Devices list shows them, each with why PELS cannot use it yet. */
+export const readWaitingDeviceRows = (devices: readonly SettingsUiDeviceListItem[]): WaitingDeviceRow[] => (
+  readWaitingDevices(devices).map((device) => ({
+    id: device.id, name: device.name, deviceClass: device.deviceClass, reason: waitingForValueReason(device),
+  }))
+);
+
+/** Bring a waiting device's row into view with its reason open. */
+export const showWaitingDevice = (id: string): void => {
+  const warning = document.querySelector<HTMLElement>(`[data-waiting-device-id="${CSS.escape(id)}"]`);
+  if (!warning) return;
+  warning.scrollIntoView({ block: 'center' });
+  warning.click();
+};
+
 /** The Homey devices that are not on Devices, but that the owner can add through guided setup. */
 export const readAddableDeviceIds = (devices: readonly SettingsUiDeviceListItem[]): ReadonlySet<string> => {
   const roster = new Set(devices.map(({ id }) => id));
+  const waiting = readWaitingDeviceIds(devices);
   return new Set(readDeviceSetupEntries()
-    .filter((entry) => isOpenForSetup(entry) && !roster.has(entry.id)).map(({ id }) => id));
+    .filter((entry) => isOpenForSetup(entry) && !roster.has(entry.id) && !waiting.has(entry.id)).map(({ id }) => id));
 };
 
 export const readGuidedDeviceChoices = (devices: SettingsUiDeviceListItem[], firstRun: boolean) => {
   if (!state.initialLoadComplete || state.devicesReadState === 'unavailable') return [];
   const roster = new Map(devices.map((device) => [device.id, device]));
+  const waiting = readWaitingDeviceIds(devices);
   return readDeviceSetupEntries().filter((entry) => {
-    if (!isOpenForSetup(entry) || (firstRun && entry.homeId !== MAIN_HOME_ID)) return false;
+    if (!isOpenForSetup(entry) || waiting.has(entry.id) || (firstRun && entry.homeId !== MAIN_HOME_ID)) return false;
     const device = roster.get(entry.id);
     if (!device) return true;
     const manageability = resolveDeviceManageability(device);
@@ -320,7 +348,7 @@ export const readSetupDeviceChoices = (devices: SettingsUiDeviceListItem[]): Set
     heatersFirst && supportsTemperatureDevice(device) ? 0 : 1
   );
   const busy = !state.initialLoadComplete || setupSavePending();
-  return { state: 'ready', devices: devices
+  const usable = devices
     .filter((device) => (membership.membershipByDeviceId[device.id] ?? 'main') === 'main')
     .sort((a, b) => heaterRank(a) - heaterRank(b) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     .flatMap((device) => {
@@ -339,7 +367,18 @@ export const readSetupDeviceChoices = (devices: SettingsUiDeviceListItem[]): Set
         busy,
         hint: setupDeviceHint(device, manageability),
         chargingBreaks: readSetupChargingBreaks(device, manageability.isManaged),
+        hasDevicePage: true,
       }];
-    }) };
+    });
+  // A device without a value in Homey comes last, locked, with what gives it one.
+  const waiting = readWaitingDevices(devices)
+    .filter(({ homeId }) => homeId === MAIN_HOME_ID)
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    .map((device) => ({
+      id: device.id, name: formatDisplayDeviceName(device.name), detail: resolveDeviceClassLabel(device.deviceClass),
+      managed: resolveManagedState(device.id), canManage: false, busy, hint: waitingForValueReason(device),
+      chargingBreaks: null, hasDevicePage: false,
+    }));
+  return { state: 'ready', devices: [...usable, ...waiting] };
 };
 

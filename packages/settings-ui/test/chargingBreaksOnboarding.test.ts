@@ -194,7 +194,7 @@ describe('Avoid charging breaks in setup', () => {
 describe('Avoid charging breaks switch on a setup card', () => {
   const choice = (extra: Partial<SetupDeviceChoice> = {}): SetupDeviceChoice => ({
     id: CHARGER, name: 'Garage charger', detail: 'EV charger', managed: true, canManage: true, busy: false,
-    hint: 'PELS may lower or pause this device.', chargingBreaks: false, ...extra,
+    hint: 'PELS may lower or pause this device.', chargingBreaks: false, hasDevicePage: true, ...extra,
   });
   const draw = (root: HTMLElement, device: SetupDeviceChoice, onChargingBreaks = vi.fn()) => act(() => render(
     h(SetupDevicePicker, {

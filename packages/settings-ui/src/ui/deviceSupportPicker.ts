@@ -8,7 +8,7 @@ import { settingsPowerSourceSelect } from './dom.ts';
 import { logSettingsError } from './logging.ts';
 import { state } from './state.ts';
 import { openGuidedDeviceSetup } from './devicePowerSetup.ts';
-import { readAddableDeviceIds } from './setupDevices.ts';
+import { readAddableDeviceIds, readWaitingDeviceIds, showWaitingDevice } from './setupDevices.ts';
 import { openDeviceSupportRequest } from './supportReport.ts';
 import { currentSetupJourney, type SetupJourneyStep } from './setupJourneyState.ts';
 import {
@@ -31,18 +31,21 @@ let refreshSequence = 0;
  * Every Homey device, with where it stands in PELS. A device on Devices is
  * supported, and so is the whole-home meter PELS reads power from, which is
  * not a device it controls. One guided setup can add is supported once the
- * owner sets it up; every other Homey device is one PELS does not support.
+ * owner sets it up, and one without a value in Homey once it has one; every
+ * other Homey device is one PELS does not support.
  */
 export const toDevicePickerRows = (
   homeyDevices: readonly HomeyDeviceListEntry[],
   pelsDevices: readonly SettingsUiDeviceListItem[],
   addable: ReadonlySet<string>,
+  waiting: ReadonlySet<string>,
   wholeHomeMeterId: string | null,
 ): DevicePickerRow[] => {
   const listed = new Set(pelsDevices.map((device) => device.id));
   const statusOf = (id: string): DevicePickerRow['status'] => {
     if (listed.has(id)) return 'listed';
     if (id === wholeHomeMeterId) return 'power_source';
+    if (waiting.has(id)) return 'waiting';
     return addable.has(id) ? 'addable' : 'unsupported';
   };
   return homeyDevices.map((device) => ({
@@ -69,6 +72,10 @@ const select = (row: DevicePickerRow): void => {
   navigation.openPanel('devices', currentSetupJourney() === 'devices' ? 'devices' : undefined);
   if (row.status === 'addable') {
     openGuidedDeviceSetup(row.id);
+    return;
+  }
+  if (row.status === 'waiting') {
+    showWaitingDevice(row.id);
     return;
   }
   navigation.openDevice(row.id, 'top');
@@ -107,7 +114,8 @@ export const refreshDeviceSupportPicker = async (): Promise<void> => {
       : {
         state: 'ready',
         rows: toDevicePickerRows(
-          homeyDevices, pelsDevices, readAddableDeviceIds(pelsDevices), activeWholeHomeMeterId(),
+          homeyDevices, pelsDevices, readAddableDeviceIds(pelsDevices), readWaitingDeviceIds(pelsDevices),
+          activeWholeHomeMeterId(),
         ),
       };
   } catch (error) {

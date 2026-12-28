@@ -20,7 +20,7 @@ const text = (
   deviceOverrides: Partial<SettingsUiDeviceView>, setup: DevicePowerSetupEntry | undefined,
   meteringSockets: DevicePowerSetupSocket[] = [],
 ) => {
-  if (setup) acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [setup], meteringSockets });
+  if (setup) acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [setup], waitingForValue: [], meteringSockets });
   return resolvePowerSourceText(device(deviceOverrides), setup);
 };
 

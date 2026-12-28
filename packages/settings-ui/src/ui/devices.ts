@@ -4,7 +4,8 @@ import { render } from 'preact';
 import { SetupDevicePicker } from './views/SetupJourney.tsx';
 import { currentSetupJourney, trackSetupSave } from './setupJourneyState.ts';
 import {
-  createGuidedSetupActions, renderGuidedDeviceChoices, readSetupDeviceChoices, retrySetupDeviceReads,
+  createGuidedSetupActions, readWaitingDeviceRows, renderGuidedDeviceChoices, readSetupDeviceChoices,
+  retrySetupDeviceReads,
 } from './setupDevices.ts';
 import { renderSetupGoals } from './setupGoalsRender.ts';
 import { changeSetupChargingBreaks, saveChargingBreaksWithManaged } from './setupChargingBreaks.ts';
@@ -49,6 +50,7 @@ import {
 import {
   appendDeviceStateChips,
   createPowerSetupWarning,
+  createWaitingWarning,
   appendRedesignDisabledReasons,
   countManagedInGroup,
   groupDevicesByClass,
@@ -60,6 +62,7 @@ import {
   resolveDevicePowerSetupPresentation,
   resolveGroupManagedState,
   type DeviceGroup,
+  type WaitingDeviceRow,
 } from './deviceListPresentation.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import { appendHomeBadge, hasResolvedHomeBadges, refreshHomeBadges } from './homeBadges.ts';
@@ -71,7 +74,8 @@ import {
 } from './managedControlIntent.ts';
 import { MANAGED_DEVICES, CONTROLLABLE_DEVICES } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { parseDeviceList } from './deviceListRead.ts';
-import { buildRedesignSwitchCell, createDeviceDetailButton } from './deviceCardCells.ts';
+import { NO_VALUE_YET } from './waitingForValueCopy.ts';
+import { buildNotApplicableCell, buildRedesignSwitchCell, createDeviceDetailButton } from './deviceCardCells.ts';
 import { acceptAppliancesPayload, appendApplianceGroup } from './appliances.tsx';
 
 export const refreshHomeBadgesAndRepaint = (): void => {
@@ -316,6 +320,26 @@ const buildRedesignDeviceRow = (device: SettingsUiDeviceListItem): HTMLElement =
   return row;
 };
 
+/** A device PELS cannot use yet: its switches do not apply and it has no page to open. */
+const buildWaitingDeviceRow = (device: WaitingDeviceRow): HTMLElement => {
+  const row = document.createElement('div');
+  row.className = 'pels-device-card__row';
+  row.dataset.deviceId = device.id;
+  const nameWrap = document.createElement('div');
+  nameWrap.className = 'pels-device-card__name device-row__name entity-name';
+  const titleLine = document.createElement('div');
+  titleLine.className = 'pels-device-card__title-line';
+  const nameText = document.createElement('span');
+  nameText.className = 'device-row__title';
+  nameText.textContent = formatDisplayDeviceName(device.name);
+  titleLine.append(nameText, createWaitingWarning(device));
+  nameWrap.append(titleLine);
+  appendHomeBadge(nameWrap, device.id);
+  appendRedesignDisabledReasons(nameWrap, { managed: NO_VALUE_YET, limit: null, price: null });
+  row.append(nameWrap, ...[0, 1, 2].map(() => buildNotApplicableCell(NO_VALUE_YET)), document.createElement('span'));
+  return row;
+};
+
 const buildDeviceClassCard = (group: DeviceGroup): HTMLElement => {
   const card = document.createElement('section');
   card.className = 'pels-surface-card plan-card pels-device-card';
@@ -350,6 +374,7 @@ const buildDeviceClassCard = (group: DeviceGroup): HTMLElement => {
   group.devices.forEach((device) => {
     grid.appendChild(buildRedesignDeviceRow(device));
   });
+  group.waiting.forEach((device) => { grid.appendChild(buildWaitingDeviceRow(device)); });
 
   card.append(header, grid);
   return card;
@@ -409,7 +434,8 @@ export const renderDevices = (devices: SettingsUiDeviceListItem[]) => {
   }
   render(null, target);
   target.replaceChildren();
-  if (!readyDevices.length) {
+  const waiting = readWaitingDeviceRows(devices);
+  if (!readyDevices.length && !waiting.length) {
     emptyState.hidden = appendApplianceGroup(target) || candidates.size > 0;
     return;
   }
@@ -422,7 +448,7 @@ export const renderDevices = (devices: SettingsUiDeviceListItem[]) => {
   }
 
   const fragment = document.createDocumentFragment();
-  groupDevicesByClass(readyDevices).forEach((group) => {
+  groupDevicesByClass(readyDevices, waiting).forEach((group) => {
     fragment.appendChild(buildDeviceClassCard(group));
   });
   appendApplianceGroup(fragment);

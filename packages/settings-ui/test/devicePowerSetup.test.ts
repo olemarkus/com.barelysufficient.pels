@@ -47,7 +47,7 @@ const socket = (overrides: Partial<DevicePowerSetupSocket> = {}): DevicePowerSet
 });
 
 const accept = (overrides?: Partial<DevicePowerSetupEntry>, meteringSockets = [socket()]) => {
-  acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [device(overrides)], meteringSockets });
+  acceptDevicePowerSetup({ temperatureSensorsByHome: {}, devices: [device(overrides)], waitingForValue: [], meteringSockets });
 };
 
 const prefix = 'device-power-setup';
@@ -131,11 +131,11 @@ describe('Guided device setup', () => {
   it('retains the accepted setup when the sensor catalog is malformed', () => {
     const devices = [device()];
     const sensor = { id: 'room', name: 'Room', available: true, temperatureC: 20, temperatureChangedAtMs: 100 };
-    acceptDevicePowerSetup({ devices, meteringSockets: [], temperatureSensorsByHome: { main: [sensor] } });
+    acceptDevicePowerSetup({ devices, waitingForValue: [], meteringSockets: [], temperatureSensorsByHome: { main: [sensor] } });
     expect(readDeviceSetupEntries()).toBe(devices);
     const badSensor = { ...sensor, temperatureC: NaN };
     for (const main of [{}, [badSensor]]) {
-      acceptDevicePowerSetup({ devices: [], meteringSockets: [], temperatureSensorsByHome: { main } });
+      acceptDevicePowerSetup({ devices: [], waitingForValue: [], meteringSockets: [], temperatureSensorsByHome: { main } });
       expect(readDeviceSetupEntries()).toBe(devices);
     }
   });
@@ -321,7 +321,7 @@ describe('Guided device setup', () => {
 
   it('names only the ways that remain when there is no metering socket', () => {
     acceptDevicePowerSetup({
-      temperatureSensorsByHome: {}, meteringSockets: [],
+      temperatureSensorsByHome: {}, waitingForValue: [], meteringSockets: [],
       devices: [device({ binarySwitches: [], defaultBinarySwitchAvailable: true, lastResortAvailable: true })],
     });
     setup();
@@ -332,7 +332,7 @@ describe('Guided device setup', () => {
 
   it('adds a device whose draw is set in Homey Energy', () => {
     acceptDevicePowerSetup({
-      temperatureSensorsByHome: {}, meteringSockets: [],
+      temperatureSensorsByHome: {}, waitingForValue: [], meteringSockets: [],
       devices: [device({
         binarySwitches: [], defaultBinarySwitchAvailable: true, lastResortAvailable: false, homeyEnergyW: 2000,
       })],

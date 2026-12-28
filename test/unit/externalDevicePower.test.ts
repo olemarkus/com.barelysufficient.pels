@@ -5,6 +5,7 @@ import { ExternalDevicePower, withExternalPowerCapability } from '../../lib/devi
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 import { TransportSnapshotStore } from '../../lib/device/transport/transportSnapshotStore';
 import { getDeviceAdapter } from '../../lib/device/deviceAdapterRegistry';
+import { withholdInvalidModelCapabilities } from '../../lib/device/transport/deviceReadContract';
 import { hasOrdinaryLoadSwitch } from '../../lib/device/transport/binarySwitchBinding';
 
 const target = {
@@ -61,6 +62,34 @@ describe('external device power', () => {
     });
     expect(external.allowsWrite('heater')).toBe(true);
     expect(external.allowsWrite('socket')).toBe(false);
+  });
+
+  it('names the control values Homey does not have yet, only for device classes PELS controls', () => {
+    const { inventory, external } = setup();
+    const read = (id: string, deviceClass: string, values: Record<string, unknown>, available = true) => (
+      withholdInvalidModelCapabilities({
+        ...HOMEY_DEVICE_FIELDS, id, name: id, class: deviceClass, zone: 'main', available,
+        capabilities: Object.keys(values),
+        capabilitiesObj: Object.fromEntries(Object.entries(values).map(([capability, value]) => (
+          [capability, { value, setable: true, lastUpdated: value === null ? null : 1000 }]
+        ))),
+      } as HomeyDeviceLike).device
+    );
+    const devices = [
+      read('switch', 'socket', { onoff: null }),
+      read('switched', 'socket', { onoff: false }),
+      read('thermostat', 'thermostat', { target_temperature: null, measure_temperature: 20 }, false),
+      read('charger', 'evcharger', { evcharger_charging: null, onoff: true }),
+      read('light', 'light', { onoff: null }),
+      // Meters the heater, so it is no load of its own.
+      read('socket', 'socket', { onoff: null }),
+    ];
+    inventory.replaceLatestRawDevices(devices, []);
+    expect(external.readSetup().waitingForValue).toEqual([
+      { id: 'switch', name: 'switch', homeId: 'main', deviceClass: 'socket', available: true, missing: ['on_off'] },
+      { id: 'thermostat', name: 'thermostat', homeId: 'main', deviceClass: 'thermostat', available: false, missing: ['target_temperature'] },
+      { id: 'charger', name: 'charger', homeId: 'main', deviceClass: 'evcharger', available: true, missing: ['charging'] },
+    ]);
   });
 
   it('does not offer last-resort control for an unmanaged socket with a real zero reading', () => {

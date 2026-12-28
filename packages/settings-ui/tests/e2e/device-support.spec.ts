@@ -109,7 +109,7 @@ test('a device that can be set up opens its setup instead of a support request',
     const w = window as unknown as { __PELS_HOMEY_STUB__: { apiHandlers: Record<string, () => unknown> } };
     w.__PELS_HOMEY_STUB__.apiHandlers['GET /ui_devices'] = () => ({
       devices: [],
-      devicePowerSetup: { temperatureSensorsByHome: {}, meteringSockets: [], devices: [{
+      devicePowerSetup: { temperatureSensorsByHome: {}, waitingForValue: [], meteringSockets: [], devices: [{
         id: 'dev_knx_relay', name: 'Water heater relay', homeId: 'main', configured: false, sourceId: null,
         sourceReady: true, defaultBinarySwitchAvailable: true, usedBy: null, acceptsMeteringSocket: true,
         lastResortAvailable: true,
@@ -134,6 +134,44 @@ test('a device that can be set up opens its setup instead of a support request',
   await expect(dialog.getByRole('heading', { name: 'Set up Water heater relay' })).toBeVisible();
   await expect(dialog.getByRole('switch', { name: 'Power-limit control' })).toBeVisible();
   await expect(page.locator('#report-problem-panel')).toBeHidden();
+  expect((await readDeviceSupportStub(page)).requests).toHaveLength(0);
+});
+
+test('a device without a value in Homey says why on Devices, and its picker row leads there', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 1100 });
+  await injectHomeyHostCss(page);
+  await installDeviceSupportReportStub(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as { __PELS_HOMEY_STUB__: { apiHandlers: Record<string, () => unknown> } };
+    w.__PELS_HOMEY_STUB__.apiHandlers['GET /ui_devices'] = () => ({
+      devices: [],
+      devicePowerSetup: { temperatureSensorsByHome: {}, meteringSockets: [], devices: [], waitingForValue: [{
+        id: 'dev_knx_relay', name: 'Virtual charger switch', homeId: 'main', deviceClass: 'socket',
+        available: true, missing: ['on_off'],
+      }] },
+      chargerPhasePresets: { state: 'resolved', presets: {} },
+    });
+  });
+  await page.goto('/?page=settings/devices');
+  const listed = page.locator('[data-device-class="socket"] [data-device-id="dev_knx_relay"]');
+  await expect(listed).toContainText('Virtual charger switch');
+  await expect(listed).toContainText('No value in Homey yet');
+  const reason = page.locator('.tippy-box');
+  // The list is drawn again as the page's settings load, which closes an open reason.
+  await expect(async () => {
+    await listed.locator('[data-waiting-device-id="dev_knx_relay"]').click();
+    await expect(reason).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await expect(reason).toContainText('Turn it on or off once in Homey.');
+  await expect(reason).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await page.locator('#device-support-link').click();
+  const row = page.locator('#device-support-panel [data-device-picker-id="dev_knx_relay"]');
+  await expect(row).toContainText('No value in Homey yet');
+  await row.click();
+  await expect(listed).toBeInViewport();
+  await expect(reason).toContainText('Turn it on or off once in Homey.');
   expect((await readDeviceSupportStub(page)).requests).toHaveLength(0);
 });
 

@@ -23,6 +23,7 @@ const pelsDevices = [
   { id: 'socket', managed: false },
 ] as SettingsUiDeviceListItem[];
 const addable = new Set(['relay']);
+const waiting = new Set<string>();
 const meter = homeyDevice('meter', 'HAN reader', 'sensor', 'Hall');
 
 const sectionIds = (list: DevicePickerList): [string, string[]][] => (
@@ -33,18 +34,23 @@ afterEach(() => { render(null, document.body); document.body.innerHTML = ''; });
 
 describe('device support picker rows', () => {
   it('tells devices on Devices, managed or not, from those that can be set up and those PELS does not support', () => {
-    expect(toDevicePickerRows(homeyDevices, pelsDevices, addable, null).map((row) => [row.id, row.status, row.deviceType])).toEqual([
+    expect(toDevicePickerRows(homeyDevices, pelsDevices, addable, waiting, null).map((row) => [row.id, row.status, row.deviceType])).toEqual([
       ['heater', 'listed', 'Heater'],
       ['socket', 'listed', 'Socket'],
       ['relay', 'addable', 'Light'],
       ['fan', 'unsupported', 'Fan'],
     ]);
-    const [classless] = toDevicePickerRows([{ ...meter, class: undefined }], [], addable, null);
+    const [classless] = toDevicePickerRows([{ ...meter, class: undefined }], [], addable, waiting, null);
     expect(classless?.deviceType).toBeNull();
   });
 
+  it('tells a device without a value in Homey from one PELS does not support', () => {
+    const [row] = toDevicePickerRows([homeyDevice('plug', 'Virtual plug', 'socket', 'Hall')], [], addable, new Set(['plug']), null);
+    expect(row?.status).toBe('waiting');
+  });
+
   it('lists every device the search matches, supported or not, grouped by zone with devices without a zone last', () => {
-    const rows = toDevicePickerRows([...homeyDevices, meter], pelsDevices, addable, 'meter');
+    const rows = toDevicePickerRows([...homeyDevices, meter], pelsDevices, addable, waiting, 'meter');
     expect(rows.find((row) => row.id === 'meter')?.status).toBe('power_source');
     const list = resolveDevicePickerList(rows, '');
     expect(list).toMatchObject({ kind: 'devices', allSupported: false });
@@ -69,7 +75,7 @@ describe('device support picker rows', () => {
 });
 
 describe('device support picker view', () => {
-  const rows = toDevicePickerRows([...homeyDevices, meter], pelsDevices, addable, 'meter');
+  const rows = toDevicePickerRows([...homeyDevices, meter], pelsDevices, addable, waiting, 'meter');
   const mount = (read: DeviceSupportPickerProps['read'], query = '') => {
     const surface = document.createElement('div');
     document.body.append(surface);

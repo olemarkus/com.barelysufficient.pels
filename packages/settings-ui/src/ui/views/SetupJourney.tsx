@@ -28,10 +28,10 @@ export type SetupDeviceChoice = {
   hint: string | null;
   /** "Avoid charging breaks" as saved, on a managed charger on 15-minute prices; `null` where it is not shown. */
   chargingBreaks: boolean | null;
+  hasDevicePage: boolean;
 };
 
-export type SetupDeviceChoices =
-  | { state: 'loading' | 'unavailable' }
+export type SetupDeviceChoices = { state: 'loading' | 'unavailable' }
   | { state: 'ready'; devices: readonly SetupDeviceChoice[] };
 
 type SetupDevicePickerProps = {
@@ -94,12 +94,12 @@ export const SetupDevicePicker = (props: SetupDevicePickerProps) => (
           {device.hint && <small class="field__hint">{device.hint}</small>}
           {device.chargingBreaks !== null && <ChargingBreaksSwitch device={device} onChange={props.onChargingBreaks} />}
         </div>
-        <MdTextButton type="button" onClick={() => props.onOpen(device.id, 'top')}>Device settings</MdTextButton>
+        {device.hasDevicePage && <MdTextButton type="button"
+          onClick={() => props.onOpen(device.id, 'top')}>Device settings</MdTextButton>}
       </section>
     ))}
-    {props.choices.state === 'ready' && props.choices.devices.length === 0 && (
-      props.deviceSetupAvailable ? null : <p>No suitable devices found. Check the devices available in Homey.</p>
-    )}
+    {props.choices.state === 'ready' && props.choices.devices.length === 0
+      && !props.deviceSetupAvailable && <p>No suitable devices found. Check the devices available in Homey.</p>}
   </div>
 );
 

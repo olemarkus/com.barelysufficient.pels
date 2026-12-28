@@ -94,7 +94,7 @@ describe('devices render — redesign shell', () => {
     const { state } = await import('../src/ui/state.ts');
     const { acceptDevicePowerSetup } = await import('../src/ui/devicePowerSetup.ts');
     state.initialLoadComplete = true;
-    acceptDevicePowerSetup({ meteringSockets: [], temperatureSensorsByHome: {}, devices: [{
+    acceptDevicePowerSetup({ waitingForValue: [], meteringSockets: [], temperatureSensorsByHome: {}, devices: [{
       id: 'relay', name: 'Relay', homeId: 'main', configured: true, sourceId: null, sourceReady: false, usedBy: null, acceptsMeteringSocket: true,
       lastResortMaximumW: 4500, lastResortAvailable: true, defaultBinarySwitchAvailable: true,
     }] });
@@ -128,7 +128,7 @@ describe('devices render — redesign shell', () => {
     state.initialLoadComplete = true;
     state.managedMap = { heater: true };
     const base = { homeId: 'main', configured: true, sourceId: null, sourceReady: true, usedBy: null, acceptsMeteringSocket: true };
-    acceptDevicePowerSetup({ meteringSockets: [], temperatureSensorsByHome: {}, devices: [
+    acceptDevicePowerSetup({ waitingForValue: [], meteringSockets: [], temperatureSensorsByHome: {}, devices: [
       { ...base, id: 'relay', name: 'Relay', lastResortAvailable: true, defaultBinarySwitchAvailable: true },
       { ...base, id: 'heater', name: 'Heater', sourceId: 'gone', sourceReady: false },
     ] });
@@ -144,6 +144,23 @@ describe('devices render — redesign shell', () => {
     expect(document.querySelector('[data-device-id="relay"]')).toBeNull();
     expect(document.querySelector('[data-device-id="heater"]')?.textContent)
       .toContain('Metering socket unavailable. Choose another power source under Power.');
+  });
+
+  it('lists a device without a value in Homey in its class card, with the reason behind an amber icon', async () => {
+    const { renderDevices } = await importDevicesInRedesign();
+    const { state } = await import('../src/ui/state.ts');
+    const { acceptDevicePowerSetup } = await import('../src/ui/devicePowerSetup.ts');
+    state.initialLoadComplete = true;
+    acceptDevicePowerSetup({ meteringSockets: [], temperatureSensorsByHome: {}, devices: [], waitingForValue: [{
+      id: 'virtual', name: 'Virtual car', homeId: 'main', deviceClass: 'socket', available: true, missing: ['on_off'],
+    }] });
+    renderDevices([]);
+    const row = document.querySelector<HTMLElement>('[data-device-class="socket"] [data-device-id="virtual"]');
+    expect(row?.textContent).toContain('No value in Homey yet');
+    expect(row?.querySelector('md-switch, input')).toBeNull();
+    expect(row?.querySelector<HTMLElement>('[data-waiting-device-id="virtual"]')?.dataset.tooltip)
+      .toContain('Turn it on or off once in Homey.');
+    expect(document.querySelector<HTMLElement>('#empty-state')?.hidden).toBe(true);
   });
 
   it('renders one surface card per device class with managed count chip', async () => {
