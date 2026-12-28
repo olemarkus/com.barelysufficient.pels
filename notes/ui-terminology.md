@@ -3155,7 +3155,11 @@ settings. No tour-completed flag is persisted.
   while a limit is in force (for a battery also while the home has solar to
   store), `Price-based control on` while PELS responds to prices, `Smart task
   set`, and the solar label, joined with ` · `; a device with none of them
-  reads `Nothing for PELS to do yet`. While the optional page has something to
+  reads `Nothing for PELS to do yet`, except a battery PELS can only watch,
+  whose status says so. With several devices the review also says what the
+  order decides: `Higher-priority devices keep running longest.` or, without a
+  limit in a home with solar, `Higher-priority devices get spare solar first.`
+  While the optional page has something to
   offer, the review links back to it: `Choose what PELS does`.
 - Simulation is not a completion requirement. The explicit review says
   `Simulation mode is on`, offers `Start managing` and `Keep simulating`, and

@@ -218,6 +218,7 @@ const paintReview = (): void => {
     devices,
     intentLabel: intent === null || intent === 'general' ? undefined : SETUP_INTENT_LABELS[intent],
     activeMode: state.loadedModeHomeId === MAIN_HOME_ID ? state.activeMode : null,
+    priorityFraming: resolvePriorityFraming(),
     meterSummary: meterSummary(),
     pricePreview: previewPrices(preview.prices, Date.now()),
     previewPending: Boolean(path?.priceOnly) && !canStartFromPreview(preview),

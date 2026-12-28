@@ -42,7 +42,8 @@ export const loadSetupPrices = async (): Promise<void> => {
       respondToPrices: optimization.setup.enabled,
       budgetEnabled: readDailyBudgetEnabledSetting(budgetEnabled),
       source,
-      ...(source.scheme === 'sweden' && sweden && { swedishSummary: swedenPriceSelectionSummary(sweden) }),
+      // Without a price area nothing is chosen yet, so there is no choice to sum up.
+      ...(source.scheme === 'sweden' && sweden?.priceArea && { swedishSummary: swedenPriceSelectionSummary(sweden) }),
       budgetShapesByPrice: readDailyBudgetEnabledSetting(budgetEnabled)
         && readDailyBudgetPriceShapingSetting(priceShaping),
       status,

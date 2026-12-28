@@ -475,8 +475,8 @@ output.`
    it reads `No limit to hold.`, not positive: a fact, never a nudge, since
    `Choose what PELS does` and its one suggestion are where PELS offers more.
    In Simulation after setup, a metered Main home with neither count can
-   name the first saved job in priority order, e.g. `Saved for Family car ·
-   Charge on solar surplus`. The plan still determines live activity and
+   name the first saved job in priority order, e.g. `Family car · Charge on
+   solar surplus`. The plan still determines live activity and
    waiting. The Overview banner owns the direct setup action in Simulation.
    A Dutch home with no limit in force reads, in order: a
    charging home battery (`1 home battery is charging.`), its Price-based

@@ -8,6 +8,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { MdSwitchElement } from '../dom.ts';
 import type { SetupGoalChoices } from '../setupGoals.ts';
 import type { SetupBatteryGoal } from '../setupBatteryPlan.ts';
+import { setupPriorityReviewNote, type SetupPriorityFraming } from '../setupPriorityStep.ts';
 import { BATTERY_PLAN_ORDER_LINE } from './ContinuousBatteryPlan.tsx';
 import { AppBar } from './AppBar.tsx';
 import {
@@ -411,6 +412,8 @@ export const SetupJourneyHeader = (props: SetupJourneyHeaderProps) => (
 
 export type SetupReviewDevice = SetupDevice & {
   status: string | null; configuration: readonly string[];
+  /** A battery PELS can only watch: its status says so, and it waits for no job. */
+  watchOnly: boolean;
 };
 
 export const resolveReviewNoJobNote = (guidance: SetupGuidance): string | null => {
@@ -425,6 +428,7 @@ export const resolveReviewNoJobNote = (guidance: SetupGuidance): string | null =
 export type SetupReviewProps = {
   path: SetupPath | null;
   activeMode: string | null;
+  priorityFraming: SetupPriorityFraming;
   intentLabel?: string;
   meterSummary: string | null;
   pricePreview?: string | null;
@@ -452,8 +456,9 @@ const PreviewDetails = (props: SetupReviewProps & { path: SetupPath }) => {
       You can start with the devices that are ready. PELS will manage each waiting device when its price plan is ready.
     </p>}
   </>;
-  return props.activeMode !== null && props.devices.length > 1
-    ? <p class="pels-card-supporting">Higher-priority devices keep running longest.</p> : null;
+  const priorityNote = setupPriorityReviewNote(props.priorityFraming);
+  return priorityNote && props.activeMode !== null && props.devices.length > 1
+    ? <p class="pels-card-supporting">{priorityNote}</p> : null;
 };
 
 const reviewButtons = (props: SetupReviewProps & { path: SetupPath }, guidance: SetupGuidance) => {
@@ -493,7 +498,7 @@ const ReviewPanel = (props: SetupReviewProps & { path: SetupPath }) => {
           <div class="setup-journey__review-device" data-device-id={device.id} key={device.id}>
             <strong>{device.name}</strong>
             {device.configuration.map((line) => <p class="pels-card-supporting" key={line}>{line}</p>)}
-            {(job.kind === 'none' || job.kind === 'configured') && <p class="pels-card-supporting">
+            {((job.kind === 'none' && !device.watchOnly) || job.kind === 'configured') && <p class="pels-card-supporting">
               {job.kind === 'configured' ? job.description : 'Nothing for PELS to do yet'}
             </p>}
             {job.kind === 'blocked' && <p class="pels-card-supporting">{job.hint}</p>}

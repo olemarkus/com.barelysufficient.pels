@@ -297,7 +297,7 @@ describe('Setup device picker', () => {
 });
 
 describe('setup review', () => {
-  const device = (id: string, job: SetupJob = { kind: 'none' }) => ({ id, name: id, job, status: null, configuration: [] });
+  const device = (id: string, job: SetupJob = { kind: 'none' }) => ({ id, name: id, job, status: null, configuration: [], watchOnly: false });
   const idle = [device('charger'), device('heater')];
 
   it('offers a useful next step only when no device has a job', () => {
@@ -313,7 +313,7 @@ describe('setup review', () => {
     const onStart = vi.fn();
     const props = {
       path: { steps: [], doneCount: 0, offersEvCharger: false, offersMainFuse: false, lede: '', simulating: true },
-      activeMode: null, meterSummary: null, busy: false, error: null, solarNote: null,
+      activeMode: null, priorityFraming: 'none' as const, meterSummary: null, busy: false, error: null, solarNote: null,
       onStart, onContinue: vi.fn(), onChooseGoals, hasGoalActions: true,
     };
     act(() => render(h(SetupReview, { ...props, devices: idle }), root));
@@ -333,12 +333,31 @@ describe('setup review', () => {
     expect(root.querySelector('[data-setup-review="no-job"]')).toBeNull();
   });
 
+  it('names what the order decides, and leaves a watch-only battery to its status', () => {
+    const root = mount();
+    const battery = { ...device('battery'), status: 'PELS can only watch it', watchOnly: true };
+    const paint = (priorityFraming: 'limit' | 'solar' | 'none') => act(() => render(h(SetupReview, {
+      path: { steps: [], doneCount: 0, offersEvCharger: false, offersMainFuse: false, lede: '', simulating: true },
+      activeMode: 'Home', priorityFraming, meterSummary: null, busy: false, error: null, solarNote: null,
+      devices: [battery, device('heater')],
+      onStart: vi.fn(), onContinue: vi.fn(), onChooseGoals: null, hasGoalActions: false,
+    }), root));
+    paint('solar');
+    expect(root.textContent).toContain('Higher-priority devices get spare solar first.');
+    expect(root.querySelector('[data-device-id="battery"]')?.textContent).not.toContain('Nothing for PELS to do yet');
+    expect(root.querySelector('[data-device-id="heater"]')?.textContent).toContain('Nothing for PELS to do yet');
+    paint('limit');
+    expect(root.textContent).toContain('Higher-priority devices keep running longest.');
+    paint('none');
+    expect(root.textContent).not.toContain('Higher-priority devices');
+  });
+
   it('offers the remaining charging setup at the exact device control', () => {
     const root = mount();
     const onOpenDevice = vi.fn();
     act(() => render(h(SetupReview, {
       path: { steps: [], doneCount: 0, offersEvCharger: false, offersMainFuse: false, lede: '', simulating: true },
-      activeMode: null, meterSummary: null, busy: false, error: null, solarNote: null,
+      activeMode: null, priorityFraming: 'none' as const, meterSummary: null, busy: false, error: null, solarNote: null,
       devices: [{
         ...device('car'),
         job: { kind: 'blocked', label: 'Finish charging setup', focus: 'charging-control',

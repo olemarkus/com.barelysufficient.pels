@@ -7,7 +7,11 @@ import type { SmartTaskEditContext } from '../smartTaskEdit.ts';
 
 type Goal = SmartTaskCandidateDevice | SmartTaskEditContext;
 
-const everydayTargetNote = (goal: Goal, value: number | null, everyday: EverydayTarget | undefined): string | null => {
+type EverydayNote = { text: string; demandsLess: boolean };
+
+const everydayTargetNote = (
+  goal: Goal, value: number | null, everyday: EverydayTarget | undefined,
+): EverydayNote | null => {
   if (!everyday || everyday.kind !== goal.kind || value === null) return null;
   const min = 'goalMin' in goal ? goal.goalMin : goal.min;
   const max = 'goalMax' in goal ? goal.goalMax : goal.max;
@@ -17,8 +21,8 @@ const everydayTargetNote = (goal: Goal, value: number | null, everyday: Everyday
   const label = everyday.kind === 'ev_soc'
     ? `your everyday charge target of ${formatSmartTaskGoalValue(target, '%')}`
     : `the current mode target of ${formatSmartTaskGoalValue(target, '°C')}`;
-  if (value === target) return `This goal matches ${label}.`;
-  return `This goal is ${value < target ? 'below' : 'above'} ${label}.`;
+  if (value === target) return { text: `This goal matches ${label}.`, demandsLess: false };
+  return { text: `This goal is ${value < target ? 'below' : 'above'} ${label}.`, demandsLess: true };
 };
 
 export const SmartTaskGoalNotes = ({ goal, raw, everyday }: {
@@ -28,11 +32,13 @@ export const SmartTaskGoalNotes = ({ goal, raw, everyday }: {
 }) => {
   const value = parseSmartTaskGoal(raw);
   const carLimit = formatSmartTaskCarLimitGoalNote(goal, value);
-  const warning = everydayTargetNote(goal, value, everyday);
+  const note = everydayTargetNote(goal, value, everyday);
   return (
     <>
       {carLimit && <small class="field__hint" data-car-limit-note>{carLimit}</small>}
-      {warning && <small class="pels-notice-warning" role="status" data-everyday-target-note>{warning}</small>}
+      {note && <small
+        class={note.demandsLess ? 'pels-notice-warning' : 'field__hint'} role="status" data-everyday-target-note
+      >{note.text}</small>}
     </>
   );
 };

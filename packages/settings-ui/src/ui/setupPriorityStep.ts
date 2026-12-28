@@ -20,6 +20,13 @@ export const setupPriorityTitle = (framing: SetupPriorityFraming): string => (
   framing === 'solar' ? 'Choose what gets spare solar first' : 'Choose what stays on longest'
 );
 
+/** What the order decides, in one sentence for the review; `null` when nothing. */
+export const setupPriorityReviewNote = (framing: SetupPriorityFraming): string | null => {
+  if (framing === 'none') return null;
+  return framing === 'solar'
+    ? 'Higher-priority devices get spare solar first.' : 'Higher-priority devices keep running longest.';
+};
+
 export const setupPriorityDetail = (
   framing: SetupPriorityFraming,
   modeName: string,
