@@ -3,7 +3,7 @@ import api from '../../api';
 import { groupModePriorityDeviceIds } from '../../packages/shared-domain/src/modePriorities';
 import {
   CAPACITY_DRY_RUN, CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW, CAPACITY_PRIORITIES, CONTROLLABLE_DEVICES,
-  DEVICE_START_POLICIES, EV_CHARGER_CURRENT_LIMITS, MANAGED_DEVICES, OPERATING_MODE_SETTING,
+  DEVICE_START_POLICIES, EV_CAR_OFFER_LIMITS, EV_CHARGER_CURRENT_LIMITS, MANAGED_DEVICES, OPERATING_MODE_SETTING,
 } from '../../lib/utils/settingsKeys';
 import { connectLiveFeed, emitDeviceUpdate, settleLiveFeed } from '../helpers/liveFeedSocketHarness';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
@@ -16,14 +16,16 @@ const AMPS = 20;
 
 const CIRCUIT = 'target_circuit_current';
 const CHARGER = 'target_charger_current';
+const PHASES = ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'];
 const homey = () => mockHomeyInstance as never;
 
 const gridWattsPerAmp = { TN_3_PHASE: 690, IT_1_PHASE: 230, IT_3_PHASE: Math.sqrt(3) * 230 };
 type Grid = keyof typeof gridWattsPerAmp;
 
-async function charger(id: string, master: boolean, grid: Grid): Promise<MockDevice> {
+async function charger(id: string, master: boolean, grid: Grid, phaseDrawA?: number): Promise<MockDevice> {
   const device = new MockDevice(id, id, [CIRCUIT, CHARGER, 'measure_power',
-    'charger_status', 'evcharger_charging', 'evcharger_charging_state'], 'evcharger');
+    'charger_status', 'evcharger_charging', 'evcharger_charging_state',
+    ...(phaseDrawA === undefined ? [] : PHASES)], 'evcharger');
   device.setDriverIdentity({ ownerUri: 'homey:app:no.easee', driverId: 'homey:app:no.easee:charger' });
   device.setSettings({ siteId: 'site-a', circuitId: 'circuit-a', nodeType: master ? 'Master' : 'Extender',
     detectedPowerGridType: grid, circuitFuse: '20', maxChargerCurrent: '32' });
@@ -36,11 +38,19 @@ async function charger(id: string, master: boolean, grid: Grid): Promise<MockDev
   await device.setCapabilityValue('charger_status', master ? 'Paused' : 'Charging');
   await device.setCapabilityValue('evcharger_charging', !master);
   await device.setCapabilityValue('evcharger_charging_state', master ? 'plugged_in_paused' : 'plugged_in_charging');
+  if (phaseDrawA !== undefined) {
+    for (const phase of PHASES) await device.setCapabilityValue(phase, phaseDrawA);
+    await device.setCapabilityValue(CHARGER, 32);
+    await device.setCapabilityValue('measure_power', phaseDrawA * gridWattsPerAmp[grid]);
+    await device.setCapabilityValue('charger_status', 'Charging');
+    await device.setCapabilityValue('evcharger_charging', true);
+    await device.setCapabilityValue('evcharger_charging_state', 'plugged_in_charging');
+  }
   return device;
 }
 
-async function boot(flowCard?: string, grid: Grid = 'TN_3_PHASE') {
-  const master = await charger(MASTER, true, grid);
+async function boot(flowCard?: string, grid: Grid = 'TN_3_PHASE', masterDrawA?: number) {
+  const master = await charger(MASTER, true, grid, masterDrawA);
   const member = await charger(MEMBER, false, grid);
   const heater = new MockDevice('heater', 'Heater', ['onoff', 'measure_power'], 'heater');
   await heater.setCapabilityValue('onoff', true);
@@ -56,8 +66,8 @@ async function boot(flowCard?: string, grid: Grid = 'TN_3_PHASE') {
   settings.set(OPERATING_MODE_SETTING, 'Home');
   settings.set(CAPACITY_PRIORITIES, { Home: { [MASTER]: 1, heater: 2, [MEMBER]: 3 } });
   settings.set(MANAGED_DEVICES, { [MASTER]: true, [MEMBER]: true, heater: true });
-  settings.set(CONTROLLABLE_DEVICES, { [MASTER]: false, [MEMBER]: true });
-  settings.set(DEVICE_START_POLICIES, { [MASTER]: 'pels_only' });
+  settings.set(CONTROLLABLE_DEVICES, { [MASTER]: masterDrawA !== undefined, [MEMBER]: true });
+  if (masterDrawA === undefined) settings.set(DEVICE_START_POLICIES, { [MASTER]: 'pels_only' });
 
   let backgroundW = 1000;
   let partialInventory = false;
@@ -248,4 +258,24 @@ describe('shared Easee circuit at the Homey boundary', () => {
       expect(sim.writes.some((write) => write.capability === CIRCUIT)).toBe(false);
     },
   );
+
+  it('keeps one car\'s learnt limit from capping or pausing the whole circuit', async () => {
+    const settings = mockHomeyInstance.settings;
+    settings.set(EV_CAR_OFFER_LIMITS, {
+      cars: {}, chargers: { [MEMBER]: { limitA: 8, retryCount: 0, nextRetryAtMs: Date.now() + 86_400_000 } },
+    });
+    settings.set(EV_CHARGER_CURRENT_LIMITS, { [MASTER]: { minA: 10, maxA: 20 } });
+    const sim = await boot(undefined, 'TN_3_PHASE', 7);
+    await advance(300);
+    expect(sim.writes).toEqual([]);
+    const { devices } = await api.ui_devices({ homey: homey() });
+    expect(devices.find((device) => device.id === MASTER)?.controlAdapter?.chargingInstallation?.role).toBe('main');
+  });
+
+  it('judges no car by its own draw against the circuit\'s offer', async () => {
+    const sim = await boot(undefined, 'TN_3_PHASE', 7);
+    await advance(600);
+    expect(sim.writes).toEqual([]);
+    expect(mockHomeyInstance.settings.get(EV_CAR_OFFER_LIMITS) ?? undefined).toBeUndefined();
+  });
 });

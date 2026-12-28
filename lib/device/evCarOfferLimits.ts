@@ -14,7 +14,9 @@ import {
   type CarOfferReading, type CarOfferStep,
 } from './evCarOfferJudgement';
 import type { CarOfferLimit, CarOfferSubject, EvCarOfferLimitStore } from './evCarOfferLimitStore';
-import { resolveChargingCarId, type ChargingCarIdentity } from './evChargingCurrentLimitPolicy';
+import {
+  resolveChargingCarId, resolveChosenRange, type ChargingCarIdentity, type ChargingCurrentRanges,
+} from './evChargingCurrentLimitPolicy';
 import { isDrawBelowOffer, readEvOfferDraw, type EvOfferDraw, type OfferResponseCharger } from './evOfferReading';
 import type { DueTargetPowerProbe } from './targetPowerProbeScheduler';
 
@@ -46,9 +48,6 @@ export type CarOfferTrial = { aboveA: number; levelA?: number };
 
 type CarOffer = { capA?: number; trial?: CarOfferTrial };
 
-const ladderOf = (charger: OfferResponseCharger): number[] => (charger.steppedLoadProfile?.steps ?? [])
-  .flatMap((step) => (step.planningCurrentA !== undefined && step.planningCurrentA > 0 ? [step.planningCurrentA] : []));
-
 const readCarOfferReading = (charger: OfferResponseCharger, atMs: number): CarOfferReading | undefined => {
   if (!charger.chargerPhaseCurrentsA) return { kind: 'no_phase_currents', atMs };
   if (charger.evChargingState === undefined || resolveEvChargeAction(charger.evChargingState) !== 'keep') {
@@ -68,6 +67,7 @@ export class EvCarOfferLimits {
     private readonly getChargers: () => readonly OfferResponseCharger[],
     private readonly store: Pick<EvCarOfferLimitStore, 'read' | 'write' | 'prune'>,
     private readonly cars: ChargingCarIdentity,
+    private readonly ranges: ChargingCurrentRanges,
   ) {}
 
   /**
@@ -147,10 +147,19 @@ export class EvCarOfferLimits {
   /** The car held to `heldA`, or offered the level above it as a trial while one is `due`. */
   private resolveTrial(chargerId: string, heldA: number, due: boolean): CarOffer {
     const charger = this.getChargers().find(({ id }) => id === chargerId);
-    const above = charger ? ladderOf(charger).filter((levelA) => levelA > heldA) : [];
+    const above = charger ? this.ladderOf(charger).filter((levelA) => levelA > heldA) : [];
     if (!due || above.length === 0) return { capA: heldA, trial: { aboveA: heldA } };
     const levelA = Math.min(...above);
     return { capA: levelA, trial: { aboveA: heldA, levelA } };
+  }
+
+  /** The levels PELS may offer the charger's car: its ladder within the range the owner chose. */
+  private ladderOf(charger: OfferResponseCharger): number[] {
+    const { policy } = resolveChosenRange(this.ranges, this.cars, charger.id);
+    if (policy.kind === 'hold') return [];
+    const { minA, maxA } = policy.kind === 'limited' ? policy.limits : { minA: 0, maxA: Infinity };
+    return (charger.steppedLoadProfile?.steps ?? []).flatMap(({ planningCurrentA: levelA }) => (
+      levelA !== undefined && levelA > 0 && levelA >= minA && levelA <= maxA ? [levelA] : []));
   }
 
   private liveConnection(chargerId: string): Connection | undefined {
@@ -164,6 +173,11 @@ export class EvCarOfferLimits {
   }
 
   private observeCharger(charger: OfferResponseCharger, nowMs: number): void {
+    // Its level is the whole circuit's offer, which its car's own draw says nothing about.
+    if (charger.controlAdapter?.chargingInstallation) {
+      this.connections.delete(charger.id);
+      return;
+    }
     const { evChargingState } = charger;
     if (evChargingState === undefined) return;
     const known = this.connections.get(charger.id);
@@ -182,7 +196,7 @@ export class EvCarOfferLimits {
     }
     const subject = this.subjectOf(charger.id);
     const saved = this.store.read(subject);
-    const step = judgeCarOffer(connection.judgement, reading, ladderOf(charger), saved?.limitA);
+    const step = judgeCarOffer(connection.judgement, reading, this.ladderOf(charger), saved?.limitA);
     const { charging: _last, ...rest } = connection;
     const observed: Connection = {
       ...rest,

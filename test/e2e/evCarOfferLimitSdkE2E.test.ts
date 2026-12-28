@@ -15,8 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import api from '../../api';
 import {
   CAPACITY_DRY_RUN, CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW, CONTROLLABLE_DEVICES, DEVICE_TARGET_POWER_CONFIGS,
-  DEVICE_TARGET_POWER_REACHABILITY, EV_CAR_ASSOCIATIONS, EV_CAR_OFFER_LIMITS, MANAGED_DEVICES,
-  NATIVE_EV_WIRING_DEVICES, OPERATING_MODE_SETTING,
+  DEVICE_TARGET_POWER_REACHABILITY, EV_CAR_ASSOCIATIONS, EV_CAR_OFFER_LIMITS,
+  EV_CHARGER_CURRENT_LIMITS, MANAGED_DEVICES, NATIVE_EV_WIRING_DEVICES, OPERATING_MODE_SETTING,
 } from '../../lib/utils/settingsKeys';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
 import { cleanupApps, createApp } from '../utils/appTestUtils';
@@ -129,11 +129,13 @@ type Session = {
   saved?: SavedLimits;
   startA?: number;
   carIds?: readonly string[];
+  /** The charging range the owner chose for the charger. */
+  range?: { minA: number; maxA: number };
 };
 
 /** Starts PELS with the charger at `startA` and `saved` as the learnt limits. */
 const startSession = async ({
-  car, phases = true, plugged = true, saved, startA = 6, carIds = [],
+  car, phases = true, plugged = true, saved, startA = 6, carIds = [], range,
 }: Session) => {
   // The charger reported its values well before PELS starts, as Homey dates a value by its last change.
   const startMs = Date.now();
@@ -143,6 +145,7 @@ const startSession = async ({
   const cars = new Map(await Promise.all(carIds.map(async (id) => [id, await buildCar(id, false)] as const)));
   setMockDrivers({ driverA: new MockDriver('driverA', [charger, ...cars.values()]) });
   configureRuntime(carIds);
+  if (range) mockHomeyInstance.settings.set(EV_CHARGER_CURRENT_LIMITS, { [CHARGER_ID]: range });
   if (saved) mockHomeyInstance.settings.set(EV_CAR_OFFER_LIMITS, saved);
   const easee = simulate(charger, car, phases, startMs);
   easee.setPlugged(plugged);
@@ -424,5 +427,27 @@ describe('A car\'s own limit, learnt from its answer to the offer (SDK-boundary 
     await session.advance(10 * MINUTE_MS);
     expect(session.easee.currents()).toEqual([12, 10]);
     expect(chargerLimit()).toMatchObject({ limitA: 10 });
+  });
+
+  it('o: holds a car that draws 7 A at the 10 A its range starts at, and offers it more once it takes the 10 A', async () => {
+    const session = await startSession({
+      car: (offeredA, nowMs) => Math.min(offeredA, nowMs < 10 * MINUTE_MS ? 7 : 32),
+      startA: 16, range: { minA: 10, maxA: 16 },
+    });
+    await session.advance(9 * MINUTE_MS);
+    expect(session.easee.currents()).toEqual([10]);
+    await session.advance(30 * MINUTE_MS);
+    expect(session.easee.currents()).toEqual([10, 16]);
+    expect(chargerLimit()).toBeUndefined();
+  });
+
+  it('o: judges a lowering afresh when the range moves above the level it waits on', async () => {
+    const session = await startSession({
+      car: (offeredA, nowMs) => Math.min(offeredA, nowMs < 10 * MINUTE_MS ? 7 : 32), startA: 16,
+    });
+    await session.advanceUntil(() => session.easee.currents().includes(8), 9 * MINUTE_MS);
+    mockHomeyInstance.settings.set(EV_CHARGER_CURRENT_LIMITS, { [CHARGER_ID]: { minA: 10, maxA: 16 } });
+    await session.advance(40 * MINUTE_MS);
+    expect(session.easee.currents()).toEqual([8, 16, 10, 16]);
   });
 });

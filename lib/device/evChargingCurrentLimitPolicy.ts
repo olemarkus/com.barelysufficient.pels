@@ -32,6 +32,23 @@ export type ChargingCarIdentity = {
 export const resolveChargingCarId = (cars: ChargingCarIdentity, deviceId: string): string | undefined => (
   cars.getAssociatedCar(deviceId)?.carId ?? cars.getCarConfirmation(deviceId)?.carId);
 
+export type ChargingCurrentRanges = Pick<DeviceControlSettings,
+  'resolveEvCarCurrentLimits' | 'resolveEvChargerCurrentLimits'>;
+
+/** The range the owner chose for the car on the charger, else for the charger, before any learnt limit. */
+export const resolveChosenRange = (
+  settings: ChargingCurrentRanges, cars: ChargingCarIdentity, deviceId: string,
+): { policy: EvChargingCurrentPolicy; source: EvChargingCurrentSource } => {
+  const carId = resolveChargingCarId(cars, deviceId);
+  if (carId !== undefined) {
+    const policy = settings.resolveEvCarCurrentLimits(carId);
+    if (policy.kind !== 'unrestricted') {
+      return { policy, source: cars.getAssociatedCar(deviceId) ? 'associated_car' : 'confirmed_car' };
+    }
+  }
+  return { policy: settings.resolveEvChargerCurrentLimits(deviceId), source: 'charger' };
+};
+
 /** The highest current per phase the car on a charger is offered (`EvCarOfferLimits`); absent for none. */
 export type CarOfferCapRead = { readCarOfferCapA(deviceId: string, nowMs: number): number | undefined };
 
@@ -70,8 +87,7 @@ function isWithinInstallationRange(
 /** An identified car's range overrides the charger's default charging range. */
 export class EvChargingCurrentLimitPolicy {
   constructor(
-    private readonly settings: Pick<DeviceControlSettings,
-      'resolveEvCarCurrentLimits' | 'resolveEvChargerCurrentLimits'>,
+    private readonly settings: ChargingCurrentRanges,
     private readonly cars: ChargingCarIdentity,
     private readonly snapshots: TransportSnapshotStore,
     private readonly installations: InstallationCurrent,
@@ -83,7 +99,7 @@ export class EvChargingCurrentLimitPolicy {
   }
 
   private resolveWithSource(deviceId: string): { policy: EvChargingCurrentPolicy; source: EvChargingCurrentSource } {
-    const chosen = this.resolveChosen(deviceId);
+    const chosen = resolveChosenRange(this.settings, this.cars, deviceId);
     const capA = this.carOffers.readCarOfferCapA(deviceId, Date.now());
     if (capA === undefined) return chosen;
     const currents = currentLadderSteps(this.snapshots.getSnapshotByDeviceId(deviceId)?.steppedLoadProfile)
@@ -92,27 +108,15 @@ export class EvChargingCurrentLimitPolicy {
     return { ...chosen, policy: capPolicy(chosen.policy, capA, lowestA) };
   }
 
-  private resolveChosen(deviceId: string): { policy: EvChargingCurrentPolicy; source: EvChargingCurrentSource } {
-    const carId = resolveChargingCarId(this.cars, deviceId);
-    if (carId !== undefined) {
-      const carPolicy = this.settings.resolveEvCarCurrentLimits(carId);
-      if (carPolicy.kind !== 'unrestricted') {
-        return {
-          policy: carPolicy, source: this.cars.getAssociatedCar(deviceId) ? 'associated_car' : 'confirmed_car',
-        };
-      }
-    }
-    return { policy: this.settings.resolveEvChargerCurrentLimits(deviceId), source: 'charger' };
-  }
-
   /**
    * Any connected car may take the entire assignment as its peers pause.
    * Paused cars remain eligible for a later resume at the same assignment.
+   * Only the chosen ranges bound it: the limit one car keeps is not the circuit's.
    */
   private installationRange(installation: ChargingInstallation): InstallationRange {
     const ranges = installation.memberIds
       .filter((id) => this.mayTakeInstallationCurrent(id))
-      .map((id) => this.resolve(id));
+      .map((id) => resolveChosenRange(this.settings, this.cars, id).policy);
     if (ranges.some(({ kind }) => kind === 'hold')) return { kind: 'hold' };
     const limits = ranges.flatMap((range) => range.kind === 'limited' ? [range.limits] : []);
     if (!limits.length) return { kind: 'unrestricted' };

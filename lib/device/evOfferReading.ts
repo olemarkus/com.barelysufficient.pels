@@ -8,7 +8,7 @@
  * the draw at two different offers in the same connection can.
  */
 import type {
-    EvObservedProbe, ReportedStepObservedProbe, SteppedLoadDescriptorProbe,
+    DeviceControlAdapterSnapshot, EvObservedProbe, ReportedStepObservedProbe, SteppedLoadDescriptorProbe,
 } from '../../packages/contracts/src/types';
 import { resolveEvChargeAction } from '../../packages/shared-domain/src/evPlugState';
 
@@ -25,7 +25,10 @@ export const FULL_DRAW_SHARE = 0.85;
 export type EvOfferDraw = { offeredA: number; drawA: number };
 
 export type OfferResponseCharger = { id: string } & Partial<EvObservedProbe>
-    & SteppedLoadDescriptorProbe & ReportedStepObservedProbe & { chargerPhaseCurrentsA?: readonly number[] };
+    & SteppedLoadDescriptorProbe & ReportedStepObservedProbe & {
+        chargerPhaseCurrentsA?: readonly number[];
+        controlAdapter?: Pick<DeviceControlAdapterSnapshot, 'chargingInstallation'>;
+    };
 
 /** Whether the car leaves a clear part of its offer untaken. */
 export const isDrawBelowOffer = (offer: EvOfferDraw): boolean => offer.drawA < offer.offeredA * FULL_DRAW_SHARE;
