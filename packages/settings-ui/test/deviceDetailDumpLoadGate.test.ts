@@ -189,17 +189,29 @@ describe('device detail "Run on solar surplus" (dump-load) gating', () => {
       .toBe('Solar control appears once PELS sees your solar produce more than the home is using.');
   });
 
-  it.each(['flow', '__pels_power_source_unset__'])('explains the meter sign for solar control with source %s', async (source) => {
-    (document.querySelector('#settings-power-source') as HTMLSelectElement).value = source;
-    await openPanel({ hasManagedSolarDevice: true, surplusPoolReachable: false, device: buildBinaryDevice() });
-    expect(document.querySelector('#device-detail-solar-pending-hint')?.textContent)
-      .toContain('Your Flow must send net import, negative when exporting.');
+  it.each([['flow', true], ['__pels_power_source_unset__', false]] as const)(
+    'shows Flow meter guidance for source %s only if Flow is selected', async (source, explainsFlow) => {
+      (document.querySelector('#settings-power-source') as HTMLSelectElement).value = source;
+      await openPanel({ hasManagedSolarDevice: true, surplusPoolReachable: false, device: buildBinaryDevice() });
+      expect(document.querySelector('#device-detail-solar-pending-hint')?.textContent
+        ?.includes('Your Flow must send net import, negative when exporting.')).toBe(explainsFlow);
+    },
+  );
+
+  it('omits solar setup guidance for a device in a meter area', async () => {
+    const device = buildBinaryDevice();
+    const { homeScopeMembership } = await import('../src/ui/homeScopeMembership.ts');
+    homeScopeMembership.membershipByDeviceId = { [device.id]: 'garage' };
+    await openPanel({ hasManagedSolarDevice: false, device });
+    const hint = document.querySelector<HTMLElement>('#device-detail-solar-pending-hint');
+    expect(hint?.hidden).toBe(true);
   });
 
-  it('says nothing about solar in a home without any, or once the row is offered', async () => {
+  it('explains how to use solar before detecting it and removes the hint once the row is offered', async () => {
     const pendingHint = () => document.querySelector('#device-detail-solar-pending-hint') as HTMLElement | null;
     await openPanel({ hasManagedSolarDevice: false, device: buildBinaryDevice() });
-    expect(pendingHint()?.hidden).toBe(true);
+    expect(pendingHint()?.hidden).toBe(false);
+    expect(pendingHint()?.textContent).toContain('use a whole-home meter that reports grid export');
     await openPanel({ hasManagedSolarDevice: true, device: buildBinaryDevice() });
     expect(dumpLoadRow()?.hidden).toBe(false);
     expect(pendingHint()?.hidden).toBe(true);

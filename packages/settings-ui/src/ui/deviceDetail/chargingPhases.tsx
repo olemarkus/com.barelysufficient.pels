@@ -1,11 +1,11 @@
 import { render } from 'preact';
-import type { ChargingPhaseSettingsMap, ChargingPhaseName } from '../../../../contracts/src/chargingPhases.ts';
+import type { ChargingPhaseSettingsMap, ChargingPhaseMode, ChargingPhaseName } from '../../../../contracts/src/chargingPhases.ts';
 import { CHARGING_PHASE_SETTINGS_KEY, isChargingPhaseSettingsMap } from '../../../../shared-domain/src/settings/chargingPhases.ts';
 import { DEVICE_PHASE_CONNECTIONS } from '../../../../shared-domain/src/settings/settingsKeys.ts';
 import { isDevicePhaseConnectionMap, type DevicePhaseConnection } from '../../../../shared-domain/src/settings/devicePhaseConnections.ts';
 import type { SettingsUiDeviceDetailItem } from '../deviceUtils.ts';
 import { state } from '../state.ts';
-import { ChargingPhasesView } from '../views/ChargingPhases.tsx';
+import { ChargingPhasesUnavailableView, ChargingPhasesView } from '../views/ChargingPhases.tsx';
 import { createSerializedAsyncRunner, writeFreshSetting } from './settingsWrite.ts';
 
 const serialize = createSerializedAsyncRunner();
@@ -17,19 +17,14 @@ export function renderChargingPhases(
 ): void {
   const container = document.getElementById('device-detail-charging-phases');
   if (!container) return;
-  const read = device?.chargingPhaseControl;
-  // Hidden while empty, so the Charging card's grid leaves no gap for it.
-  if (deviceId === null || !read || read.kind !== 'supported') {
+  if (deviceId === null || device === null) {
     container.hidden = true;
     render(null, container);
     return;
   }
-  container.hidden = false;
-  const connection = state.devicePhaseConnectionMap[deviceId];
-  const singlePhase: ChargingPhaseName | 'unselected' = connection === 'three_L1' ? 'L1'
-    : connection === 'three_L2' ? 'L2' : connection === 'three_L3' ? 'L3' : 'unselected';
-  render(<ChargingPhasesView key={deviceId} read={read} singlePhase={singlePhase}
-    onSave={(mode, phase) => serialize(async () => {
+  const { chargingPhaseControl: read, missingChargingPhaseReadings: missing } = device;
+  const save = (mode: ChargingPhaseMode | 'charger', phase: ChargingPhaseName | 'unselected') => (
+    serialize(async () => {
       // Resolve the installation before enabling it. Both writes merge a fresh map so other chargers survive.
       if (mode !== 'charger') {
         if (phase === 'unselected') return false;
@@ -58,6 +53,26 @@ export function renderChargingPhases(
       refreshOpenDeviceDetail();
       document.dispatchEvent(new Event('charging-control-changed'));
       return true;
-    })}
-  />, container);
+    })
+  );
+  if (missing?.length) {
+    container.hidden = false;
+    const leaveToCharger = state.chargingPhaseSettings[deviceId] === undefined
+      ? undefined
+      : () => save('charger', 'unselected');
+    render(<ChargingPhasesUnavailableView key={deviceId} missing={missing}
+      status={read?.kind === 'supported' ? read.status : undefined} onLeave={leaveToCharger} />, container);
+    return;
+  }
+  // Hidden while empty, so the Charging card's grid leaves no gap for it.
+  if (read?.kind !== 'supported') {
+    container.hidden = true;
+    render(null, container);
+    return;
+  }
+  container.hidden = false;
+  const connection = state.devicePhaseConnectionMap[deviceId];
+  const singlePhase: ChargingPhaseName | 'unselected' = connection === 'three_L1' ? 'L1'
+    : connection === 'three_L2' ? 'L2' : connection === 'three_L3' ? 'L3' : 'unselected';
+  render(<ChargingPhasesView key={deviceId} read={read} singlePhase={singlePhase} onSave={save} />, container);
 }

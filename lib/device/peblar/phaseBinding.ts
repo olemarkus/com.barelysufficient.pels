@@ -2,6 +2,7 @@ import type { ChargingPhaseBinding } from '../deviceAdapter';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { toCapabilityTimestampMs } from '../managerControl';
 import type { ChargingPhasePower } from '../../ports/chargingPhases';
+import type { ChargingPhaseReading } from '../../../packages/contracts/src/chargingPhases';
 
 const APP_URI = 'homey:app:com.KyleMichiels.Peblar';
 const CURRENT = 'peblar_charge_limit';
@@ -28,26 +29,56 @@ function voltage(device: HomeyDeviceLike, id: string): number | null {
     ? reading.value : null;
 }
 
+type PhaseObservations =
+  | { kind: 'observed'; value: NonNullable<ReturnType<ChargingPhaseBinding['read']>> }
+  | { kind: 'unavailable'; missing: readonly ChargingPhaseReading[] };
+
+function readPhaseSetting(device: HomeyDeviceLike) {
+  const phase = device.capabilitiesObj.peblar_force_1_phase;
+  const forceSinglePhase = phase?.value;
+  const forceSinglePhaseObservedAtMs = toCapabilityTimestampMs(phase?.lastUpdated);
+  return typeof forceSinglePhase === 'boolean' && forceSinglePhaseObservedAtMs !== undefined
+    ? { forceSinglePhase, forceSinglePhaseObservedAtMs } : undefined;
+}
+
+function readCurrentLimits(device: HomeyDeviceLike) {
+  const current = device.capabilitiesObj[CURRENT];
+  const currentLimitA = current?.value;
+  const maximumCurrentA = current?.max;
+  return finite(currentLimitA) && currentLimitA >= 0 && finite(maximumCurrentA) && maximumCurrentA >= 6
+    ? { currentLimitA, minimumCurrentA: 6, maximumCurrentA: Math.floor(maximumCurrentA) } : undefined;
+}
+
+function readPhaseObservations(device: HomeyDeviceLike): PhaseObservations {
+  const phaseSetting = readPhaseSetting(device);
+  const currentLimits = readCurrentLimits(device);
+  const [a, b, c] = PEBLAR_PHASE_POWER_IDS.map((id) => power(device, id));
+  const totalPower = power(device, 'measure_power');
+  const hasPhasePower = a !== undefined && b !== undefined && c !== undefined;
+  if (!phaseSetting || !currentLimits || !hasPhasePower || !totalPower) {
+    const readings = [
+      ['phase_setting', phaseSetting === undefined],
+      ['current_limit', currentLimits === undefined],
+      ['phase_power', !hasPhasePower],
+      ['total_power', totalPower === undefined],
+    ] as const;
+    return { kind: 'unavailable', missing: readings.flatMap(([label, missing]) => missing ? [label] : []) };
+  }
+  const [l1, l2, l3] = PEBLAR_PHASE_VOLTAGE_IDS;
+  return { kind: 'observed', value: { ...phaseSetting, ...currentLimits, powers: [a, b, c],
+    phaseVoltagesV: [voltage(device, l1), voltage(device, l2), voltage(device, l3)], totalPower } };
+}
+
 /** These published settings acknowledge a command. Only the per-phase watts describe physical draw. */
 export const peblarPhaseBinding: ChargingPhaseBinding = {
   appUri: APP_URI,
   read(device) {
-    const forceSinglePhase = device.capabilitiesObj.peblar_force_1_phase?.value;
-    const forceSinglePhaseObservedAtMs = toCapabilityTimestampMs(
-      device.capabilitiesObj.peblar_force_1_phase?.lastUpdated,
-    );
-    const current = device.capabilitiesObj[CURRENT];
-    const currentLimitA = current?.value;
-    const maximumCurrentA = current?.max;
-    const [a, b, c] = PEBLAR_PHASE_POWER_IDS.map((id) => power(device, id));
-    const totalPower = power(device, 'measure_power');
-    if (typeof forceSinglePhase !== 'boolean' || forceSinglePhaseObservedAtMs === undefined
-      || !finite(currentLimitA) || currentLimitA < 0
-      || !finite(maximumCurrentA) || maximumCurrentA < 6 || !a || !b || !c || !totalPower) return undefined;
-    const [l1, l2, l3] = PEBLAR_PHASE_VOLTAGE_IDS;
-    return { forceSinglePhase, forceSinglePhaseObservedAtMs, currentLimitA, minimumCurrentA: 6,
-      maximumCurrentA: Math.floor(maximumCurrentA), powers: [a, b, c],
-      phaseVoltagesV: [voltage(device, l1), voltage(device, l2), voltage(device, l3)], totalPower };
+    const read = readPhaseObservations(device);
+    return read.kind === 'observed' ? read.value : undefined;
+  },
+  missingReadings(device) {
+    const read = readPhaseObservations(device);
+    return read.kind === 'unavailable' ? read.missing : [];
   },
   profile(device, phases) {
     const current = device.capabilitiesObj[CURRENT];

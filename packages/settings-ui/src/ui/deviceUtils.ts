@@ -70,12 +70,11 @@ export type SettingsUiDeviceListItem = ObservedDeviceState
 // producer `TargetDeviceSnapshot` / `DecoratedDeviceSnapshot`; the full snapshot
 // stays structurally assignable, so callers pass unchanged.
 export type SettingsUiDeviceDetailItem = SettingsUiDeviceListItem
-  & Pick<SettingsUiDeviceSnapshot, 'batteryMode'>
+  & Pick<SettingsUiDeviceSnapshot, 'batteryMode' | 'chargingPhaseControl' | 'missingChargingPhaseReadings'>
   & Pick<DeviceDescriptor,
     'flowConflict' | 'automaticPowerControl' | 'pendingSteppedLoad'
   >
   & { phaseFootprintRead?: SettingsUiPhaseFootprintRead }
-  & { chargingPhaseControl?: import('../../../contracts/src/chargingPhases.ts').ChargingPhaseRead }
   // Present while PELS's level changes draw no level report back (`SettingsUiDeviceSnapshot`).
   & { levelUnconfirmed?: true }
   // Present while PELS sees the device draw well above the figure it plans it with (`SettingsUiDeviceSnapshot`).

@@ -1,6 +1,9 @@
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
 import { ChargingPhasesView, chargingPhaseStatusText } from '../src/ui/views/ChargingPhases.tsx';
+import { renderChargingPhases } from '../src/ui/deviceDetail/chargingPhases.tsx';
+import type { SettingsUiDeviceDetailItem } from '../src/ui/deviceUtils.ts';
+import { state } from '../src/ui/state.ts';
 import type { ChargingPhaseRead } from '../../contracts/src/chargingPhases.ts';
 
 const read: Extract<ChargingPhaseRead, { kind: 'supported' }> = {
@@ -8,8 +11,12 @@ const read: Extract<ChargingPhaseRead, { kind: 'supported' }> = {
   status: { kind: 'charger' },
 };
 
-beforeEach(() => { document.body.innerHTML = '<div id="phases"></div>'; });
-afterEach(() => { render(null, document.getElementById('phases')!); });
+beforeEach(() => { document.body.innerHTML = '<div id="phases"></div><div id="device-detail-charging-phases"></div>'; });
+afterEach(() => {
+  render(null, document.getElementById('phases')!);
+  render(null, document.getElementById('device-detail-charging-phases')!);
+  state.chargingPhaseSettings = {};
+});
 
 const saveButton = () => document.querySelector<HTMLElement>('md-outlined-button')!;
 const choose = async (label: string, value: string) => act(async () => {
@@ -17,6 +24,50 @@ const choose = async (label: string, value: string) => act(async () => {
     .find((element) => element.label === label)!;
   field.value = value;
   field.dispatchEvent(new Event('change'));
+});
+
+test('shows missing readings on recognized chargers without offering phase changes', () => {
+  const root = document.getElementById('device-detail-charging-phases')!;
+  const device = { chargingPhaseControl: { kind: 'unsupported' } } as SettingsUiDeviceDetailItem;
+  const refresh = vi.fn();
+  act(() => renderChargingPhases(read.deviceId, device, refresh));
+  expect(root.hidden).toBe(true);
+
+  act(() => renderChargingPhases(read.deviceId, {
+    ...device, missingChargingPhaseReadings: ['phase_setting', 'phase_power'],
+  }, refresh));
+  expect(root.hidden).toBe(false);
+  expect(root.textContent).toContain('PELS is waiting for the phase setting and power on each phase.');
+  expect(root.querySelector('md-filled-select')).toBeNull();
+  expect(root.querySelector('md-outlined-button')).toBeNull();
+});
+
+test('lets an owner hand back a saved mode when readings disappear and recovers after they return', () => {
+  const root = document.getElementById('device-detail-charging-phases')!;
+  const device = {
+    chargingPhaseControl: { ...read, mode: 'automatic', installationConfirmed: true },
+  } as SettingsUiDeviceDetailItem;
+  const refresh = vi.fn();
+  state.chargingPhaseSettings = { [read.deviceId]: { mode: 'automatic', installationConfirmed: true } };
+
+  act(() => renderChargingPhases(read.deviceId, { ...device, missingChargingPhaseReadings: ['total_power'] }, refresh));
+  expect(root.hidden).toBe(false);
+  expect(root.textContent).toContain('PELS is waiting for total charging power.');
+  expect(root.querySelector('md-filled-select')).toBeNull();
+  expect(root.querySelector('md-outlined-button')?.textContent).toBe('Leave to charger');
+
+  state.chargingPhaseSettings = {};
+  act(() => renderChargingPhases(read.deviceId, {
+    ...device, missingChargingPhaseReadings: ['total_power'],
+    chargingPhaseControl: { ...read, status: { kind: 'releasing' } },
+  }, refresh));
+  expect(root.textContent).toContain('PELS is waiting for total charging power.');
+  expect(root.textContent).toContain('Returning phase control to the charger');
+  expect(root.querySelector('md-outlined-button')).toBeNull();
+
+  act(() => renderChargingPhases(read.deviceId, device, refresh));
+  expect(root.textContent).not.toContain('PELS is waiting for');
+  expect(root.querySelector('md-filled-select')).toBeTruthy();
 });
 
 test('requires an explicit house phase and installation confirmation before enabling physical control', async () => {

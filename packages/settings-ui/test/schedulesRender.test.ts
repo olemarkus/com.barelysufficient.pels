@@ -106,17 +106,22 @@ describe('Scheduled charging preferences', () => {
   const departureField = (mount: HTMLElement) => Array.from(
     mount.querySelectorAll<HTMLElement & { label: string; value: string }>('md-filled-select'),
   ).find((field) => field.label === 'When to charge') ?? null;
-  const modes = (mount: HTMLElement) => Array.from(departureField(mount)?.querySelectorAll<HTMLElement & { value: string }>(
-    'md-select-option',
-  ) ?? [], (option) => option.value);
+  const options = (mount: HTMLElement) => Array.from(
+    departureField(mount)?.querySelectorAll<HTMLElement & { value: string; disabled: boolean }>('md-select-option') ?? [],
+  );
+  const modes = (mount: HTMLElement) => options(mount).map((option) => option.value);
+  const finalChargeOption = (mount: HTMLElement) => options(mount).find((option) => option.value === 'preheat');
 
   it('offers charging preferences for a retained battery target even when the charger defaults to energy', () => {
     const snapshot = { ...snapshotFor(chargeEntry()), devices: [CHARGER] };
     const mount = mountView(snapshot);
-    expect(modes(mount)).toEqual(['ordinary', 'latest']);
+    expect(modes(mount)).toEqual(['ordinary', 'latest', 'preheat']);
+    expect(finalChargeOption(mount)?.disabled).toBe(true);
+    expect(mount.textContent).toContain('built-in current control with a 6 A minimum');
 
     paint(mount, { ...snapshot, devices: [{ ...CHARGER, supportsDeparturePreheat: true }] });
-    expect(modes(mount)).toEqual(['ordinary', 'latest', 'preheat']);
+    expect(finalChargeOption(mount)?.disabled).toBe(false);
+    expect(mount.textContent).not.toContain('built-in current control with a 6 A minimum');
     const field = departureField(mount);
     if (!field) throw new Error('Missing charging preference field');
     field.value = 'latest';
@@ -136,6 +141,7 @@ describe('Scheduled charging preferences', () => {
     const snapshot = { ...snapshotFor(chargeEntry('preheat')), devices: [CHARGER] };
     const mount = mountView(snapshot);
     expect(modes(mount)).toEqual(['ordinary', 'latest', 'preheat']);
+    expect(departureField(mount)?.value).toBe('preheat');
     expect(mount.textContent).toContain('This charger cannot schedule a final low-current charge right now.');
     paint(mount, { ...snapshot, editor: null });
     expect(mount.querySelector('[data-schedule-id="water"]')?.textContent)

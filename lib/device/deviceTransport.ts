@@ -396,6 +396,7 @@ export class DeviceTransport {
     }
 
     readChargingPhaseDevices(): readonly ChargingPhaseDevice[] { return this.chargingPhases.readDevices(); }
+    readMissingChargingPhaseReadings(deviceId: string) { return this.chargingPhases.readMissingReadings(deviceId); }
     readChargingPhaseEnvelopes(device: ChargingPhaseDevice): readonly ChargingPhaseEnvelope[] {
         return this.chargingPhases.envelopes(device);
     }

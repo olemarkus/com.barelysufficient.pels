@@ -1,8 +1,8 @@
 import type { Schedule } from '../../../contracts/src/schedules';
 import { expect, renderTest as test, type Page } from './fixtures/test';
 
-const installSchedules = async (page: Page, includeCharger = false): Promise<void> => {
-  await page.addInitScript((includeCharger) => {
+const installSchedules = async (page: Page, includeCharger = false, supportsDeparturePreheat = true): Promise<void> => {
+  await page.addInitScript(({ includeCharger, supportsDeparturePreheat }) => {
     type Stub = { getSetting(key: string): unknown };
     const windowWithHomey = window as unknown as {
       Homey: { __stub: Stub };
@@ -86,7 +86,7 @@ const installSchedules = async (page: Page, includeCharger = false): Promise<voi
           ...(includeCharger ? [{
             deviceId: 'charger', deviceName: 'Charger', kind: 'ev_soc', group: 'ev_charger',
             unitSymbol: '%', goalMin: 1, goalMax: 100, goalStep: 1, defaultGoal: 80, currentValue: 40,
-            supportsLimitLowerPriority: false, supportsDeparturePreheat: true, offersQuickTargets: false, otherGoals: [],
+            supportsLimitLowerPriority: false, supportsDeparturePreheat, offersQuickTargets: false, otherGoals: [],
           }] : []),
         ] }),
       },
@@ -97,7 +97,7 @@ const installSchedules = async (page: Page, includeCharger = false): Promise<voi
       const values = Object.fromEntries(keys.map((key) => [key, stub.getSetting(key)]));
       localStorage.setItem('e2e.schedule-homey-settings', JSON.stringify(values));
     });
-  }, includeCharger);
+  }, { includeCharger, supportsDeparturePreheat });
 };
 
 const readStored = (page: Page, key: string): Promise<unknown> => page.evaluate((settingKey) => (
@@ -133,6 +133,22 @@ test('saves and reopens a charging preference at narrow widths', async ({ page }
   });
   await row.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(field).toHaveJSProperty('value', 'preheat');
+});
+
+test('shows why final charge near ready-by is unavailable at narrow widths', async ({ page }) => {
+  await installSchedules(page, true, false);
+  await page.goto('/?page=settings/schedules', { waitUntil: 'domcontentloaded' });
+  const panel = page.locator('#schedules-panel');
+  await panel.locator('[data-schedule-id="charge"]').getByRole('button', { name: 'Edit', exact: true }).click();
+  for (const width of [320, 480]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(panel.getByText('Final charge near ready-by needs built-in current control', { exact: false }))
+      .toBeVisible();
+    expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  }
+  await panel.getByRole('combobox', { name: 'When to charge', exact: true }).click();
+  const option = panel.locator('md-select-option').filter({ hasText: 'Final charge near ready-by' });
+  await expect(option).toHaveJSProperty('disabled', true);
 });
 
 test('saves and displays mode preparation in the schedule editor', async ({ page }, testInfo) => {

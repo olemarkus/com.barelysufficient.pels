@@ -17,7 +17,7 @@ import { showToast, showToastError } from './toast.ts';
 import { logSettingsError } from './logging.ts';
 import { state, defaultPriceOptimizationConfig, type SettingsUiDeviceView } from './state.ts';
 import { supportsTemperatureDevice } from './deviceUtils.ts';
-import { resolveManagedState, resolveHomeExhibitsSolar, resolveHomeHasDrivableBattery } from './state.ts';
+import { resolveManagedState, resolveHomeExhibitsSolar } from './state.ts';
 import { gridCompaniesForCounty } from './gridCompanies.ts';
 import { createNorwayPriceHandlers } from './norwayPriceHandlers.ts';
 import { resolvePriceAreaConflict, resolvePriceSetupOffer } from './priceSetupOffer.ts';
@@ -167,23 +167,8 @@ const renderElectricityPrices = () => {
     norwayChoices: resolveNorwayChoices(configState.priceSetup),
     priceSetupOffer: resolvePriceSetupOffer(configState.priceSetupSuggestion, configState.priceSetup),
     priceAreaConflict: resolvePriceAreaConflict(configState.priceSetupSuggestion, configState.priceSetup),
-    // Prosumer gate: any home that exhibits solar — a managed solar device OR
-    // material exhibited grid export (a meter-only / string-inverter home) — OR
-    // an already-enabled export config, so an enabled user is never stranded
-    // behind the gate. Source-blind: both power sources report signed net, so a
-    // flow home exhibits export on the same evidence as a Homey Energy one.
-    //
-    // NOT in lockstep with the surplus-toggle gate any more: that one asks the
-    // narrower "can the surplus POOL open" question (`surplusPoolReachable`),
-    // while a fixed feed-in amount needs no pool at all.
-    // A battery PELS can drive unlocks it too: selling stored energy needs an
-    // export price in a home with no solar or export history.
-    showExportSection: resolveHomeExhibitsSolar() || resolveHomeHasDrivableBattery() || configState.exportPriceEnabled,
-    // Same solar gate as the export section, plus two escape hatches: a user
-    // who already pinned a non-default source is never stranded, and a home
-    // whose panels only Homey Energy knows about (no production feed reaches
-    // PELS, so resolveHomeExhibitsSolar is false) still gets the section the
-    // moment Homey serves a forecast.
+    // Keep an explicitly selected source visible. A Homey Energy forecast can
+    // also reveal solar in a home with no production feed in PELS.
     showSolarForecastSection: resolveHomeExhibitsSolar()
       || configState.pvForecastSource !== 'auto'
       || (configState.pvForecastStatus.kind === 'selected'

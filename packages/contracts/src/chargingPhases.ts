@@ -11,6 +11,9 @@ export type ChargingPhaseSettings = {
 };
 export type ChargingPhaseSettingsMap = Readonly<Record<string, ChargingPhaseSettings>>;
 
+/** Required observations a recognized phase-control integration has yet to supply. */
+export type ChargingPhaseReading = 'phase_setting' | 'current_limit' | 'phase_power' | 'total_power';
+
 /** Status is resolved by the control owner, never reconstructed from capability echoes. */
 export type ChargingPhaseStatus =
   | { kind: 'charger' }

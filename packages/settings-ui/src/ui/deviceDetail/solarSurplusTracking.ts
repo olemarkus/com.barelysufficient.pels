@@ -81,7 +81,6 @@ const resolveCopyKind = (device: SettingsUiDeviceDetailItem): SurplusTrackingCop
 const applyTrackingDisabledState = (deviceId: string): void => {
   const powerLimitOff = !allowsSolarControl(deviceId);
   if (deviceDetailSurplusTrackOpt) deviceDetailSurplusTrackOpt.disabled = powerLimitOff;
-  if (deviceDetailSurplusGridOpt) deviceDetailSurplusGridOpt.disabled = powerLimitOff;
   if (deviceDetailSurplusTrackPowerLimitHint) {
     deviceDetailSurplusTrackPowerLimitHint.hidden = !powerLimitOff;
   }
@@ -92,20 +91,20 @@ const applyTrackingDisabledState = (deviceId: string): void => {
  * surplus", so it shows on a charger's page while that switch is on. A stored
  * choice outlives turning the surplus switch off and comes back with it.
  *
- * It is offered only where PELS can see the panels' production. Where it
- * cannot, a choice already on stays visible so it can be turned off, with a
- * line saying what it waits for.
+ * Without production readings, show the setup hint and let the owner clear
+ * an existing choice.
  */
 const syncGridWhenPanelsStopRow = (deviceId: string | null, surplusOn: boolean): void => {
   if (!deviceDetailSurplusGridRow) return;
   const selected = deviceId !== null && state.priceOptimizationSettings[deviceId]?.gridWhenPanelsStop === true;
   const readable = resolveSolarProductionReadable();
-  const show = surplusOn && (readable || selected);
-  deviceDetailSurplusGridRow.hidden = !show;
-  if (deviceDetailSurplusGridUnreadableHint) deviceDetailSurplusGridUnreadableHint.hidden = readable;
+  deviceDetailSurplusGridRow.hidden = !surplusOn;
+  if (deviceDetailSurplusGridHint) deviceDetailSurplusGridHint.hidden = !readable;
+  if (deviceDetailSurplusGridUnreadableHint) deviceDetailSurplusGridUnreadableHint.hidden = !surplusOn || readable;
   if (!deviceDetailSurplusGridOpt) return;
-  deviceDetailSurplusGridOpt.selected = show && selected;
-  if (!show) deviceDetailSurplusGridOpt.disabled = true;
+  deviceDetailSurplusGridOpt.selected = surplusOn && selected;
+  deviceDetailSurplusGridOpt.disabled = !surplusOn || (!readable && !selected)
+    || deviceId === null || !allowsSolarControl(deviceId);
 };
 
 const hideTrackingRow = (): void => {

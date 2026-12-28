@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { ChargingPhaseMode, ChargingPhaseName, ChargingPhaseRead, ChargingPhaseStatus } from '../../../../contracts/src/chargingPhases.ts';
+import type { ChargingPhaseMode, ChargingPhaseName, ChargingPhaseRead, ChargingPhaseReading,
+  ChargingPhaseStatus } from '../../../../contracts/src/chargingPhases.ts';
 import { MdFilledSelect, MdOutlinedButton, MdSelectOption, MdSwitch, readSwitchSelected } from './materialWebJSX.tsx';
 
 type SupportedRead = Extract<ChargingPhaseRead, { kind: 'supported' }>;
@@ -22,6 +23,35 @@ export function chargingPhaseStatusText(status: ChargingPhaseStatus): string {
 const MODES: readonly [Mode, string][] = [
   ['charger', 'Leave to charger'], ['automatic', 'Automatic'], ['single', 'One phase'], ['three', 'Three phases'],
 ];
+
+const PHASE_READING_LABELS: Record<ChargingPhaseReading, string> = {
+  phase_setting: 'the phase setting',
+  current_limit: 'the charging current limit',
+  phase_power: 'power on each phase',
+  total_power: 'total charging power',
+};
+
+export function ChargingPhasesUnavailableView({ missing, status, onLeave }: {
+  missing: readonly ChargingPhaseReading[];
+  status?: ChargingPhaseStatus;
+  onLeave?: () => Promise<boolean>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const missingReadings = new Intl.ListFormat('en').format(missing.map((key) => PHASE_READING_LABELS[key]));
+  const hasTransitionStatus = status?.kind === 'releasing' || status?.kind === 'failed'
+    || status?.kind === 'preparing' || status?.kind === 'switching';
+  const leave = async () => {
+    setBusy(true);
+    try { await onLeave?.(); } finally { setBusy(false); }
+  };
+  return <section class="charging-current-setup">
+    <h4 class="pels-text-settings-label">Charging phases</h4>
+    <p class="field__hint" role="status">PELS is waiting for {missingReadings}.
+      Check that your charger is connected in Homey and reports these readings.</p>
+    {hasTransitionStatus && <p class="field__hint" role="status">{chargingPhaseStatusText(status)}</p>}
+    {onLeave && <MdOutlinedButton disabled={busy} onClick={leave}>Leave to charger</MdOutlinedButton>}
+  </section>;
+}
 
 export type ChargingPhasesViewProps = {
   read: SupportedRead;

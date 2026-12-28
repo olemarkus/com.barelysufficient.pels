@@ -16,7 +16,7 @@ import type { DeviceReportSettings } from './deviceReportSettings';
 import type { DeviceCapabilityMap } from './managerControl';
 import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
 import type { ChargingPhaseCommand, ChargingPhaseDevice } from '../ports/chargingPhases';
-import type { ChargingPhaseCount } from '../../packages/contracts/src/chargingPhases';
+import type { ChargingPhaseCount, ChargingPhaseReading } from '../../packages/contracts/src/chargingPhases';
 import type { MeterMonthlyPeakRead } from '../ports/homeMeterReadings';
 import type { InverterZeroExportBinding } from './inverterZeroExportBinding';
 import type { ApplianceProgramObservation } from '../ports/appliance';
@@ -62,6 +62,7 @@ export type ChargingPhaseBinding = {
   read(device: HomeyDeviceLike): Pick<ChargingPhaseDevice,
     'forceSinglePhase' | 'forceSinglePhaseObservedAtMs' | 'currentLimitA' | 'minimumCurrentA'
     | 'maximumCurrentA' | 'powers' | 'phaseVoltagesV' | 'totalPower'> | undefined;
+  missingReadings(device: HomeyDeviceLike): readonly ChargingPhaseReading[];
   profile(device: HomeyDeviceLike, phases: ChargingPhaseCount): CurrentLadderProfile | undefined;
   command(device: HomeyDeviceLike, command: ChargingPhaseCommand): ChargingPhaseDelivery;
 };

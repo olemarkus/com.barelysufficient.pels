@@ -356,20 +356,9 @@ export const hasOpenSmartTask = (deviceId: string, nowMs: number = Date.now()): 
 // on the power source: both sources report signed net, so a flow home exports on
 // the same evidence as a Homey Energy one.
 //
-// This unlocks the export-PRICE section, whose fixed feed-in amount needs no
-// surplus pool. It is NOT the gate for the surplus toggle — see
-// `resolveSurplusControlAvailable`.
+// Used to show solar-specific setup and forecast guidance.
 export const resolveHomeExhibitsSolar = (): boolean => (
   state.hasManagedSolarDevice || state.hasExhibitedExport
-);
-
-// A home battery PELS can drive: selling stored energy needs an export price,
-// so it unlocks the export-PRICE section on its own, in a home without solar or
-// export history. Never a solar signal.
-export const resolveHomeHasDrivableBattery = (): boolean => (
-  state.latestDevices.some((device) => (
-    isHomeBatteryClassKey(device.deviceClass) && device.batteryControl === 'drivable'
-  ))
 );
 
 const resolveHomeHasManagedDrivableBattery = (): boolean => (
@@ -434,3 +423,13 @@ export const resolveSolarSurplusPendingNote = (usesFlowMeter: boolean): string =
     ? `${SOLAR_SURPLUS_PENDING} Your Flow must send net import, negative when exporting.`
     : SOLAR_SURPLUS_PENDING
 );
+
+export const resolveMissingSolarSurplusNote = (withoutMeter: boolean, usesFlowMeter: boolean): string => {
+  if (withoutMeter) {
+    return 'To use solar surplus without a whole-home meter, add your solar panels or inverter to Homey.';
+  }
+  if (resolveHomeHasSolar()) return resolveSolarSurplusPendingNote(usesFlowMeter);
+  const note = 'If you have solar, use a whole-home meter that reports grid export. '
+    + 'Solar control appears once PELS sees export.';
+  return usesFlowMeter ? `${note} Your Flow must send net import, negative when exporting.` : note;
+};

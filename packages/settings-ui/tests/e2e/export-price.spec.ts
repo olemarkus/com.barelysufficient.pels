@@ -2,11 +2,8 @@ import { expect, test, type Page } from './fixtures/test';
 import { readMdSwitchSelected, readMdValue, setMdSwitch, setMdValue } from './fixtures/materialWeb';
 
 // Export (feed-in) price settings + the Budget tab's "Export price now"
-// subline. The default stub home has a managed solar device
-// (`hasManagedSolarDevice: true` in the /ui_devices payload), so the
-// prosumer-gated export section is visible; export pricing itself defaults
-// off. Tests that need an enabled config seed the same settings keys the
-// runtime reads (`export_price_enabled` / `export_spot_factor` /
+// subline. Export pricing defaults off. Tests that need an enabled config
+// seed the same settings keys the runtime reads (`export_price_enabled` / `export_spot_factor` /
 // `export_fixed`) via `__PELS_HOMEY_STUB__.settings`, and the stub mirrors the
 // producer's export math (lib/price/exportPrice.ts) onto `combined_prices`.
 
@@ -43,7 +40,8 @@ const readHomeySetting = async <T,>(page: Page, key: string): Promise<T> => page
 ) as Promise<T>;
 
 test.describe('Export price settings', () => {
-  test('section renders for the solar home, toggle reveals fields, values persist', async ({ page }) => {
+  test('section lets an owner set an export price before PELS observes export', async ({ page }) => {
+    await seedStubSettings(page, { ui_devices_has_managed_solar: false, ui_devices_has_exhibited_export: false });
     await openElectricityPrices(page);
 
     const section = page.locator('#electricity-prices-export-section');
