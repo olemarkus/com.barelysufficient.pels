@@ -1,5 +1,5 @@
 import type {
-  SettingsUiAppliance, SettingsUiApplianceNeed, SettingsUiApplianceStatus,
+  SettingsUiAppliance, SettingsUiApplianceNeed, SettingsUiApplianceRunTarget, SettingsUiApplianceStatus,
 } from '../../packages/contracts/src/settingsUi/appliances';
 import type { ApplianceCommandReadiness, ApplianceDeviceRead } from '../ports/appliance';
 import {
@@ -8,15 +8,27 @@ import {
 } from './applianceSession';
 import type { ApplianceStateRead } from './applianceSessionStore';
 
+const MINUTE_MS = 60_000;
+
 /** How long after its end a run still shows as done, or as not started. */
-export const APPLIANCE_DONE_SHOWN_MS = 12 * 60 * 60_000;
+export const APPLIANCE_DONE_SHOWN_MS = 12 * 60 * MINUTE_MS;
 
 function armedStart(
   { plan }: Extract<ApplianceSessionPhase, { kind: 'armed' }>,
 ): Extract<SettingsUiApplianceStatus, { kind: 'armed' }>['start'] {
   if (plan?.kind !== 'wait') return { kind: 'choosing' };
+  if (plan.reason === 'prices_incomplete') return { kind: 'waiting_for_prices' };
   if (plan.reason === 'capacity' || plan.reason === 'room_check') return { kind: 'waiting_for_room' };
   return plan.plannedStartMs === null ? { kind: 'choosing' } : { kind: 'planned', atMs: plan.plannedStartMs };
+}
+
+/** The estimate PELS planned with stays anchored to the start, plus the time it held the program paused. */
+function runTarget(run: ApplianceRun, programMinutes: number, nowMs: number): SettingsUiApplianceRunTarget | undefined {
+  if (run.start.kind !== 'sent') return undefined;
+  const atMs = run.start.readyByMs;
+  const finishMs = run.startedAtMs + (programMinutes + run.pausedMinutes) * MINUTE_MS;
+  // Compare displayed minutes so the normal delay until the next tick does not warn on its own.
+  return { atMs, mayFinishLate: nowMs >= atMs || Math.floor(finishMs / MINUTE_MS) > Math.floor(atMs / MINUTE_MS) };
 }
 
 /**
@@ -24,15 +36,23 @@ function armedStart(
  * confirmed it, and stays shown while PELS's resume is on its way; an
  * unconfirmed pause is a program that still runs.
  */
-function sessionStatus({ phase }: ApplianceSession, device: ApplianceDeviceRead): SettingsUiApplianceStatus {
-  const runningStatus = ({ start, startedAtMs }: ApplianceRun): SettingsUiApplianceStatus => (
-    start.kind === 'sent' && !device.showsOwnerStop
-      ? { kind: 'running', started: { atMs: startedAtMs, readyByMs: start.readyByMs } } : { kind: 'running' }
-  );
+function sessionStatus(
+  { phase, programMinutes }: ApplianceSession, device: ApplianceDeviceRead, nowMs: number,
+): SettingsUiApplianceStatus {
+  const runningStatus = (run: ApplianceRun): SettingsUiApplianceStatus => {
+    const target = runTarget(run, programMinutes, nowMs);
+    if (target === undefined) return { kind: 'running' };
+    return device.showsOwnerStop
+      ? { kind: 'running', target }
+      : { kind: 'running', target, startedAtMs: run.startedAtMs };
+  };
   switch (phase.kind) {
     case 'armed':
       return { kind: 'armed', readyByMs: phase.readyByMs, start: armedStart(phase) };
-    case 'start_sent': return { kind: 'starting' };
+    case 'start_sent': {
+      const target = runTarget(phase.run, programMinutes, nowMs);
+      return target === undefined ? { kind: 'starting' } : { kind: 'starting', target };
+    }
     case 'running': return runningStatus(phase.run);
     case 'pause_sent': return phase.confirmed ? { kind: 'paused', by: 'pels' } : runningStatus(phase.run);
     case 'resume_sent': return { kind: 'paused', by: 'pels' };
@@ -44,15 +64,16 @@ function sessionStatus({ phase }: ApplianceSession, device: ApplianceDeviceRead)
 }
 
 /** The ends of a run that never ran, as the owner reads them. */
-const UNSTARTED: Partial<Record<ApplianceSessionEndReason, 'not_started' | 'start_refused' | 'cancelled'>> = {
+type Unstarted = NonNullable<Extract<SettingsUiApplianceStatus, { kind: 'idle' }>['unstarted']>;
+const UNSTARTED: Partial<Record<ApplianceSessionEndReason, Unstarted['reason']>> = {
   not_started: 'not_started', start_refused: 'start_refused',
-  remote_start_withdrawn: 'cancelled', cancelled: 'cancelled',
+  remote_start_withdrawn: 'cancelled', cancelled: 'cancelled', simulated_start: 'simulated_start',
 };
 
 function deviceStatus(
   state: ApplianceDeviceState, device: ApplianceDeviceRead, nowMs: number,
 ): SettingsUiApplianceStatus {
-  if (state.session !== null) return sessionStatus(state.session, device);
+  if (state.session !== null) return sessionStatus(state.session, device, nowMs);
   // A program in progress outranks the last outcome, also one paused at the machine, which PELS did not pause.
   const { observation } = device;
   if (observation.kind === 'read' && observation.state === 'paused') return { kind: 'paused', by: 'machine' };
