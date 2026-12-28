@@ -66,6 +66,20 @@ describe('a Tesla read through Tessie', () => {
     });
   });
 
+  it('keeps Tessie in the car picker when a full refresh reports NoPower', async () => {
+    const transport = await startTransport(tessieCar('Charging'));
+    const candidate = { state: 'resolved', cars: [{ id: CAR_ID, name: 'Tesla' }] };
+    expect(transport.readCarAssociationCandidates()).toMatchObject(candidate);
+
+    await seedTransportDevices(transport, [charger(), tessieCar('NoPower')]);
+    expect(transport.readCarAssociationCandidates()).toMatchObject(candidate);
+
+    await emitCapability(CAR_ID, 'charging_status', 'Charging');
+    expect(transport.readCarAssociationCandidates()).toMatchObject({
+      state: 'resolved', cars: [{ id: CAR_ID, name: 'Tesla', available: true }],
+    });
+  });
+
   it('gives the charger its battery level while it charges there', async () => {
     const transport = await startTransport(tessieCar('Charging'));
     expect(transport.getAssociatedCar(CHARGER_ID)).toMatchObject({ carId: CAR_ID, socPct: 64 });
