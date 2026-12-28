@@ -121,8 +121,9 @@ organisation number and tariff name written by the price settings UI, and by the
 renamed tariff replaces the saved one (a company-only
 choice is incomplete and prices like no tariff), or `false` when the owner turned the grid
 tariff off. Absent and `false` both price from spot, VAT and supplier markup alone. Its reader lives in `packages/shared-domain/src/settings/swedenPrice.ts`.
-When the price source leaves Sweden, the tariff owner removes the selection and
-its persisted catalogue.
+When a saved `price_scheme` names another source, the tariff owner removes the
+selection and its persisted catalogue. With no saved `price_scheme` the tariff
+stands: the Swedish form does not save the source the home already prices on.
 `capacity_tariff_catalogue_cache` belongs only to `lib/tariff/gridTariffOwner.ts`.
 It restores identity-scoped energy and power calendar data and records the time of
 the last accepted catalogue fetch. The owner reuses fresh data on restart within
