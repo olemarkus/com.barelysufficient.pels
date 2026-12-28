@@ -9448,7 +9448,7 @@ md-dialog md-switch {
   padding-inline: var(--spacing-6);
 }
 
-/* "Request support": the Homey devices PELS does not support, grouped by zone. */
+/* Homey devices grouped by zone. */
 .device-picker,
 .device-picker__zone {
   display: flex;
@@ -9530,6 +9530,10 @@ md-dialog md-switch {
 
 .device-setup-search > p {
   margin: 0;
+}
+
+.device-setup-search > [role="status"]:empty {
+  position: absolute;
 }
 
 .device-setup-candidates__row {

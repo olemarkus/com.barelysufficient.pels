@@ -1239,9 +1239,10 @@ forward above.
 
 In **Devices** and during first-run setup, **Needs setup** suggests devices
 with setup choices. The **Missing a device?** card holds the rest: **Find another
-device** (`Devices in Homey that you can set up`) searches by name, then select
-**Set up**; `No other device matches that name.` leads to **Request support**.
-On the **Request support** page, a row says `On Devices`, `Can be set up`, or only
+device** searches by name. `Search for a relay, switch, or other device by its
+name in Homey.` Then select **Set up**. **Browse Homey devices** opens the full
+**Homey devices** list, where the owner can also request support. A row says
+`On Devices`, `Can be set up`, or only
 its device type when PELS does not support it, and tapping a `Can be set up` row
 opens its setup, never a request. For unmetered relays, the row reads `No power reading. Choose how
 PELS can limit it.` and the dialog opens with the ways forward (`No power

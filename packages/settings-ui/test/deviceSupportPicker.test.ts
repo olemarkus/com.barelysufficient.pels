@@ -82,7 +82,7 @@ describe('device support picker view', () => {
 
   it('lists every device with its device type and where PELS has it, and passes the tapped row on', () => {
     const { surface, props } = mount({ state: 'ready', rows });
-    expect(surface.querySelector('.pels-appbar__title')?.textContent).toBe('Request support');
+    expect(surface.querySelector('.pels-appbar__title')?.textContent).toBe('Homey devices');
     expect(surface.querySelector('.segmented')).toBeNull();
     const detail = (id: string) => surface.querySelector(`[data-device-picker-id="${id}"] [slot="supporting-text"]`)?.textContent;
     expect(detail('relay')).toBe('Light · Can be set up');

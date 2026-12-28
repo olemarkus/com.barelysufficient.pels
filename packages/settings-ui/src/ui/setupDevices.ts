@@ -216,6 +216,8 @@ export const renderGuidedDeviceChoices = (devices: SettingsUiDeviceListItem[], j
     suggested.hidden = !candidates.some((candidate) => candidate.suggested);
     render(suggested.hidden ? null : h(DeviceSetupCandidates, props), suggested);
   }
+  const supportLink = document.getElementById('device-support-link');
+  if (supportLink) supportLink.dataset.setupJourney = journey === 'devices' ? journey : '';
   const search = document.getElementById('device-setup-search');
   if (search) {
     search.hidden = candidates.every((candidate) => candidate.suggested);

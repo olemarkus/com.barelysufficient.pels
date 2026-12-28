@@ -40,11 +40,14 @@ export const DeviceSetupSearch = ({ devices, onOpen }: {
   const matches = search ? devices.filter(({ name }) => name.toLocaleLowerCase().includes(search)) : [];
   return (
     <div class="device-setup-search">
+      <p class="pels-card-supporting">Search for a relay, switch, or other device by its name in Homey.</p>
       <MdFilledTextField label="Find another device" value={query}
         supporting-text="Devices in Homey that you can set up"
         onInput={(event: Event) => setQuery((event.currentTarget as HTMLInputElement).value)} />
       <SetupRows devices={matches} onOpen={(id) => { openedId.current = id; onOpen(id); }} />
-      {search && !matches.length && <p class="pels-card-supporting">No other device matches that name.</p>}
+      <p class="pels-card-supporting" role="status">
+        {search && !matches.length ? 'No other device matches that name.' : null}
+      </p>
     </div>
   );
 };

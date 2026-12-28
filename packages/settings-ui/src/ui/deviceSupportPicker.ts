@@ -10,6 +10,7 @@ import { state } from './state.ts';
 import { openGuidedDeviceSetup } from './devicePowerSetup.ts';
 import { readAddableDeviceIds } from './setupDevices.ts';
 import { openDeviceSupportRequest } from './supportReport.ts';
+import { currentSetupJourney, type SetupJourneyStep } from './setupJourneyState.ts';
 import {
   renderDeviceSupportPicker,
   type DevicePickerRead,
@@ -17,7 +18,7 @@ import {
 } from './views/DeviceSupportPicker.tsx';
 
 type PickerNavigation = {
-  openPanel(panel: string): void;
+  openPanel(panel: string, setup?: SetupJourneyStep): void;
   openDevice(deviceId: string, focus: 'top'): void;
 };
 
@@ -65,7 +66,7 @@ const select = (row: DevicePickerRow): void => {
     openDeviceSupportRequest(row.id, navigation.openPanel);
     return;
   }
-  navigation.openPanel('devices');
+  navigation.openPanel('devices', currentSetupJourney() === 'devices' ? 'devices' : undefined);
   if (row.status === 'addable') {
     openGuidedDeviceSetup(row.id);
     return;
