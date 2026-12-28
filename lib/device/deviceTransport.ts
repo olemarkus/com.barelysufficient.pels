@@ -294,7 +294,7 @@ export class DeviceTransport {
                 if (!clearAssociatedCarStateOfCharge(this.snapshotStore, chargerId)) return;
                 this.dispatchObservedStateForDevice(chargerId, 'measure_battery');
             },
-            this, this.chargingCurrentControl,
+            this,
         );
         this.runtimeConfiguration = new RuntimeDeviceConfiguration(options.settings, this, this.snapshotStore,
             this.chargingCurrentControl, this.observationProducers.evCarOfferLimits);

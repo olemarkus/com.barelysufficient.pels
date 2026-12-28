@@ -37,7 +37,7 @@ translate app-specific readings at the Homey boundary.
 
 | Side | Reads |
 |---|---|
-| Car (`class: 'car'` or `'vehicle'`) | `ev_charging_state`, `measure_battery`, configured charge limit and location when available |
+| Car (`class: 'car'` or `'vehicle'`) | `ev_charging_state`, `measure_battery`, and configured charge limit |
 | Charger | PELS's already-resolved `evChargingState` + measured power, off the parsed snapshot |
 
 The official Hyundai and Kia apps use Homey's `vehicle` class with these standard
@@ -69,8 +69,8 @@ plug state last accepted, never from the other boolean's copy in the read: an un
 Mercedes-Benz app can, keeps that state as reported, and its booleans are not read. A
 Mercedes-Benz petrol or diesel car declares neither and is not presented as a car.
 
-Class admission does not guarantee a match: new sessions still require observed
-plug transitions within the 20-minute coincidence window. The official apps default
+Matching by timing requires observed plug transitions within the 20-minute
+coincidence window. The official apps default
 to polling the server cache every 15 minutes (minimum configurable interval: 5),
 with a 10-minute active-car interval and periodic forced refresh disabled. Startup,
 commands and manual refresh can trigger earlier reads, but a cache read does not
@@ -176,7 +176,8 @@ charger's `stateOfCharge`, carrying `source: { kind: 'car', carId }`. Three rule
   as a CANDIDATE: it becomes an association again only when the charger and that car both
   independently report connected (`evCarLinkSessionResume.ts`). A restart observes no plug-in —
   the plug-in already happened — so without this a charger mid-charge would have no car until the
-  next physical unplug and replug. Neither half of the test suffices alone: a car plugged in at
+  next physical unplug and replug. Saved sessions from earlier versions use the same
+  resume rules until they end. Neither half of the test suffices alone: a car plugged in at
   work reports connected exactly like one here, and a charger reports connected whichever car is
   on it. Accepted limitation: a car swapped for another DURING the outage resumes the wrong car,
   which needs an outage long enough for one car to leave and another to arrive and self-corrects
@@ -471,57 +472,6 @@ above its limit (fast-charged on a trip) proves nothing.
 
 The persisted shape is version 2.
 
-## Location evidence
-
-Some car apps say where the car is. Their adapters project it onto three PELS-owned
-capabilities on the car device (`carPresence.ts`), each validated on its own at the read
-contract:
-
-| App | Reads | Projected onto |
-|---|---|---|
-| Polestar (`vehicle`) | `measure_polestarAtHome` | `pels_car_at_home` |
-| Audi (`audi-ev`, `audi-hybrid`) | `is_home` | `pels_car_at_home` |
-| Hyundai, Kia (`car`) | `latitude`, `longitude` | `pels_car_latitude`, `pels_car_longitude` |
-| Volvo Cars (`cvehicle`) | `location_latitude`, `location_longitude` | `pels_car_latitude`, `pels_car_longitude` |
-| Škoda (`car`) | `vehicle_latitude`, `vehicle_longitude` | `pels_car_latitude`, `pels_car_longitude` |
-| Tessie (`car`) | `measure_latitude`, `measure_longitude` | `pels_car_latitude`, `pels_car_longitude` |
-| MyNissan (`ev`) | `car_at_home` | `pels_car_at_home` |
-| Mercedes-Benz (`mercedes-vehicle`) | `measure_latitude`, `measure_longitude` | `pels_car_latitude`, `pels_car_longitude` |
-
-The Tesla app's Car device carries no position; its Location & navigation device with the
-same vehicle id does. The Tesla charging session already retains that device, so it answers
-for the car (`DeviceAdapterSession.carPresence`), and the producer asks at decision time.
-
-A car is **home** or **away**, or its location is unknown (`evCarLinkLocation.ts`). The
-at-home flag decides first. Otherwise a coordinate pair within 100 m of the hub's location
-is home and anything farther is away; a position of exactly 0, 0 is no fix. Without the
-hub's location, coordinates say nothing. Then an integration companion (the Tesla Location
-device) decides. Each capability keeps its newest report, dated per capability, and none
-ages out: a parked car's position does not change, so Homey keeps the date it arrived with.
-A live report that repeats the held value still moves its date forward, so a delayed full
-read that started earlier cannot roll the value back.
-
-**Location only adds a link (owner, 2026-12-06).** A car reported away is never left out:
-its plug edges stay candidates and rivals, past matches still weigh it, and no link ends
-because it turns away. A car app's home need not be this Homey's (a cabin, a shared garage,
-a hub pinned at the street), so an away report must not block a match plug-in timing makes.
-
-**Ruling in.** When every other rule leaves a charger without a car (any refusal but
-`no_connected_car`), it takes the one plugged-in car at home, with `source: 'location'`.
-A charger still plugged in with no car and no confirmation once its connection's window
-has closed is asked again on every pass, whatever became of its plug-in: ambiguous, set
-aside for another charger, expired, or found plugged in at start. A car that reports home
-late still links, and the timeout is still said once. It links when all of these hold:
-
-- it is the only plugged-in car not held by a final link at another plugged-in charger; any
-  other could be the car on this charger, whatever its app reports;
-- the charger admits the car, and no other charger holds it, provisionally or confirmed;
-- no other plugged-in charger that admits the car is waiting for one, since the car could be
-  on that one.
-
-A link on location earns no vote: where the car is says nothing about which charger it uses.
-It is persisted like a link from past matches, so a restart can resume it.
-
 ## Known limits (read these before trusting a log)
 
 - **`plugged_in` is lossy.** The Polestar app reports both a finished and an idle charge
@@ -607,8 +557,7 @@ mind:
 Check these events in the structured PELS log:
 
 1. `ev_car_link_resolved` — did it pick the right pair, and after how many sessions?
-   `source: 'coincidence'` is strong; `affinity_prior` means it fell back to history;
-   `location` means it was the one plugged-in car at home.
+   `source: 'coincidence'` means the plug-in reports matched. `affinity_prior` means it used past matches.
 2. `ev_car_link_ambiguous` — should be absent in a one-car home. Its presence means two
    devices are edging together and the probe is right to refuse. One device edging several
    times (a bouncing plug) is not a contest and must not produce it.
