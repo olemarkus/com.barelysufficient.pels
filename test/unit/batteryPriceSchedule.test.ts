@@ -46,7 +46,7 @@ function scheduleFixture() {
     batteryPower: { signedW: 0, observedAtMs: now }, batteryLevel: { percent: 40, observedAtMs: now },
   })];
   const owner = partialDouble<BatteryControlOwner>({
-    readControl: () => control, priceTrade: new PriceTradeLedger(store()),
+    readControl: () => control, readControlCapability: () => 'drivable', priceTrade: new PriceTradeLedger(store()),
   });
   const prices: PriceTimelineRead = {
     state: 'ready', priceUnit: 'SEK', hasExportPrice: true, lines: { average: 2, expensiveFrom: 3, cheapAtOrBelow: 1 },
@@ -78,6 +78,17 @@ describe('battery-side price scheduling', () => {
     const charging = input.planAt(now + 900_000);
     expect(charging).toMatchObject({ state: 'charging_for_target', command: { setpointW: 2500 } });
     expect(charging?.command?.validUntilMs).toBeLessThan(now + 1_800_000);
+  });
+
+  it('ignores a device-only reading when checking for a battery opposing a scheduled charge', () => {
+    const input = scheduleFixture();
+    input.devices.push(partialDouble<DeviceSurfaces>({
+      id: 'peer', deviceClass: 'battery', batteryPower: { signedW: -400, observedAtMs: now + 900_000 },
+    }));
+    input.owner.readControlCapability = () => 'observe_only';
+    expect(input.planAt(now + 900_000)?.state).toBe('holding');
+    input.owner.readControlCapability = () => 'device_only';
+    expect(input.planAt(now + 900_000)?.state).toBe('charging_for_target');
   });
 
   it('requires feed-in quotes and purchased energy to discharge, even when the battery is already charged', () => {

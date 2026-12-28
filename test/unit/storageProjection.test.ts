@@ -10,6 +10,7 @@ import type {
   ToPlanDeviceOptions,
 } from '../../lib/planInput/planInputDeviceTypes';
 import type { BatteryControlOwner, BatteryLeverRead } from '../../lib/ports/batteryControlOwner';
+import type { HomeBatteryControlCapability } from '../../packages/contracts/src/types';
 import { DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG } from '../../packages/shared-domain/src/settings/continuousBatteryPlan';
 import { partialDouble } from '../helpers/partialDouble';
 
@@ -28,10 +29,13 @@ const device = (overrides: Partial<ToPlanDeviceInput> = {}): ToPlanDeviceInput =
   ...overrides,
 } as ToPlanDeviceInput);
 
-const options = (control: BatteryLeverRead = { kind: 'none' }): ToPlanDeviceOptions => ({
+const options = (
+  control: BatteryLeverRead = { kind: 'none' },
+  capability: HomeBatteryControlCapability = 'observe_only',
+): ToPlanDeviceOptions => ({
   storage: {
     kind: 'battery_control',
-    owner: { readControl: () => control } as unknown as BatteryControlOwner,
+    owner: partialDouble<BatteryControlOwner>({ readControl: () => control, readControlCapability: () => capability }),
   },
 } as ToPlanDeviceOptions);
 
@@ -39,6 +43,10 @@ describe('resolveStorageCluster for a battery PELS can only watch', () => {
   it('carries the signed power of a battery the owner reads no lever on', () => {
     expect(resolveStorageCluster(source, device(), options()))
       .toEqual({ storage: { reading: 'watched', signedPowerW: -2000 } });
+  });
+
+  it('does not project individual readings from overlapping battery views into the plan', () => {
+    expect(resolveStorageCluster(source, device(), options({ kind: 'none' }, 'device_only'))).toEqual({});
   });
 
   it.each([

@@ -13,6 +13,8 @@ const BATTERY_NEEDS_LOCAL_API_REASON_LINE = 'PELS can only watch it: '
   + 'turn on the battery\'s Local API so its app reports it';
 const BATTERY_THROUGH_LOCAL_DEVICE_REASON_LINE = 'PELS can only watch this device: '
   + 'PELS controls this battery through its local network device';
+const BATTERY_DEVICE_ONLY_REASON_LINE = 'PELS can only watch this device. '
+  + 'Its readings stay separate from home battery totals';
 const BATTERY_NEEDS_API_KEY_REASON_LINE = 'Add a Homey API key with Flow permission to let PELS control the battery';
 
 /**
@@ -30,6 +32,7 @@ export const resolveBatteryUndrivableLine = (
   if (control === 'needs_homey_api_key') return BATTERY_NEEDS_API_KEY_REASON_LINE;
   if (control === 'not_reporting') return BATTERY_NOT_REPORTING_REASON_LINE;
   if (control === 'needs_local_api') return BATTERY_NEEDS_LOCAL_API_REASON_LINE;
+  if (control === 'device_only') return BATTERY_DEVICE_ONLY_REASON_LINE;
   if (control === 'controlled_through_local_device') return BATTERY_THROUGH_LOCAL_DEVICE_REASON_LINE;
   return control === 'observe_only' ? BATTERY_OBSERVE_ONLY_REASON_LINE : null;
 };

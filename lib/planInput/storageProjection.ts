@@ -74,7 +74,7 @@ export const resolveStorageCluster = (
   const power = device.batteryPower;
   if (control.kind === 'none') {
     // Only a home battery carries `batteryPower`.
-    return device.available && power !== undefined
+    return device.available && power !== undefined && owner.readControlCapability(device.id) !== 'device_only'
       ? { storage: { reading: 'watched', signedPowerW: power.signedW } }
       : NO_STORAGE_CLUSTER;
   }

@@ -59,4 +59,14 @@ describe('whole-home storage discharge observation', () => {
     ));
     expect(resolveStorageDischargeW(observations, {}, [], 0)).toBe(800);
   });
+
+  it('keeps individual readings from overlapping inverter views out of household discharge', () => {
+    const local = battery(-150);
+    const emma = { ...battery(-2000), id: 'emma' };
+    const inverter = { ...battery(-2000, false), id: 'inverter' };
+    const observations = projectStorageDischargeObservations([local, emma, inverter], (deviceId) => (
+      deviceId === local.id ? 'drivable' : 'device_only'
+    ));
+    expect(resolveStorageDischargeW(observations, {}, [], 0)).toBe(150);
+  });
 });

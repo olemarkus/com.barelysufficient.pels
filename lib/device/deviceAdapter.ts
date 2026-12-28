@@ -307,13 +307,12 @@ export type HomeBatteryModeBinding = {
 };
 
 /**
- * `watch_only`: a driver of a battery app that cannot drive the battery,
- * where the same app controls it through another of its drivers. PELS only
- * watches this device and says where control lives (`reason`).
+ * `watch_only`: a driver that PELS observes. A `device_only` view can overlap
+ * another battery reading, so it is shown individually and excluded from home totals.
  */
 export type HomeBatteryWatchOnlyBinding = {
   kind: 'watch_only';
-  reason: Extract<HomeBatteryObserveOnlyReason, 'controlled_through_local_device'>;
+  reason: Extract<HomeBatteryObserveOnlyReason, 'controlled_through_local_device' | 'device_only'>;
 };
 
 export type HomeBatteryBinding =

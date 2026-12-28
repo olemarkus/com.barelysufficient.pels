@@ -1,5 +1,6 @@
 import type { HomeyDeviceLike } from '../utils/types';
 import type { HomeBatteryDevicesRead } from '../ports/homeBatteryDevices';
+import { isDeviceOnlyBatteryView } from './deviceAdapterRegistry';
 import { extractBatteryState, isHomeBatteryDevice } from './managerEnergy';
 
 /**
@@ -23,7 +24,7 @@ import { extractBatteryState, isHomeBatteryDevice } from './managerEnergy';
  * inert); it is commanded only through the actuator's storage intents
  * (`lib/ports/storageCommand.ts`), never from here.
  *
- * The only state held is the detected battery-id SET (plus its narrowing-grace
+ * The only device state held is the detected battery IDs (plus their narrowing-grace
  * counter). The AUTHORITATIVE battery role resolution is STRUCTURAL at parse
  * (`resolveDeviceClassKey` + `resolveParsedDeviceSettings`, from the device
  * object) and the planner reads that snapshot stamp. This set is the SECONDARY
@@ -70,6 +71,7 @@ export const BATTERY_SET_NARROW_GRACE_REFRESHES = 3;
 
 export class BatteryStateProducer {
     private batteryDeviceIds: ReadonlySet<string> = new Set();
+    private consecutiveWholeHomeBatteryFreeRefreshes = BATTERY_SET_NARROW_GRACE_REFRESHES;
     private consecutiveBatteryFreeRefreshes = 0;
     /** Whether a full refresh has settled the set: until then an absent id is not yet a non-battery. */
     private fullRefreshSeen = false;
@@ -103,10 +105,10 @@ export class BatteryStateProducer {
         this.onResolved = listener;
     }
 
-    /** Whether ANY home battery is currently detected (incl. offline). Consumed by
+    /** Whether any whole-home battery is detected (incl. offline). Consumed by
      *  the curtailment-surplus producer (battery homes suppress the inferred term). */
     hasBatteryDevices(): boolean {
-        return this.batteryDeviceIds.size > 0;
+        return this.consecutiveWholeHomeBatteryFreeRefreshes < BATTERY_SET_NARROW_GRACE_REFRESHES;
     }
 
     /**
@@ -121,6 +123,7 @@ export class BatteryStateProducer {
         if (!isHomeBatteryDevice(device)) return;
         // Realtime proof a battery exists — any narrowing grace in progress resets.
         this.consecutiveBatteryFreeRefreshes = 0;
+        if (!isDeviceOnlyBatteryView(device)) this.consecutiveWholeHomeBatteryFreeRefreshes = 0;
         if (this.batteryDeviceIds.has(device.id)) return;
         this.batteryDeviceIds = new Set([...this.batteryDeviceIds, device.id]);
     }
@@ -135,8 +138,20 @@ export class BatteryStateProducer {
      * (by-known-id) refresh re-reads the SAME known ids and must not narrow the set.
      */
     observe(devices: HomeyDeviceLike[], options: { fullRefresh: boolean }): void {
-        const { batterySoc, batteryPowerW, batteryDeviceCount, batteryDeviceIds } = extractBatteryState(devices);
-        if (options.fullRefresh && devices.length > 0) this.applyFullRefreshMembership([...batteryDeviceIds]);
+        const deviceOnlyIds = new Set(devices.filter(isDeviceOnlyBatteryView).map((device) => device.id));
+        const { batterySoc, batteryPowerW, batteryDeviceCount, batteryDeviceIds } = extractBatteryState(
+            devices, deviceOnlyIds,
+        );
+        if (options.fullRefresh && devices.length > 0) {
+            if (batteryDeviceIds.some((id) => !deviceOnlyIds.has(id))) {
+                this.consecutiveWholeHomeBatteryFreeRefreshes = 0;
+            } else {
+                this.consecutiveWholeHomeBatteryFreeRefreshes = Math.min(
+                    this.consecutiveWholeHomeBatteryFreeRefreshes + 1, BATTERY_SET_NARROW_GRACE_REFRESHES,
+                );
+            }
+            this.applyFullRefreshMembership(batteryDeviceIds);
+        }
         // Emit only with concrete finite numbers for BOTH fields; otherwise drop so
         // nothing nullable crosses out of the device layer.
         if (batterySoc === null || batteryPowerW === null) return;

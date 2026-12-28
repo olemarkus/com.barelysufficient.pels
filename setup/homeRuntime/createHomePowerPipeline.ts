@@ -19,6 +19,7 @@
  * it to the PV forecast or the curtailment-surplus estimator would corrupt them.
  */
 import { createSampleIngestQueue } from '../../lib/power/sampleIngestQueue';
+import { selectPowerSampleDevices } from '../../lib/power/sampleIngest';
 import type { AppContext } from '../../lib/app/appContext';
 import { MAIN_HOME_ID, type HomeId } from '../../lib/utils/settingsKeys';
 import {
@@ -28,6 +29,7 @@ import { ObservedHomePower } from '../../lib/observer/observedHomePower';
 import { PowerSamplePipeline, type PowerSamplePipelineDeps } from '../powerSamplePipeline';
 import { MeterSilenceMonitor, type MeterSilenceMonitorDeps } from '../../lib/power/meterSilence';
 import { readMainDailyBudgetSnapshot } from './mainLimitReads';
+import { requireBatteryControl } from '../appInit/contextGuards';
 
 /**
  * The home's own pipeline inputs: its capacity state, planner getters and
@@ -92,7 +94,9 @@ export function createHomePowerPipeline(
     // controlled/background split and every configured meter from each home's
     // attribution.
     getDeviceSurfaces: () => {
-      const devices = ctx.getDeviceSurfaces();
+      const devices = selectPowerSampleDevices(
+        ctx.getDeviceSurfaces(), (id) => requireBatteryControl(ctx).readControlCapability(id),
+      );
       const membership = ctx.homeMembership;
       if (membership) return membership.filterDevicesForHome(devices, homeId);
       return homeId === MAIN_HOME_ID ? devices : [];

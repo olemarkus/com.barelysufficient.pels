@@ -397,6 +397,14 @@ default), so verification is slower than for a local battery. The EMMA driver
 offers only working-mode and grid-charge cards, and the OpenAPI drivers are
 read-only: both stay watch-only.
 
+**Huawei EMMA and Huawei Inverter + Battery (SolarEdge + Growatt Modbus app).**
+Each tile keeps its solar role and gets a separate battery view for charge level
+and power. EMMA publishes signed power. Inverter + Battery publishes separate
+charge and discharge values. Multiple tiles can report the same battery, so
+PELS shows these readings on the individual devices and excludes them from
+whole-home battery totals. The app offers mode commands for these tiles, so
+PELS leaves battery control with the device's app.
+
 **Fronius GEN24 (Fronius Control app).** The battery device carries its own
 cards. `set_charge_kw` and `force_discharge_kw` take watts despite their ids:
 the first charges at least that much, from the grid when solar falls short,

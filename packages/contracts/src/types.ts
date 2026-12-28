@@ -1100,6 +1100,7 @@ export type HomeBatteryObserveOnlyReason =
     | 'not_signed_range'
     | 'no_claim_capability'
     | 'claim_value_missing'
+    | 'device_only'
     | 'controlled_through_local_device';
 
 /**
@@ -1199,7 +1200,7 @@ export type HomeBatteryControlSurface =
  */
 export type HomeBatteryControlCapability =
   | 'drivable' | 'watch_only' | 'observe_only' | 'not_reporting' | 'needs_local_api'
-  | 'controlled_through_local_device' | 'needs_homey_api_key';
+  | 'controlled_through_local_device' | 'device_only' | 'needs_homey_api_key';
 
 /**
  * Home-battery descriptor cluster. Present exactly on a device whose class key
