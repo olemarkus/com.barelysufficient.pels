@@ -70,14 +70,19 @@ describe('New smart task goal field', () => {
 });
 
 describe('EV charging time choices', () => {
-  const modes = () => Array.from(root.querySelectorAll<HTMLElement & { value: string }>('md-select-option'),
-    (option) => option.value);
+  const options = () => Array.from(
+    root.querySelectorAll<HTMLElement & { value: string; disabled: boolean }>('md-select-option'),
+  );
 
-  it('offers later charging for binary chargers and reserves preheating for supported chargers', () => {
+  it('shows the final charge option and explains what an unsupported charger needs', () => {
     paint('80');
-    expect(modes()).toEqual(['ordinary', 'latest']);
+    expect(options().map((option) => option.value)).toEqual(['ordinary', 'latest', 'preheat']);
+    expect(options().find((option) => option.value === 'preheat')?.disabled).toBe(true);
+    expect(root.textContent).toContain('Final charge near ready-by needs built-in current control');
+
     paint('80', { ...CHARGER, supportsDeparturePreheat: true });
-    expect(modes()).toEqual(['ordinary', 'latest', 'preheat']);
+    expect(options().find((option) => option.value === 'preheat')?.disabled).toBe(false);
+    expect(root.textContent).not.toContain('Final charge near ready-by needs built-in current control');
   });
 
   it('does not offer the battery-level scheduling modes for an energy goal', () => {
