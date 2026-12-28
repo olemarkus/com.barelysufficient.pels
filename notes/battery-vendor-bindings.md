@@ -399,7 +399,7 @@ read-only: both stay watch-only.
 
 **Huawei EMMA and Huawei Inverter + Battery (SolarEdge + Growatt Modbus app).**
 Each tile keeps its solar role and gets a separate battery view for charge level
-and power. EMMA publishes signed power. Inverter + Battery publishes separate
+and power. EMMA publishes signed power, positive while charging. Inverter + Battery publishes separate
 charge and discharge values. Multiple tiles can report the same battery, so
 PELS shows these readings on the individual devices and excludes them from
 whole-home battery totals. The app offers mode commands for these tiles, so

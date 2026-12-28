@@ -142,13 +142,12 @@ test('shows why final charge near ready-by is unavailable at narrow widths', asy
   await panel.locator('[data-schedule-id="charge"]').getByRole('button', { name: 'Edit', exact: true }).click();
   for (const width of [320, 480]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(panel.getByText('Final charge near ready-by needs built-in current control', { exact: false }))
-      .toBeVisible();
     expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   }
   await panel.getByRole('combobox', { name: 'When to charge', exact: true }).click();
   const option = panel.locator('md-select-option').filter({ hasText: 'Final charge near ready-by' });
   await expect(option).toHaveJSProperty('disabled', true);
+  await expect(option).toContainText('Needs built-in current control from 6 A');
 });
 
 test('saves and displays mode preparation in the schedule editor', async ({ page }, testInfo) => {

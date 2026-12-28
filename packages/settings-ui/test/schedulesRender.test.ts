@@ -117,11 +117,11 @@ describe('Scheduled charging preferences', () => {
     const mount = mountView(snapshot);
     expect(modes(mount)).toEqual(['ordinary', 'latest', 'preheat']);
     expect(finalChargeOption(mount)?.disabled).toBe(true);
-    expect(mount.textContent).toContain('built-in current control with a 6 A minimum');
+    expect(finalChargeOption(mount)?.textContent).toContain('Needs built-in current control from 6 A');
 
     paint(mount, { ...snapshot, devices: [{ ...CHARGER, supportsDeparturePreheat: true }] });
     expect(finalChargeOption(mount)?.disabled).toBe(false);
-    expect(mount.textContent).not.toContain('built-in current control with a 6 A minimum');
+    expect(mount.textContent).not.toContain('Needs built-in current control');
     const field = departureField(mount);
     if (!field) throw new Error('Missing charging preference field');
     field.value = 'latest';

@@ -4,6 +4,7 @@ import { findSetupEntry } from '../devicePowerSetupSockets.ts';
 import { isPriceOnlyDevice } from '../operatingMode.ts';
 import { resolvePowerSourceText } from './powerSource.ts';
 import { usesLastResortControls } from './controlState.ts';
+import { solarSetupMissingFor } from './solarAvailability.ts';
 import { supportsPowerLimiting } from './temperaturePolicy.ts';
 import { supportsTemperatureDevice, type SettingsUiDeviceDetailItem } from '../deviceUtils.ts';
 import { evLowersChargingLevelFirst, resolveDeviceDetailKind } from '../deviceKind.ts';
@@ -13,6 +14,7 @@ import { evLowersChargingLevelFirst, resolveDeviceDetailKind } from '../deviceKi
  * Power cards. Both cards are closed when the page opens, so the page
  * reads as a summary of what PELS does with the device, and each opens to
  * change it. A card the owner opens stays open until the page closes.
+ * Solar surplus joins them while the home still needs something for it.
  */
 const DISCLOSURE_IDS = ['device-detail-delta-disclosure', 'device-detail-shedding-disclosure'] as const;
 
@@ -61,9 +63,22 @@ const setText = (id: string, text: string): void => {
   if (el && el.textContent !== text) el.textContent = text;
 };
 
+const SOLAR_SURPLUS_SUMMARY = 'Self-consume instead of exporting';
+const SOLAR_SURPLUS_MISSING_SUMMARY = 'Not available yet';
+
 export const renderDeviceDetailSectionSummaries = (device: SettingsUiDeviceDetailItem): void => {
   setText('device-detail-delta-summary', resolvePriceResponseSummary(device));
   setText('device-detail-shedding-summary', resolvePowerLimitingSummary(device));
+  setText(
+    'device-detail-surplus-summary',
+    solarSetupMissingFor(device.id) ? SOLAR_SURPLUS_MISSING_SUMMARY : SOLAR_SURPLUS_SUMMARY,
+  );
+};
+
+/** As a page opens: the Solar surplus card starts closed while the home still needs something for it. */
+export const syncSolarDisclosureOnOpen = (deviceId: string): void => {
+  const disclosure = document.getElementById('device-detail-surplus-disclosure') as HTMLDetailsElement | null;
+  if (disclosure) disclosure.open = !solarSetupMissingFor(deviceId);
 };
 
 /** Close both cards for the next device page; one opened meanwhile stays open until then. */

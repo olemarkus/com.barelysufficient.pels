@@ -375,7 +375,7 @@ icon until it happens again.
 - Homey may list a relay under another class, such as a light. Search for its
   name in **Find another device** on the **Missing a device?** card at the end
   of **Settings → Devices**, and choose **Set up**.
-- If the device is not found there, choose **Request support** on that card and send a
+- If the device is not found there, choose **Browse Homey devices** on that card and send a
   device support request for it. Support usually comes in an app update within
   1–2 days, depending on how complex the device is. See
   [Missing a device?](/configuration#missing-a-device).

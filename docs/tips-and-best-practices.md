@@ -49,7 +49,7 @@ Once the behavior matches your expectations, expand the managed device set.
 | Problem | What to check |
 | --- | --- |
 | No power samples received | Check **Power source** and **Whole-home meter** under **Settings > Limits & safety**. On the **Flow card** source, make sure a Flow calls **Report power usage** whenever your meter updates. |
-| Devices do not appear | Open **Devices > Missing a device?** and search for the device to set it up. If it is not found, choose **Request support** and select the device. |
+| Devices do not appear | Open **Devices > Missing a device?** and search for the device to set it up. If it is not found, choose **Browse Homey devices** and select the device. |
 | PELS is not controlling devices | Check **Managed by PELS** and that the device’s home is actively managing. For power limiting, also check **Power-limit control** and the device’s power reading. For temperature or price control, check the device’s target and **Price-based control** if applicable. |
 | Expected power looks wrong | Check the device Energy settings in Homey or set a more accurate load in the device settings. |
 | No price data | Confirm the configured source is correct and external Flow payloads contain full-day JSON. |

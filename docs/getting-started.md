@@ -43,7 +43,7 @@ Check the selected meter in Homey and whether its reading changes. For a Fluvius
 
 Turn on **Managed by PELS** for one suitable device. For devices with power readings, this also enables **Power-limit control**. Open **Device settings** to review what PELS may change.
 
-If a device you want PELS to control is not listed, search for it in **Find another device** on the **Missing a device?** card below the list, and choose **Set up**. If it is not found there, choose **Request support**. It lists every device in Homey; one marked **On Devices** opens on Devices, one marked **Can be set up** opens its setup, and tapping any other sends a device support request. Support usually comes in an app update within 1–2 days, depending on how complex the device is. See [Missing a device?](/configuration#missing-a-device).
+If a device you want PELS to control is not listed, search for it in **Find another device** on the **Missing a device?** card below the list, and choose **Set up**. If it is not found there, choose **Browse Homey devices**. It lists every device in Homey; one marked **On Devices** opens on Devices, one marked **Can be set up** opens its setup, and tapping any other sends a device support request. Support usually comes in an app update within 1–2 days, depending on how complex the device is. See [Missing a device?](/configuration#missing-a-device).
 
 A dynamic-price contract, battery, daily budget, and Smart task are not required. Solar comes later, on **Choose what PELS does**.
 

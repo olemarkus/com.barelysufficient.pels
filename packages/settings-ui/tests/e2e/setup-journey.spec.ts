@@ -149,7 +149,7 @@ test('a solar home waiting for its first surplus keeps its setup context after r
   await expect(page.locator('#device-control-legend')).toBeHidden();
   await choosePump(page);
   // The card names no control the device page does not have yet.
-  await expect(page.locator('#device-card-list')).not.toContainText('Solar control appears');
+  await expect(page.locator('#device-card-list')).not.toContainText('Solar control is available');
   await expect(page.locator('#device-card-list').getByText('Run on solar surplus', { exact: true })).toHaveCount(0);
   await page.locator('#device-card-list').getByText('Device settings', { exact: true }).click();
   await expect(page.locator('#device-detail-overlay')).toBeVisible();
@@ -169,7 +169,7 @@ test('a solar home waiting for its first surplus keeps its setup context after r
 
 test('a Flow meter home waiting for solar is told how the Flow must report it', async ({ page }) => {
   await seed(page, 'NL', false, true, 'flow');
-  const note = 'Solar control appears once PELS sees your solar produce more than the home is using. '
+  const note = 'Solar control is available once PELS sees your solar produce more than the home is using. '
     + 'Your Flow must send net import, negative when exporting.';
   // The review tells every such home, with or without a device to choose for.
   await page.goto('/?page=settings/devices&setup=devices');
@@ -230,7 +230,7 @@ test('one solar device can be configured without prices and the action reaches i
   await expect.poll(() => stored(page, 'capacity_enabled')).toBe(false);
   await page.locator('#limits-panel .setup-journey').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page).toHaveURL(/setup=goals/);
-  await expect(page.locator('#devices-panel .setup-journey')).not.toContainText('Solar control appears');
+  await expect(page.locator('#devices-panel .setup-journey')).not.toContainText('Solar control is available');
   await page.locator('#device-card-list').getByText('Run on solar surplus', { exact: true }).click();
   const row = page.locator('#device-detail-dump-load-row');
   await expect(row).toBeInViewport();
@@ -1046,7 +1046,7 @@ for (const [width, mobile] of [[320, true], [390, false], [480, true]] as const)
       await expect.poll(() => stored(page, 'capacity_enabled')).toBe(false);
       await page.locator('#limits-panel .setup-journey').getByRole('button', { name: 'Review setup', exact: true }).click();
       await expect(page.locator('#setup-review-root')).toContainText(
-        'Solar control appears once PELS sees your solar produce more than the home is using.',
+        'Solar control is available once PELS sees your solar produce more than the home is using.',
       );
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await page.screenshot({ path: testInfo.outputPath(`review-${width}.png`), scale: 'css' });

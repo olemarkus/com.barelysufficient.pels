@@ -5,7 +5,10 @@ import { hideDeviceDetailLiveStatus, renderDeviceDetailLiveStatus } from './live
 import { initContinuousBatteryPlanRefresh, setContinuousBatteryPlanDevice } from './continuousBatteryPlan.tsx';
 import { setBatteryApiKeyDevice } from './batteryApiKey.tsx';
 import { hideDeviceTemporaryCard, renderDeviceTemporaryCard } from './temporaryCard.ts';
-import { renderDeviceDetailSectionSummaries, resetDeviceDetailSectionDisclosures } from './sectionSummaries.ts';
+import { solarSetupMissingFor, surplusControlVisibleFor } from './solarAvailability.ts';
+import {
+  renderDeviceDetailSectionSummaries, resetDeviceDetailSectionDisclosures, syncSolarDisclosureOnOpen,
+} from './sectionSummaries.ts';
 import type { SteppedLoadProfile } from '../../../../contracts/src/types.ts';
 import {
   deviceDetailOverlay,
@@ -49,7 +52,6 @@ import {
 import {
   initDeviceDetailSurplusOptHandlers,
   setDeviceDetailSurplusValues,
-  surplusControlVisibleFor,
   updateSurplusSectionVisibility,
 } from './solarSurplus.ts';
 import { initDeviceDetailSurplusTrackingHandlers } from './solarSurplusTracking.ts';
@@ -246,12 +248,9 @@ const setDeviceDetailControlStates = (deviceId: string, device: SettingsUiDevice
     deviceDetailSurplusOpt,
     priceConfig?.surplusWilling,
     // The surplus lift reaches only a device with a power reading.
-    priceControlAvailable && controlState.supportsPower,
+    priceControlAvailable && controlState.supportsPower && !solarSetupMissingFor(deviceId),
   );
   if (deviceDetailSurplusOptRow) {
-    // Hidden outright rather than shown disabled, so the control never clutters
-    // a home where the surplus engine has nothing to allocate.
-    //
     deviceDetailSurplusOptRow.hidden
       = !(surplusControlVisibleFor(deviceId) && controlState.supportsTemperature);
   }
@@ -413,6 +412,7 @@ export const openDeviceDetail = (deviceId: string) => {
     openApplianceDeviceDetail(deviceId, appliance.name);
   } else if (findLatestDevice(deviceId)) {
     closeApplianceDetail();
+    syncSolarDisclosureOnOpen(deviceId);
     openManagedDeviceDetail(deviceId);
   }
 };

@@ -152,6 +152,7 @@ const openPanel = async (params: OpenPanelParams) => {
 
   const deviceId = params.device.id;
   state.latestDevices = [params.device];
+  state.devicesLoaded = true;
   state.managedMap = { [deviceId]: params.managed ?? true };
   state.controllableMap = { [deviceId]: params.controllable ?? true };
   state.budgetExemptMap = {};
@@ -301,9 +302,10 @@ describe('device detail solar-surplus tracking gating', () => {
     expect(trackRow()?.hidden).toBe(true);
   });
 
-  it('hides the row when no surplus can ever arrive', async () => {
+  it('greys the switch out when no surplus can arrive yet', async () => {
     await openPanel({ device: buildCharger(), surplusPoolReachable: false });
-    expect(trackRow()?.hidden).toBe(true);
+    expect(trackRow()?.hidden).toBe(false);
+    expect(trackSwitch()?.disabled).toBe(true);
   });
 
   it('keeps the row reachable for an opted-in device even with no reachable pool', async () => {
@@ -315,6 +317,7 @@ describe('device detail solar-surplus tracking gating', () => {
       surplusWilling: true,
     });
     expect(trackRow()?.hidden).toBe(false);
+    expect(trackSwitch()?.disabled).toBe(false);
   });
 
   it('hides the row on an unmanaged device', async () => {

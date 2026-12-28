@@ -371,8 +371,8 @@ const getSettingsUiPower = (host: PelsHost): SettingsUiPowerPayload => {
     // Gated on the TRACKED devices only, deliberately: that is the same set the
     // generation poll gates its SDK call on (`createGenerationPollSource`), so
     // this flag can never promise a card whose buckets nothing will fill. The
-    // ui_devices flag below keeps the wider picker-inclusive set — it unlocks
-    // the export-price section, which needs no production reading at all.
+    // ui_devices flag below keeps the wider picker-inclusive set, because
+    // solar evidence there needs no production reading at all.
     hasManagedSolarDevice: hasSolarProductionCandidate(host.getSettingsUiManagedDevices()),
   };
 };
@@ -618,7 +618,7 @@ const getWholeHomeDevicesPayload = ({ homey }: ApiContext): SettingsUiDevicesPay
     // a flow home exhibits export on exactly the same evidence as a Homey Energy one.
     hasExhibitedExport: hasMaterialExhibitedExport(host.mainTracker.getState()),
     // Whether the surplus ENGINE can act, which the two flags above do not
-    // answer: both of them also unlock the export-price section, which needs no
+    // answer: both are evidence of solar in the home, which needs no
     // surplus pool. Same predicate the runtime producer gates the `surplusOnly`
     // stamp on (`lib/planInput/projectPlanInputDevice.ts`), so the toggle is offered
     // exactly where enabling it does something.
