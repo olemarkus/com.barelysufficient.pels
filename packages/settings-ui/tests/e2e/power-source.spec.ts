@@ -107,7 +107,8 @@ test.describe('Power source setting', () => {
     await expect(page.locator('#settings-homey-energy-meter md-select-option[value="dev_han"]')).toBeAttached();
     await setMaterialSelectValue(page, '#settings-homey-energy-meter', 'dev_han');
     await expect(page.locator('#toast')).toContainText('Whole-home meter saved');
-    await expect(page.locator('#limits-meter-setup-note')).toBeVisible();
+    // The setup step's header says a reading is missing, so the page's own note stays away.
+    await expect(page.locator('#limits-meter-setup-note')).toBeHidden();
     await expect(page.locator('#settings-limits-form')).toBeHidden();
     const stored = await page.evaluate(() => new Promise<unknown[]>((resolve, reject) => {
       (window as unknown as StubWindow).Homey.get(

@@ -9917,6 +9917,19 @@ body:not(.pels-main-price-only) [data-awaiting-power-reading] #limits-meter-setu
   display: block;
 }
 
+/* A greyed choice that says what it needs dims its name, not the reason. */
+md-select-option[disabled]:has([slot="supporting-text"]) {
+  --md-menu-item-disabled-opacity: 1;
+}
+
+md-select-option[disabled] [slot="supporting-text"] {
+  color: var(--pels-text-muted);
+}
+
+md-select-option[disabled]:has([slot="supporting-text"]) [slot="headline"] {
+  opacity: var(--opacity-disabled-content);
+}
+
 /* The setup step's own header already says a reading is missing. */
 body:not(.pels-main-price-only) [data-setup-journey-panel="power"] #limits-meter-setup-note {
   display: none;
@@ -9939,7 +9952,7 @@ body:not(.pels-main-price-only) [data-setup-journey-panel="power"] #limits-meter
 }
 
 /* How surplus is estimated is of use once the home has solar to estimate from. */
-#device-detail-surplus-section:has(#device-detail-solar-pending-hint:not([hidden])) .device-price-only-note {
+.collapse-content:has(> #device-detail-solar-pending-hint:not([hidden])) > .device-price-only-note {
   display: none;
 }
 
