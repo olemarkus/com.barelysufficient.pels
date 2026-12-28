@@ -4,15 +4,15 @@ import type { DeviceAdapter, NativeLevelControl } from '../deviceAdapter';
 import { CONNECTED_200_STEPPED_LOAD_PROFILE, CONNECTED_300_STEPPED_LOAD_PROFILE } from '../maxPowerLadders';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
-// Høiax water heaters, on the no.hoiax app and on the myUplink app. Both step
-// the heating elements through a `max_power_*` capability.
+// Høiax and Metro Therm water heaters step their elements through a `max_power_*` capability.
 const HOIAX_OWNER_URIS = new Set(['homey:app:no.hoiax']);
 const HOIAX_DRIVER_ID_PREFIXES = ['homey:app:no.hoiax:', 'no.hoiax:'] as const;
-const HOIAX_DRIVER_IDS = new Set(['homey:app:com.myuplink:hoiax', 'com.myuplink:hoiax']);
+const MYUPLINK_HEATER_DRIVER_IDS = new Set([
+  'homey:app:com.myuplink:hoiax', 'com.myuplink:hoiax',
+  'homey:app:com.myuplink:metrotherm', 'com.myuplink:metrotherm',
+]);
 
-// A Høiax heater reports the wattage of each of its two elements. The myUplink
-// app publishes them as read-only labels such as "1250W" (heater points 504
-// and 503); the no.hoiax app as `HeaterNomPower` and `HeaterNomPower2`.
+// The element ratings can be numeric or labels such as "1250W".
 const ELEMENT_POWER_SETTING_PAIRS = [
   ['status_504', 'status_503'],
   ['HeaterNomPower', 'HeaterNomPower2'],
@@ -22,10 +22,10 @@ const ELEMENT_POWER_TEXT = /^\s*(\d+(?:\.\d+)?)\s*w?\s*$/iu;
 
 const normalizeText = (value: unknown): string => (typeof value === 'string' ? value.trim().toLowerCase() : '');
 
-function isHoiaxDevice(device: HomeyDeviceLike): boolean {
+function isSupportedElementHeater(device: HomeyDeviceLike): boolean {
   if (HOIAX_OWNER_URIS.has(normalizeText(device.ownerUri))) return true;
   const driverId = normalizeText(device.driverId);
-  return HOIAX_DRIVER_IDS.has(driverId)
+  return MYUPLINK_HEATER_DRIVER_IDS.has(driverId)
     || HOIAX_DRIVER_ID_PREFIXES.some((prefix) => driverId.startsWith(prefix));
 }
 
@@ -68,13 +68,12 @@ const levelControl = (capabilityId: string, fixedLadder?: SteppedLoadProfile): N
 
 export const hoiaxAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
-  matches: isHoiaxDevice,
+  matches: isSupportedElementHeater,
   nativeLevelControls: [
     levelControl('max_power_3000', CONNECTED_300_STEPPED_LOAD_PROFILE),
     levelControl('max_power_2000', CONNECTED_200_STEPPED_LOAD_PROFILE),
     levelControl('max_power', CONNECTED_200_STEPPED_LOAD_PROFILE),
-    // myUplink's Connected 120 and Connected Retrofit. Their element wattages
-    // vary by installation, so they have no fixed ladder.
+    // Derive the ladder from the reported element ratings for this capability.
     levelControl('max_power_2elem'),
   ],
 };

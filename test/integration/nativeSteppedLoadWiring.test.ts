@@ -344,6 +344,25 @@ describe('Høiax ladder from the heater element wattages', () => {
     expect(suggestFor(buildMyUplinkHoiax('max_power_2elem', { status_503: '1000W' }))).toBeUndefined();
   });
 
+  it('uses the Metro Therm element ratings for native stepped control', async () => {
+    const device = {
+      ...buildMyUplinkHoiax('max_power_2elem', { status_503: '1750W', status_504: '1250W' }),
+      id: 'myuplink-metrotherm',
+      driverId: 'homey:app:com.myuplink:metrotherm',
+    };
+    const manager = createTestDeviceTransport(
+      mockHomeyInstance as unknown as Homey.App,
+      createLogger(),
+      { nativeWiring: { resolveNativeWiringEnabled: () => true } },
+    );
+    const [parsed] = await seedTransportDevices(manager, [device]);
+
+    expect(suggestFor(device)).toEqual(CONNECTED_300_STEPPED_LOAD_PROFILE);
+    expect(parsed.controlAdapter).toEqual(expect.objectContaining({ activationEnabled: true }));
+    expect(parsed.nativeWriteCapabilities).toContain('max_power_2elem');
+    expect(suggestFor({ ...device, settings: { status_503: '1750W' } })).toBeUndefined();
+  });
+
   it('keeps the model ladder when a fixed-size heater reports no wattages', () => {
     expect(suggestFor(buildMyUplinkHoiax('max_power_3000', { status_503: 'N/A', status_504: '-5W' })))
       .toEqual(CONNECTED_300_STEPPED_LOAD_PROFILE);
