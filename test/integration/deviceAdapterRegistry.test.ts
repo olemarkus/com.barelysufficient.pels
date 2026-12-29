@@ -459,6 +459,12 @@ test('an OCPP Bridge charger reads its switch from the charging state and limit,
     .toMatchObject({ max: 6_900 });
   expect(adapter.configureTargetPower(charger(waiting, { maxCurrent: 4 }), preset)).toEqual(preset);
   expect(adapter.configureTargetPower(charger(waiting), preset)).toEqual(preset);
+  expect(adapter.configureTargetPower(charger(waiting, { minCurrent: 9 }), preset))
+    .toEqual({ ...preset, currentLimits: { minA: 9, maxA: 32 } });
+  // A default minimum, and one above the maximum, set no floor.
+  expect(adapter.configureTargetPower(charger(waiting, { minCurrent: 6 }), preset)).toEqual(preset);
+  expect(adapter.configureTargetPower(charger(waiting, { minCurrent: 20, maxCurrent: 10 }), preset))
+    .not.toHaveProperty('currentLimits');
 });
 
 test('a Smappee EV Wall reads its switch from the charging mode and writes it as normal or paused', () => {

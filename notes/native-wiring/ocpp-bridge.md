@@ -36,10 +36,12 @@ the charger refuses the limit, which fails the current command; under built-in
 current control a start waits for that command, so PELS writes the switch only
 once the charger accepts a limit.
 
-The app lowers a request above `maxCurrent` without an error, so
-`configureTargetPower` stops the EV preset's ladder at `maxCurrent` on the
-preset's phases. PELS plans from 6 A: with `minCurrent` above 6 the app
-raises a lower request to `minCurrent`, and `charging_limit` reads that.
+The app moves a request outside `minCurrent` to `maxCurrent` to the nearer one
+without an error, so `configureTargetPower` keeps the EV preset's ladder
+between them on the preset's phases. With `minCurrent` above 6 the ladder
+starts at that amp, and with less room than that PELS does not start the
+charger. A car's own charging range applies within the charger's: when no
+current is in both, the charger is held off.
 
 The app's other cards that write the same limit (`pause_charging`,
 `resume_charging`, `adjust_to_available_power`, `adjust_to_available_current`,
@@ -65,4 +67,6 @@ app's state, switch, card and settings range:
 - a charger that refuses the limit, which is not started;
 - a freshly paired charger, whose first limit goes out before the start;
 - a session a full car holds open, which reads on and is not started again;
-- a ceiling at `maxCurrent`.
+- a ceiling at `maxCurrent`;
+- a floor at `minCurrent`, also under a charging range that starts lower;
+- a start at `minCurrent`, only once there is room for it.

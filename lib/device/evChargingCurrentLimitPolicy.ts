@@ -333,8 +333,9 @@ export class EvChargingCurrentLimitPolicy {
   private effectiveConfig(
     deviceId: string,
     config: TargetPowerSteppedLoadConfig | undefined,
-    currentLimits: EvChargingCurrentLimits,
+    activeRange: EvChargingCurrentLimits,
   ): TargetPowerSteppedLoadConfig & { currentLimits: EvChargingCurrentLimits } {
+    const currentLimits = withinChargerRange(config?.currentLimits, activeRange);
     const effective = { ...config, currentLimits };
     if (!isEvTargetPowerConfig(effective)) return effective;
     // The integration's complete native ladder is physical capability, separate
@@ -357,6 +358,14 @@ export class EvChargingCurrentLimitPolicy {
     return { ...effective, max: effective.max === undefined
       ? physicalMaximumW : Math.min(effective.max, physicalMaximumW) };
   }
+}
+
+/** The active range within the charger's own, or an empty one when no current is in both. */
+function withinChargerRange(
+  charger: EvChargingCurrentLimits | undefined, active: EvChargingCurrentLimits,
+): EvChargingCurrentLimits {
+  return charger
+    ? { minA: Math.max(charger.minA, active.minA), maxA: Math.min(charger.maxA, active.maxA) } : active;
 }
 
 /** Charging current ranges bound only a stepped EV charger whose levels carry current. */

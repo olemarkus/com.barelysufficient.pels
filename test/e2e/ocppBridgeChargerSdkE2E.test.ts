@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CAPACITY_DRY_RUN, CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW, CONTROLLABLE_DEVICES, DEVICE_TARGET_POWER_CONFIGS,
+  EV_CHARGER_CURRENT_LIMITS,
   MANAGED_DEVICES, OPERATING_MODE_SETTING,
 } from '../../lib/utils/settingsKeys';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
@@ -315,5 +316,38 @@ describe('OCPP Bridge charger (com.wisse.ocppbridge) at the SDK boundary', () =>
     expect(simulation.cardAmps().length).toBeGreaterThan(0);
     expect(Math.max(...simulation.cardAmps())).toBe(10);
     expect(simulation.limitA()).toBe(10);
+  });
+
+  it.each([
+    { name: 'without a charging range', range: undefined },
+    { name: 'under a charging range that starts lower', range: { minA: 6, maxA: 16 } },
+  ])('lowers the current no further than the charger\'s minCurrent setting $name', async ({ range }) => {
+    const initial: Charger = { car: 'drawing', session: true, limitA: 16, minCurrent: 9, maxCurrent: 32 };
+    const simulation = simulateBridge(await buildBridge(initial), initial);
+    configureRuntime(1000 + 17 * WATTS_PER_AMP, 'set_step');
+    enableBuiltInCurrent();
+    if (range) mockHomeyInstance.settings.set(EV_CHARGER_CURRENT_LIMITS, { [ID]: range });
+    await createApp().onInit();
+    await vi.advanceTimersByTimeAsync(60_000);
+    simulation.setBackground(1000 + 10 * WATTS_PER_AMP);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(simulation.cardAmps().length).toBeGreaterThan(0);
+    expect(Math.min(...simulation.cardAmps())).toBe(9);
+    expect(simulation.limitA()).toBe(9);
+  });
+
+  it('starts a charger at its minCurrent setting, and only once there is room for it', async () => {
+    const initial: Charger = { car: 'drawing', session: false, limitA: 16, minCurrent: 16, maxCurrent: 32 };
+    const simulation = simulateBridge(await buildBridge(initial), initial);
+    configureRuntime(1000 + 19 * WATTS_PER_AMP, 'set_step');
+    enableBuiltInCurrent();
+    simulation.setBackground(1000 + 10 * WATTS_PER_AMP);
+    await createApp().onInit();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(simulation.switchWrites()).not.toContain(true);
+    simulation.setBackground(1000);
+    await vi.advanceTimersByTimeAsync(900_000);
+    expect(simulation.state()).toBe('plugged_in_charging');
+    expect(simulation.cardAmps().every((amps) => amps >= 16)).toBe(true);
   });
 });

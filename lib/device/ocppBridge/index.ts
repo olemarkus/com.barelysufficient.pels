@@ -36,6 +36,7 @@ const STATE_CAPABILITY = 'evcharger_charging_state';
 const LIMIT_CAPABILITY = 'charging_limit';
 const PHASE_VOLTAGE = 230;
 const MIN_CHARGING_CURRENT_A = 6;
+const MAX_CHARGING_CURRENT_A = 32;
 const CURRENT_CARD: ChargerCurrentCard = {
   appUri: `homey:app:${APP_ID}`,
   actionId: 'set_charging_current_limit',
@@ -91,25 +92,33 @@ function bridgeOverlay(device: HomeyDeviceLike, capabilities: string[], values: 
   };
 }
 
-/** A whole-amp `maxCurrent` the charger can charge at, or none. */
-function readMaxCurrentA(device: HomeyDeviceLike): number | undefined {
-  const value = device.settings.maxCurrent;
-  return typeof value === 'number' && Number.isInteger(value) && value >= MIN_CHARGING_CURRENT_A ? value : undefined;
+/** A whole-amp current the charger can charge at from its device settings, or none. */
+function readSettingCurrentA(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value)
+    && value >= MIN_CHARGING_CURRENT_A && value <= MAX_CHARGING_CURRENT_A ? value : undefined;
 }
 
 /**
- * The EV preset's range, no higher than `maxCurrent`: the app lowers a higher
- * request to it without an error, so PELS plans no current above it.
+ * The EV preset's range between `minCurrent` and `maxCurrent`: the app moves a
+ * request outside them to the nearer one without an error, so PELS plans none
+ * there. A minimum above the maximum says nothing and is left out. The maximum
+ * stays a ceiling in `max`, so the ladder gains no step of its own at the top.
  */
 function configureTargetPower(
   device: HomeyDeviceLike, config: TargetPowerConfigWithReachability,
 ): TargetPowerConfigWithReachability {
   if (!matchesCharger(device)) return config;
   const phases = resolveTargetPowerPresetPhaseCount(config.preset);
-  const maxCurrentA = readMaxCurrentA(device);
-  if (config.enabled === false || !phases || maxCurrentA === undefined) return config;
-  const ceilingW = maxCurrentA * phases * PHASE_VOLTAGE;
-  return { ...config, max: Math.min(config.max ?? ceilingW, ceilingW) };
+  if (config.enabled === false || !phases) return config;
+  const minA = readSettingCurrentA(device.settings.minCurrent);
+  const maxA = readSettingCurrentA(device.settings.maxCurrent);
+  const ceilingW = maxA === undefined ? undefined : maxA * phases * PHASE_VOLTAGE;
+  const hasFloor = minA !== undefined && minA > MIN_CHARGING_CURRENT_A && minA <= (maxA ?? MAX_CHARGING_CURRENT_A);
+  return {
+    ...config,
+    ...(ceilingW !== undefined ? { max: Math.min(config.max ?? ceilingW, ceilingW) } : {}),
+    ...(hasFloor ? { currentLimits: { minA, maxA: MAX_CHARGING_CURRENT_A } } : {}),
+  };
 }
 
 // `carPhases` holds the app's default of 3 unless the owner sets one phase,
