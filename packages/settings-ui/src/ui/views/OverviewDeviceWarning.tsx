@@ -1,9 +1,7 @@
-import { createPortal } from 'preact';
 import { useState } from 'preact/hooks';
 import { CloseIcon, WarningIcon } from './icons.tsx';
-import { MdDialog, MdIconButton, MdTextButton } from './materialWebJSX.tsx';
-
-const stopActivation = (event: Event): void => event.stopPropagation();
+import { AwcButton, AwcIconButton } from './components/AwcButton.tsx';
+import { OverviewCardDialog } from './components/OverviewCardDialog.tsx';
 
 type OverviewDeviceWarningProps = {
   title: string;
@@ -16,34 +14,23 @@ type OverviewDeviceWarningProps = {
 export const OverviewDeviceWarningIcon = ({
   title, body, onOpenDevice, acknowledgement,
 }: OverviewDeviceWarningProps) => {
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const onDismiss = acknowledgement?.onDismiss;
-  const close = (): void => setOpen(false);
   const hide = (): void => {
     if (!onDismiss || busy) return;
     setBusy(true);
     void onDismiss().finally(() => setBusy(false));
   };
-  const openDevice = (): void => {
-    close();
-    onOpenDevice();
-  };
   return (
-    <span onClick={stopActivation} onKeyDown={stopActivation} onKeyUp={stopActivation} onPointerDown={stopActivation}>
-      <MdIconButton type="button" class="plan-card__control-warning-icon"
-        aria-label={title} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <WarningIcon />
-      </MdIconButton>
-      {/* Mounted under the body: inside the card, the scrim would share the
-          card's stacking context and leave the cards after it undimmed. */}
-      {open && createPortal(
-        <MdDialog open class="plan-card__control-warning-dialog" onClose={close}>
+    <OverviewCardDialog title={title} triggerClass="plan-card__control-warning-icon"
+      dialogClass="plan-card__control-warning-dialog" icon={<WarningIcon />}>
+      {(close) => (
+        <>
           <div slot="headline" class="plan-card__control-warning-headline">
             <span class="plan-card__control-warning-title">{title}</span>
-            <MdIconButton type="button" class="plan-card__control-warning-close" aria-label="Close" onClick={close}>
+            <AwcIconButton class="plan-card__control-warning-close" aria-label="Close" onClick={() => close()}>
               <CloseIcon />
-            </MdIconButton>
+            </AwcIconButton>
           </div>
           <div slot="content">
             <p class="plan-card__control-warning-body">{body}</p>
@@ -55,15 +42,17 @@ export const OverviewDeviceWarningIcon = ({
           </div>
           <div slot="actions">
             {acknowledgement && (
-              <MdTextButton type="button" disabled={busy || !onDismiss || undefined} onClick={hide}>
+              <AwcButton variant="text" disabled={busy || !onDismiss} onClick={hide}>
                 {busy ? 'Hiding…' : 'Hide warning'}
-              </MdTextButton>
+              </AwcButton>
             )}
-            <MdTextButton type="button" onClick={openDevice}>Open device</MdTextButton>
+            <AwcButton variant="text" onClick={() => {
+              close('navigate');
+              onOpenDevice();
+            }}>Open device</AwcButton>
           </div>
-        </MdDialog>,
-        document.body,
+        </>
       )}
-    </span>
+    </OverviewCardDialog>
   );
 };
