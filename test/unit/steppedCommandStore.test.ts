@@ -28,6 +28,20 @@ describe('SteppedCommandStore', () => {
     expect(store.getRejectedStepCommands('dev-1')).toBeUndefined();
   });
 
+  it('names the refused step only while it is on the ladder at the refused power', () => {
+    const { store } = steppedStoresForTest();
+    const profile = { steps: [{ id: 'low', planningPowerW: 1000 }, high] };
+    expect(store.getRefusedStepId('dev-1', profile)).toBeUndefined();
+    store.recordNativeStepRejection('main', 'dev-1', high, 1_000);
+    expect(store.getRefusedStepId('dev-1', profile)).toBe('high');
+    expect(store.getRefusedStepId('dev-1', { steps: [{ ...high, planningPowerW: high.planningPowerW + 1 }] }))
+      .toBeUndefined();
+    store.trackFlowStepAttempt('dev-2', 'low', 1_000, false)('rejected');
+    expect(store.getRefusedStepId('dev-2', profile)).toBe('low');
+    store.trackFlowStepAttempt('dev-2', 'low', 2_000, false)('requested');
+    expect(store.getRefusedStepId('dev-2', profile)).toBeUndefined();
+  });
+
   it('retires native rejection history with the owning home’s decision or removed session', () => {
     const { store } = steppedStoresForTest();
     store.recordNativeStepRejection('main', 'dev-1', high, 1_000);

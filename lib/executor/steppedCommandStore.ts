@@ -23,7 +23,7 @@
 
 import type { FlowSteppedLoadObservation } from '../ports/flowSteppedLoadAdmission';
 import { matchesNativeStepRejection, type NativeStepRejection, type UnansweredStepCommands } from './executablePlan';
-import type { SteppedLoadStep } from '../../packages/contracts/src/types';
+import type { SteppedLoadProfile, SteppedLoadStep } from '../../packages/contracts/src/types';
 import { STEP_COMMAND_UNANSWERED_AFTER } from './deviceExecutionState';
 import type { DeviceConfigurationRead } from '../ports/deviceConfigurationRead';
 import {
@@ -83,6 +83,19 @@ export class SteppedCommandStore {
 
   getRejectedStepCommands(deviceId: string): NativeStepRejection | undefined {
     return this.nativeRejections.get(deviceId);
+  }
+
+  /**
+   * The step the device's last level command was refused for, on this ladder: its
+   * app answered a native write with an error, or its Flow could not be started.
+   */
+  getRefusedStepId(deviceId: string, profile: SteppedLoadProfile): string | undefined {
+    const native = this.nativeRejections.get(deviceId);
+    if (native) {
+      const step = getSteppedLoadStep(profile, native.stepId);
+      return step?.planningPowerW === native.planningPowerW ? native.stepId : undefined;
+    }
+    return getSteppedLoadStep(profile, this.flowFeedback.get(deviceId)?.rejected?.stepId)?.id;
   }
 
   recordNativeStepRejection(homeId: HomeId, deviceId: string, step: SteppedLoadStep, issuedAtMs: number): void {

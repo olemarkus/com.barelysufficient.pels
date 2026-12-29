@@ -18,8 +18,8 @@ import { buildShedCandidateParams, buildSheddingCandidates } from '../shedding/c
 import { PENDING_SHED_RELIEF_WINDOW_MS } from '../shedding/pendingRelief';
 import { mergeShedDecisions, selectShedDevices, type ShedSelection } from '../shedding/selection';
 import { hasStorageInput } from '../battery/storageLadder';
-import type {
-  ShedCandidate, ShedCandidateParams, SheddingDeps, StorageSetpoint,
+import {
+  isReliefRefused, type ShedCandidate, type ShedCandidateParams, type SheddingDeps, type StorageSetpoint,
 } from '../shedding/types';
 import type { PhaseMeasurement } from './phasePower';
 import { phaseShare } from './phaseRoom';
@@ -227,7 +227,7 @@ function spendCandidate(
   const earlierKw = staged === undefined ? 0 : cycle.nextDecisions.get(candidate.id)?.reliefKw ?? 0;
   recordSpend(cycle, next, footprint, selection, reason, earlierKw + creditedKw);
   deductRelief(cycle, footprint, creditedKw);
-  if (candidate.kind === 'binary' && candidate.relayShedNoAck) return;
+  if (isReliefRefused(candidate)) return;
   cycle.spentOnPhases.add(phase);
   for (const [name] of cycle.deficits) {
     if (phaseShare(footprint, name) > 0) cycle.spentOnPhases.add(name);
@@ -249,7 +249,7 @@ function spendPhase(cycle: PassCycle, phase: PhaseMeasurement): boolean {
   for (const candidate of candidates.filter(isUnknown)) {
     if (cycle.unknownSpent) return true;
     spendCandidate(cycle, name, candidate, { kind: 'unknown' }, 1);
-    if (candidate.kind === 'binary' && candidate.relayShedNoAck) continue;
+    if (isReliefRefused(candidate)) continue;
     cycle.unknownSpent = true;
     return true;
   }

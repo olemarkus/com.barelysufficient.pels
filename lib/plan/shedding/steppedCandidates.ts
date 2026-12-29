@@ -38,6 +38,7 @@ import {
   getSteppedLoadShedTargetStep,
   getSteppedLoadTurnOffStep,
   isSteppedLoadDevice,
+  isSteppedLoadStepBelow,
   resolveStepChangeKw,
   resolveSteppedLoadSheddingTarget,
 } from '../planSteppedLoad';
@@ -265,10 +266,16 @@ export function buildSteppedCandidate(params: SteppedCandidateParams): LoadShedC
     if (shed.action === 'set_temperature') return buildSteppedTemperatureCandidate(params, shed.limitC);
   }
   const shedBehavior = resolveCapacityShedBehavior(device, getShedBehavior);
-  return buildSteppedStepDownCandidate(
-    params,
-    shedBehavior.action === 'set_step' ? 'set_step' : 'turn_off',
-  );
+  // A device that refused its last stop has only its lower steps left until its
+  // back-off ends. Offering the off step would bank the draw of a stop that is
+  // not sent, and keep the next device from being limited.
+  const mayTurnOff = shedBehavior.action !== 'set_step' && !isWaitingAfterRefusal(device);
+  return buildSteppedStepDownCandidate(params, mayTurnOff ? 'turn_off' : 'set_step');
+}
+
+/** The device refused the last step down PELS asked for and still runs above it. */
+function isStepDownRefused(device: SteppedPlanInputDevice, fromStepId: string): boolean {
+  return device.refusedStepId !== undefined && isSteppedLoadStepBelow(device, device.refusedStepId, fromStepId);
 }
 
 /** A stepped device whose configured shed behaviour lowers a setpoint instead of a step. */
@@ -317,6 +324,7 @@ function buildSteppedStepDownCandidate(
     priority,
     recentlyRestored,
     unconfirmedRelief: ladder.unconfirmedRelief,
+    stepDownRefused: isStepDownRefused(device, ladder.fromStepId),
     // Everything this device can free — the deepest priced rung, which is a
     // property of the device and the meter, not of when this candidate is
     // spent. Ranking and the reducible-load stats both need a stable number.
@@ -450,5 +458,6 @@ function buildSteppedBinaryOffCandidate(
     // `turn_off` is routed to the on/off control (`resolveShedBehaviorFloorStepId`).
     rungs: [],
     preemptiveStepDown: false,
+    stepDownRefused: false,
   };
 }

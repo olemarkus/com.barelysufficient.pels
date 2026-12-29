@@ -732,6 +732,11 @@ export type PlanInputDeviceBase = {
   /** Producer-resolved device reachability; absence is not a planner state. */
   available: boolean;
   stepCommandStatus?: SteppedLoadCommandStatus;
+  /**
+   * The step the device's last level command asked for, when the device refused
+   * it. Cleared once the device reports that step or the plan asks for another.
+   */
+  refusedStepId?: string;
   // No binary pending-command pair. Every consumer that decides on in-flight
   // binary command state asks `PendingBinaryCommandStore`
   // (`lib/observer/pendingBinaryCommands`) directly — the builder via
@@ -1009,8 +1014,8 @@ export type PlanDeviceCarriedKey =
   | 'id' | 'lastFreshDataMs' | 'lastStepCommandIssuedAt'
   | 'lastUpdated' | 'managed' | 'measuredPowerObservedAtMs' | 'name'
   | 'nextStepCommandRetryAtMs' | 'planningPowerKw' | 'powerCapable'
-  | 'previousStepId' | 'priority' | 'reportedStepId' | 'reportedStepObservedAtMs'
-  | 'reportedStepPowerW' | 'selectedStepId' | 'stateOfCharge'
+  | 'previousStepId' | 'priority' | 'refusedStepId' | 'reportedStepId'
+  | 'reportedStepObservedAtMs' | 'reportedStepPowerW' | 'selectedStepId' | 'stateOfCharge'
   | 'stepCommandStatus' | 'targets';
 
 /**

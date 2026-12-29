@@ -1295,6 +1295,8 @@ export type SteppedLoadDecoration = {
     lastStepCommandIssuedAt?: number;
     nextStepCommandRetryAtMs?: number;
     stepCommandStatus?: SteppedLoadCommandStatus;
+    /** The step the device's last level command asked for, when the device refused it. */
+    refusedStepId?: string;
 };
 
 /**
