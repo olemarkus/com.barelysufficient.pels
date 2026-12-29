@@ -58,7 +58,7 @@ test('usage', async ({ page }) => {
 
   await page.screenshot({
     path: `${OUT}/landing-usage.png`,
-    clip: { x: 0, y: 0, width: 480, height: 560 },
+    clip: { x: 0, y: 0, width: 480, height: 602 },
   });
 });
 
