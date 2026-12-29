@@ -1,6 +1,7 @@
 import type { CapabilityWrite, DeviceAdapter, SwitchWrite } from '../deviceAdapter';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
+import { HEATIT_CLEARED_READINGS } from './clearedReadings';
 
 // Heatit TF thermostats on the Thermofloor app (`no.thermofloor`, drivers
 // `TF_Thermostat` and `TF_Thermostat_FW1.92`). They declare no `onoff` and no
@@ -65,6 +66,7 @@ function tfSwitchWrite(
 export const heatitTfThermostatAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: isTfThermostat,
+  clearedReadings: HEATIT_CLEARED_READINGS,
   // A projected snapshot: the heating state with the mode's switch in place of the mode.
   matchesCapabilities: (capabilities) => capabilities.includes(HEATING_STATE) && isProjected({ capabilities }),
   projectRead: (device) => [projectModeSwitch(device)],

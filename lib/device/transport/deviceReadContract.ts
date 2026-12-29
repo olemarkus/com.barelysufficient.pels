@@ -186,13 +186,15 @@ function resolveCapabilityReadRules(
 
 /**
  * Whether a live report holds a value the model reads for this capability but
- * the device's integration rejects, such as a setpoint the device cannot hold.
+ * the device's integration rejects, such as a setpoint the device cannot hold,
+ * or is empty where the device's app clears it (`DeviceAdapter.clearedReadings`).
  * It is no reading: the live path withholds it, as a whole-device read
  * withholds the field, so the last accepted value stays until a valid report.
  * A value malformed for the model itself is not this case; the live path's own
  * arrival-time contract revokes the facet it fed.
  */
 export function isWithheldCapabilityReport(device: HomeyDeviceLike, capabilityId: string, value: unknown): boolean {
+    if (isEmptyValue(value) && getDeviceAdapter(device).clearedReadings.includes(capabilityId)) return true;
     const { rule, modelRule } = resolveCapabilityReadRules(device, capabilityId);
     return rule !== undefined && modelRule !== undefined
         && isModelValue(capabilityId, value, modelRule) && !isModelValue(capabilityId, value, rule);
@@ -417,14 +419,37 @@ export function resolveDeviceViews(
         .map((view) => resolveDeviceRead(owner, view, source, emitter, previousRead(view.id)));
 }
 
+const isEmptyValue = (value: unknown): boolean => value === null || value === undefined;
+
+/**
+ * A reading the device's app cleared keeps its last accepted value and date, so
+ * the facet it feeds stays admitted. With no accepted value to keep, the empty
+ * one is rejected like any other.
+ */
+function keepClearedReadings(device: HomeyDeviceLike, previousRead: HomeyDeviceLike | undefined): HomeyDeviceLike {
+    if (!previousRead) return device;
+    const kept = getDeviceAdapter(device).clearedReadings.flatMap((id) => {
+        const reported = device.capabilitiesObj[id];
+        const accepted = previousRead.capabilitiesObj[id];
+        if (!device.capabilities.includes(id) || !isEmptyValue(reported?.value)) return [];
+        if (!accepted || isEmptyValue(accepted.value)) return [];
+        const { value, lastUpdated } = accepted;
+        return [[id, { ...accepted, ...reported, value, lastUpdated }] as const];
+    });
+    return kept.length === 0 ? device : {
+        ...device, capabilitiesObj: { ...device.capabilitiesObj, ...Object.fromEntries(kept) },
+    };
+}
+
 /** Resolve a view's read before producers, parsing or tracking can consume any values. */
 export function resolveDeviceRead(
     owner: object,
-    device: HomeyDeviceLike,
+    read: HomeyDeviceLike,
     source: DeviceReadSource,
     emitter: DeviceReadContractEmitter,
     previousRead?: HomeyDeviceLike,
 ): HomeyDeviceLike {
+    const device = keepClearedReadings(read, previousRead);
     const readTypes = resolveRawReadTypes(device);
     const resolution = resolveModelCapabilities(device, readTypes);
     const logs = deviceReadLogs(owner);
