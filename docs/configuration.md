@@ -128,7 +128,7 @@ Each limit is checked against your home's own usage as you edit it. A grid impor
 Important:
 
 - Overview shows a separate status when grid import is high. Urgent manual-action Flows apply to projected average import.
-- The **Peak demand target breach imminent: manual action needed** trigger fires only when PELS projects that the current period will exceed the peak demand target and cannot limit any more load. The web app can send the same alert as a [notification](#web-app-notifications).
+- The **Peak demand target breach imminent** trigger fires only when PELS projects that the current period will exceed the peak demand target and cannot limit any more load. The web app can send the same alert as a [notification](#web-app-notifications).
 
 ## Settings > Devices
 
@@ -435,7 +435,7 @@ A schedule changes the mode, or creates a Smart task, at the time and on the day
 
 | Alert | When PELS records it | Tapping it opens |
 | --- | --- | --- |
-| **Manual action needed** | Your home is on pace to exceed the peak demand target and PELS has no managed devices left to limit. The same moment as the **Peak demand target breach imminent: manual action needed** trigger, once for each breach. With meter areas, the row names the part of the home. | The Overview of that home |
+| **Manual action needed** | Your home is on pace to exceed the peak demand target and PELS has no managed devices left to limit. The same moment as the **Peak demand target breach imminent** trigger, once for each breach. With meter areas, the row names the part of the home. | The Overview of that home |
 | **No new power readings** | PELS has had no new power reading for 12 minutes, or the reading has stopped changing while your devices' own readings change. The row says whether PELS limited your managed devices or, with no limit on, left them as they were. | The Overview |
 | **Power readings back** | Readings returned after that. | The Overview |
 | **Conflicting control** (the device name, then **doesn't keep PELS's changes**) | A device kept reporting another value for a setting after PELS set it. One row for each run of these, with how often the device reported another value. | The device's page |
@@ -562,7 +562,7 @@ The PELS web app at [pels.barelysufficient.org/app/](https://pels.barelysufficie
 
 In the web app, open a Homey and go to **Settings > Notifications**, or tap the bell next to **Your Homeys** at the top and then **Notification settings**. The page has a switch for each kind of notification. Turn on either or both, and that browser gets those notifications from that Homey. Tapping one opens the web app on that Homey.
 
-- **Peak demand target alerts**: the moment your home is on pace to exceed the peak demand target and PELS has nothing left it can turn down. It is the same moment the **Peak demand target breach imminent: manual action needed** trigger fires, once for each breach, and it needs no Flow. With meter areas, the notification names the part of the home.
+- **Peak demand target alerts**: the moment your home is on pace to exceed the peak demand target and PELS has nothing left it can turn down. It is the same moment the **Peak demand target breach imminent** trigger fires, once for each breach, and it needs no Flow. With meter areas, the notification names the part of the home.
 - **Power reading alerts**: when PELS has had no new power reading for 12 minutes, or the reading has stopped changing while your devices' own readings change. PELS has then limited your managed devices or, with no limit on, left them as they are. You get a second notification when readings return. These are the same moments PELS posts on the Homey timeline. They cover the whole-home power reading of the Main home, not meter areas. Simulation mode sends none.
 
 The switches apply to the Homey you have open. With several Homeys in the web app, turn on the alerts you want on each one's page. Removing a Homey from the web app's list stops its notifications to that browser.
