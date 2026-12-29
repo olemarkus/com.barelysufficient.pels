@@ -3,9 +3,9 @@ import { SWEDEN_PRICE_AREAS } from '../../../../shared-domain/src/settings/swede
 import type { SwedenPriceSectionProps } from '../swedenPriceSettings.ts';
 import { PriceSetupOfferBlock } from './PriceSetupOfferBlock.tsx';
 import { swedenPriceStatusText, type PriceSourceAssumption } from '../priceSetupStatus.ts';
+import { SettingsSwitchRow } from './components/SettingsSwitchRow.tsx';
 import {
-  MdDecimalField, MdFilledButton, MdFilledSelect, MdOutlinedButton, MdSelectOption, MdSwitch, MdTextButton,
-  readSwitchSelected,
+  MdDecimalField, MdFilledButton, MdFilledSelect, MdOutlinedButton, MdSelectOption, MdTextButton,
 } from './materialWebJSX.tsx';
 
 /** A Swedish home PELS put on another source: one that ran before the Swedish source was its default. */
@@ -131,23 +131,6 @@ const TariffCatalogueFeedback = ({ hint, unavailable, busy, onRetry }: Catalogue
 
 const companyTariffs = (company: SwedenPriceSectionProps['company']) => company?.value?.tariffs ?? [];
 
-const IncludeTariffSwitch = ({ includesTariff, busy, onIncludeTariff }: SwedenPriceSectionProps) => (
-  <label class="md-switch-row">
-    <MdSwitch id="sweden-include-grid-tariff" aria-label="Include grid tariff"
-      {...(includesTariff ? { selected: true } : {})}
-      {...(busy ? { disabled: true } : {})}
-      onChange={(event: Event) => onIncludeTariff(readSwitchSelected(event))} />
-    <span class="md-switch-row__content">
-      <span class="md-switch-row__label pels-text-settings-label">Include grid tariff</span>
-      <small class="field__hint">
-        {includesTariff
-          ? 'Adds your grid company’s per-kWh charges and energy tax, and finds its peak hours.'
-          : 'Spot price with VAT and your supplier markup. Turn on to add grid charges and energy tax.'}
-      </small>
-    </span>
-  </label>
-);
-
 const TariffField = ({ setup, company, busy, onTariff, onRetryCompany }: SwedenPriceSectionProps) => {
   if (!setup?.tariff) return null;
   const selected = setup.tariff.tariffName;
@@ -175,7 +158,16 @@ export const SwedenPriceSection = (props: SectionProps) => {
   const status = swedenPriceStatusText(setup);
   return <>
     <AreaField {...props} />
-    <IncludeTariffSwitch {...props} />
+    <SettingsSwitchRow
+      id="sweden-include-grid-tariff"
+      label="Include grid tariff"
+      hint={props.includesTariff
+        ? 'Adds your grid company’s per-kWh charges and energy tax, and finds its peak hours.'
+        : 'Spot price with VAT and your supplier markup. Turn on to add grid charges and energy tax.'}
+      selected={props.includesTariff}
+      disabled={busy}
+      onChange={props.onIncludeTariff}
+    />
     {props.includesTariff && <>
       <CompanyField {...props} />
       <TariffField {...props} />

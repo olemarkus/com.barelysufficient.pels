@@ -24,12 +24,12 @@ test('a scheduled task explains its waiting period and the checks that have not 
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
-  await expect(trigger).toHaveCSS('outline-style', 'solid');
+  await expect(section.locator('md-icon-button md-focus-ring')).toHaveJSProperty('visible', true);
   await trigger.press('Enter');
   const close = dialog.getByRole('button', { name: 'Close', exact: true });
   await expect(close).toBeVisible();
   await close.focus();
-  await expect(close).toHaveCSS('outline-style', 'solid');
+  await expect(dialog.locator('md-text-button md-focus-ring')).toHaveJSProperty('visible', true);
   await close.click();
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();

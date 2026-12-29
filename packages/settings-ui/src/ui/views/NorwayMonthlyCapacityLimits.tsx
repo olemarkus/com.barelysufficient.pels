@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import type { NorwayMonthlyCapacityRead, NorwayCapacityChoiceState } from '../../../../contracts/src/norwayMonthlyCapacity.ts';
-import { MdElevation, MdTextButton } from './materialWebJSX.tsx';
+import { Card } from './components/Card.tsx';
+import { MdTextButton } from './materialWebJSX.tsx';
 import { MonthlyCapacityActions, kw } from './NorwayMonthlyCapacity.tsx';
 
 type Props = {
@@ -15,8 +16,7 @@ const MonthlyCapacityLimits = ({ read, choice, busy, message, onApply, onCancel 
   const recommendation = read.state === 'ready' ? read.hardCapRecommendation : { state: 'none' } as const;
   const active = choice.state === 'active';
   if (recommendation.state === 'none' && !active && !message) return null;
-  return <section class="pels-surface-card usage-card monthly-capacity-settings" aria-labelledby="monthly-capacity-limits-title">
-    <MdElevation aria-hidden="true" />
+  return <Card class="usage-card monthly-capacity-settings" aria-labelledby="monthly-capacity-limits-title">
     <h3 class="plan-card__title" id="monthly-capacity-limits-title">Monthly {active ? 'peak demand target' : 'capacity recommendation'}</h3>
     {read.state === 'ready' && <>
       {recommendation.state !== 'none' && !active && <p class="monthly-capacity-copy">
@@ -30,7 +30,7 @@ const MonthlyCapacityLimits = ({ read, choice, busy, message, onApply, onCancel 
     <MonthlyCapacityActions read={read} choice={choice} busy={busy} message={message} onApply={onApply} onCancel={onCancel} />
     {active && <p class="pels-card-supporting">Editing your usual target or safety margin ends this temporary setting.</p>}
     <MdTextButton class="monthly-capacity-nav" type="button" data-settings-target="usage">View daily peaks in Usage</MdTextButton>
-  </section>;
+  </Card>;
 };
 export const renderMonthlyCapacityLimits = (props: Props): void => {
   const mount = document.getElementById('monthly-capacity-limits-mount');

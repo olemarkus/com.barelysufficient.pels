@@ -8,10 +8,6 @@ type MdBaseProps = HTMLAttributes<HTMLElement> & {
   [key: string]: unknown;
 };
 
-export const MdElevation = (props: MdBaseProps) => (
-  h('md-elevation', props as Record<string, unknown>)
-);
-
 export const MdRipple = (props: MdBaseProps) => (
   h('md-ripple', props as Record<string, unknown>)
 );

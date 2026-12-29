@@ -1,3 +1,4 @@
+import { DisclosureSummary } from './components/DisclosureSummary.tsx';
 import { render } from 'preact';
 import type { ComponentChildren } from 'preact';
 import type { ScheduleEntry } from '../../../../contracts/src/schedules.ts';
@@ -20,9 +21,9 @@ import {
 import { formatEnergyGoalRunTime } from '../energyGoalRunTime.ts';
 import type { SchedulesViewSnapshot } from '../schedulesTypes.ts';
 import { SegmentedControl } from './SegmentedControl.tsx';
-import { SmartTaskPermissionRow } from './DeadlinePlan.tsx';
+import { SmartTaskPermissionRow } from './components/SmartTaskPermissionRow.tsx';
 import { EvDepartureModeField } from './EvDepartureModeField.tsx';
-import { ArrowBackIcon, ExpandMoreIcon } from './icons.tsx';
+import { ArrowBackIcon } from './icons.tsx';
 import {
   MdDecimalField,
   MdCheckbox, MdFilledButton, MdFilledSelect, MdFilledTextField, MdIconButton,
@@ -337,8 +338,9 @@ const TaskFields = ({ draft, view }: { draft: ScheduleDraft; view: View }) => {
         <p class="pels-card-supporting">The task is created at {draft.at}, ready by {draft.readyBy} {scheduleReadyByDay(draft.at, draft.readyBy)}. PELS chooses when the device runs.</p>
         <div class="smart-task-edit__permissions-block">
           <details class="smart-task-edit__permissions" {...(initiallyOpen ? { open: true } : {})}>
-            <summary class="smart-task-edit__permissions-summary"><span class="plan-card__title">{SMART_TASK_EXTRA_PERMISSIONS_TITLE}</span>
-              <ExpandMoreIcon class="disclosure-chevron" /></summary>
+            <DisclosureSummary>
+              <span class="plan-card__title">{SMART_TASK_EXTRA_PERMISSIONS_TITLE}</span>
+            </DisclosureSummary>
             <p class="section-hint">Saved for each new task this schedule creates.</p>
             {PERMISSION_KEYS.filter((key) => key !== 'limitLowerPriorityDevices' || supportsLimit
               || savedTask?.limitLowerPriorityDevices === true || draft.permissions[key])

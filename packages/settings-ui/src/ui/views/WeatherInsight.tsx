@@ -1,6 +1,8 @@
+import { Card } from './components/Card.tsx';
+import { Chip } from './components/Chip.tsx';
 import { resolveResidualHeadroom, warmDayKwhFor } from '../../../../shared-domain/src/energySignature/energySignature';
 import type { ComponentChildren } from 'preact';
-import { MdCircularProgress, MdElevation, MdTextButton } from './materialWebJSX.tsx';
+import { MdCircularProgress, MdTextButton } from './materialWebJSX.tsx';
 import { ExpandMoreIcon, WarningIcon } from './icons.tsx';
 import type {
   EnergySignatureFit,
@@ -103,12 +105,11 @@ const StateCard = ({ id, title, body, children }: {
   body: string;
   children?: ComponentChildren;
 }) => (
-  <section id={id} class="pels-surface-card budget-redesign-card weather-card">
-    <MdElevation aria-hidden="true" />
+  <Card id={id} class="budget-redesign-card weather-card">
     <h3 class="plan-card__title">{title}</h3>
     <p class="pels-card-supporting">{body}</p>
     {children}
-  </section>
+  </Card>
 );
 
 const OVER_LIMIT_COPY: Record<PowerLimitAxis, { title: string; body: string }> = {
@@ -157,14 +158,13 @@ const TomorrowCard = ({ readout, onShowDetails, onAdjustBudget }: {
   const cappedBy = suggestion?.cappedByPowerLimit ?? null;
   const verdict = cappedBy !== null && rawVerdict?.tone === 'ok' ? null : rawVerdict;
   return (
-    <section id="weather-tomorrow-card" class="pels-surface-card budget-redesign-card weather-card">
-      <MdElevation aria-hidden="true" />
+    <Card id="weather-tomorrow-card" class="budget-redesign-card weather-card">
       <div class="weather-card__title-row">
         <h3 class="plan-card__title">
           {prediction ? composeTomorrowTitle(prediction.tempMeanC) : WEATHER_INSIGHT_TITLE}
         </h3>
         {roughReason !== null && (
-          <span class="plan-chip plan-chip--warn">{WEATHER_CHIP_ROUGH_ESTIMATE}</span>
+          <Chip tone="warn">{WEATHER_CHIP_ROUGH_ESTIMATE}</Chip>
         )}
       </div>
       {prediction && (
@@ -254,7 +254,7 @@ const TomorrowCard = ({ readout, onShowDetails, onAdjustBudget }: {
           {WEATHER_BUTTON_DETAILS}
         </MdTextButton>
       </div>
-    </section>
+    </Card>
   );
 };
 
@@ -343,11 +343,10 @@ const summaryHeadline = (fit: EnergySignatureFit, outlookDateKey: string): strin
 const SummaryCard = ({ readout, fit }: { readout: WeatherAdvisorReadoutPayload; fit: EnergySignatureFit }) => {
   const chip = resolveWeatherConfidenceChip(fit.confidence);
   return (
-    <section id="weather-summary-card" class="pels-surface-card budget-redesign-card weather-card">
-      <MdElevation aria-hidden="true" />
+    <Card id="weather-summary-card" class="budget-redesign-card weather-card">
       {chip !== null && (
         <div class="weather-card__chips">
-          <span class="plan-chip plan-chip--info">{chip}</span>
+          <Chip tone="info">{chip}</Chip>
         </div>
       )}
       <p class="plan-hero__decision weather-summary__headline">{summaryHeadline(fit, readout.outlookDateKey)}</p>
@@ -362,7 +361,7 @@ const SummaryCard = ({ readout, fit }: { readout: WeatherAdvisorReadoutPayload; 
           {composeDriftNotice(readout.driftDeviationKwh ?? 0)}
         </p>
       )}
-    </section>
+    </Card>
   );
 };
 
@@ -382,8 +381,7 @@ const NumbersCard = ({ readout, fit }: { readout: WeatherAdvisorReadoutPayload; 
     },
   ];
   return (
-    <section id="weather-numbers-card" class="pels-surface-card budget-redesign-card weather-card">
-      <MdElevation aria-hidden="true" />
+    <Card id="weather-numbers-card" class="budget-redesign-card weather-card">
       <h3 class="plan-card__title">{WEATHER_NUMBERS_TITLE}</h3>
       <div class="budget-settings-list budget-settings-list--compact">
         {rows.map((row) => (
@@ -414,7 +412,7 @@ const NumbersCard = ({ readout, fit }: { readout: WeatherAdvisorReadoutPayload; 
           <p class="pels-card-supporting">{composeHeatLossDetail(fit.heatLossWPerK)}</p>
         )}
       </details>
-    </section>
+    </Card>
   );
 };
 
@@ -422,8 +420,7 @@ const ScatterCard = ({ readout }: { readout: WeatherAdvisorReadoutPayload }) => 
   const learning = readout.state === 'learning';
   const uncorrelated = readout.fit?.model === 'uncorrelated';
   return (
-    <section id="weather-scatter-card" class="pels-surface-card budget-redesign-card weather-card">
-      <MdElevation aria-hidden="true" />
+    <Card id="weather-scatter-card" class="budget-redesign-card weather-card">
       <h3 class="plan-card__title">{WEATHER_SCATTER_TITLE}</h3>
       <p class="pels-card-supporting">
         {learning ? WEATHER_SCATTER_SUBTITLE_LEARNING : WEATHER_SCATTER_SUBTITLE}
@@ -460,7 +457,7 @@ const ScatterCard = ({ readout }: { readout: WeatherAdvisorReadoutPayload }) => 
           tomorrowTempC={readout.prediction?.tempMeanC ?? null}
         />
       )}
-    </section>
+    </Card>
   );
 };
 
@@ -471,15 +468,14 @@ const learningStuckLine = (reading: WeatherDeviceReading | undefined): string | 
 };
 
 const DeviceFooter = ({ readout }: { readout: WeatherAdvisorReadoutPayload }) => (
-  <section id="weather-device-footer" class="pels-surface-card budget-redesign-card weather-card weather-device-footer">
-    <MdElevation aria-hidden="true" />
+  <Card id="weather-device-footer" class="budget-redesign-card weather-card weather-device-footer">
     <p class="pels-card-supporting">
       {composeDeviceFooter(readout.settings, readout.outdoorReading, readout.forecastStatus === 'forecast')}
     </p>
     <MdTextButton id="weather-change-in-settings" data-settings-target="weather">
       {WEATHER_BUTTON_CHANGE_IN_SETTINGS}
     </MdTextButton>
-  </section>
+  </Card>
 );
 
 /** Detail surface (`localView === 'weather'`): summary → numbers → scatter → devices. */

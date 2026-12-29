@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { CloseIcon, WarningIcon } from './icons.tsx';
-import { AwcButton, AwcIconButton } from './components/AwcButton.tsx';
+import { MdIconButton, MdTextButton } from './materialWebJSX.tsx';
 import { OverviewCardDialog } from './components/OverviewCardDialog.tsx';
 
 type OverviewDeviceWarningProps = {
@@ -28,9 +28,9 @@ export const OverviewDeviceWarningIcon = ({
         <>
           <div slot="headline" class="plan-card__control-warning-headline">
             <span class="plan-card__control-warning-title">{title}</span>
-            <AwcIconButton class="plan-card__control-warning-close" aria-label="Close" onClick={() => close()}>
+            <MdIconButton type="button" class="plan-card__control-warning-close" aria-label="Close" onClick={() => close()}>
               <CloseIcon />
-            </AwcIconButton>
+            </MdIconButton>
           </div>
           <div slot="content">
             <p class="plan-card__control-warning-body">{body}</p>
@@ -42,14 +42,14 @@ export const OverviewDeviceWarningIcon = ({
           </div>
           <div slot="actions">
             {acknowledgement && (
-              <AwcButton variant="text" disabled={busy || !onDismiss} onClick={hide}>
+              <MdTextButton type="button" disabled={busy || !onDismiss} onClick={hide}>
                 {busy ? 'Hiding…' : 'Hide warning'}
-              </AwcButton>
+              </MdTextButton>
             )}
-            <AwcButton variant="text" onClick={() => {
+            <MdTextButton type="button" onClick={() => {
               close('navigate');
               onOpenDevice();
-            }}>Open device</AwcButton>
+            }}>Open device</MdTextButton>
           </div>
         </>
       )}

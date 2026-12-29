@@ -1,7 +1,7 @@
 import { Chip } from './components/Chip.tsx';
 import { chipToneForOutcome } from './components/chipTone.ts';
 import { render, type ComponentChildren } from 'preact';
-import { MdElevation, MdFilledTonalButton, MdRipple, MdTextButton } from './materialWebJSX.tsx';
+import { MdFilledTonalButton, MdRipple, MdTextButton } from './materialWebJSX.tsx';
 import { ChevronRightIcon } from './icons.tsx';
 import {
   SMART_TASK_CREATE_PAGE_COPY,
@@ -175,7 +175,6 @@ const Card = ({ card }: { card: DeadlinesListCard }) => {
   const readyByStatusWord = resolveSmartTaskListReadyByStatusWord(card.statusId);
   return (
     <a class="pels-surface-card deadline-list-card clickable" href={card.href} data-device-id={card.deviceId} data-interactive>
-      <MdElevation aria-hidden="true" />
       <MdRipple aria-hidden="true" />
       <div class="deadline-list-card__header">
         <h3 class="deadline-list-card__title pels-text-card-title">{formatDisplayDeviceName(card.deviceName)}</h3>
@@ -187,10 +186,10 @@ const Card = ({ card }: { card: DeadlinesListCard }) => {
           {/* Type chip = quiet outline (structural category); status chip =
               tonal fill (the state). Distinct grammars so "Temperature" and
               "On track" never read as one grey pair. */}
-          <span class="plan-chip plan-chip--outline">{labels.kindChipLabel}</span>
+          <Chip tone="outline">{labels.kindChipLabel}</Chip>
           <StatusChip statusId={card.statusId} />
           {confidenceLabel !== null && (
-            <span class="plan-chip plan-chip--muted">{confidenceLabel}</span>
+            <Chip tone="muted">{confidenceLabel}</Chip>
           )}
         </div>
       </div>

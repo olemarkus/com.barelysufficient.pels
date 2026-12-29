@@ -1,10 +1,10 @@
+import { Card } from './components/Card.tsx';
 import { chipToneForOutcome } from './components/chipTone.ts';
 import { Chip } from './components/Chip.tsx';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useLayoutEffect, useState } from 'preact/hooks';
 import {
   MdDecimalField,
-  MdElevation,
   MdFilledButton,
   MdOutlinedButton,
   MdSwitch,
@@ -506,8 +506,7 @@ const BudgetChartCard = ({
   // unit (a TOTAL is never labelled "kr/kWh"), never a hardcoded currency.
   const moneyUnitLabel = priceRateLabelToAmountUnit(chart.costDisplay.unit).trim() || 'kr';
   return (
-    <section class="pels-surface-card budget-redesign-card budget-chart-card">
-      <MdElevation aria-hidden="true" />
+    <Card class="budget-redesign-card budget-chart-card">
       <div class="budget-card-header">
         <div>
           <h3 id="budget-redesign-chart-title" class="plan-card__title">{chart.chartTitle}</h3>
@@ -550,7 +549,7 @@ const BudgetChartCard = ({
       {chart.caveat !== null && (
         <p class="pels-card-supporting budget-chart-caveat">{chart.caveat}</p>
       )}
-    </section>
+    </Card>
   );
 };
 
@@ -564,8 +563,7 @@ const BudgetChartCard = ({
 const BudgetConfidenceCard = ({ confidence }: { confidence: BudgetConfidenceData }) => {
   if (!confidence) return null;
   return (
-    <section class="pels-surface-card budget-redesign-card budget-confidence-card">
-      <MdElevation aria-hidden="true" />
+    <Card class="budget-redesign-card budget-confidence-card">
       <details class="budget-confidence-card__details">
         {/* Title row collapses the expander affordance + level + percent onto a
             single line so the card occupies one row of vertical chrome at rest. */}
@@ -590,7 +588,7 @@ const BudgetConfidenceCard = ({ confidence }: { confidence: BudgetConfidenceData
           </div>
         )}
       </details>
-    </section>
+    </Card>
   );
 };
 
@@ -779,8 +777,7 @@ const BudgetAdjustView = ({
 
   return (
     <div id="budget-redesign-adjust-view" class="budget-redesign-view">
-      <section class="pels-surface-card budget-redesign-card">
-        <MdElevation aria-hidden="true" />
+      <Card class="budget-redesign-card">
         <h3 class="plan-card__title">Daily energy</h3>
         <div class="budget-settings-list">
           <div class="budget-setting-row budget-setting-row--editable">
@@ -830,7 +827,7 @@ const BudgetAdjustView = ({
             />
           </div>
         </div>
-      </section>
+      </Card>
 
       <details class="pels-surface-card budget-redesign-card budget-planning-behavior" open>
         <summary class="budget-planning-behavior__summary">
@@ -839,7 +836,6 @@ const BudgetAdjustView = ({
             <small class="section-hint">{`${reserveValueText} · ${flexibilityValueText}`}</small>
           </span>
         </summary>
-        <MdElevation aria-hidden="true" />
         <div class="budget-settings-list">
           <div class="budget-setting-row budget-setting-row--stacked" id="budget-redesign-controlled-weight">
             <span>
@@ -876,11 +872,10 @@ const BudgetAdjustView = ({
       </details>
 
       {status === 'pending' && candidate && (
-        <section
+        <Card
           id="budget-redesign-comparison"
-          class="pels-surface-card budget-redesign-card budget-redesign-comparison"
+          class="budget-redesign-card budget-redesign-comparison"
         >
-          <MdElevation aria-hidden="true" />
           <div class="budget-card-header">
             <div>
               <h3 class="plan-card__title">Compare with current</h3>
@@ -939,7 +934,7 @@ const BudgetAdjustView = ({
               testId="budget-comparison-chart-preview"
             />
           )}
-        </section>
+        </Card>
       )}
 
       {status !== 'clean' && (
@@ -974,8 +969,7 @@ const BudgetAdjustView = ({
         </div>
       )}
 
-      <section class="pels-surface-card budget-redesign-card">
-        <MdElevation aria-hidden="true" />
+      <Card class="budget-redesign-card">
         <div class="budget-card-header">
           <div>
             <h3 class="plan-card__title">Current limits</h3>
@@ -1016,7 +1010,7 @@ const BudgetAdjustView = ({
             {mainFuseSize !== null ? <SettingRow label="Main fuse" value={mainFuseSize} /> : null}
           </div>
         ) : null}
-      </section>
+      </Card>
     </div>
   );
 };

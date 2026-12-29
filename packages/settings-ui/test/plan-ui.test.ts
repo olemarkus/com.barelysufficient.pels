@@ -1150,7 +1150,7 @@ describe('Redesign plan UI', () => {
   
       const card = getFirstPlanCard();
       expect(
-        card?.querySelectorAll(':scope > *:not(md-elevation):not(md-ripple)'),
+        card?.querySelectorAll(':scope > *:not(md-ripple)'),
       ).toHaveLength(3);
       // With no cooldown running, the header no longer repeats the state word
       // as a chip — the state word lives in the below-title state row only.

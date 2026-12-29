@@ -1,11 +1,12 @@
+import { Chip } from './components/Chip.tsx';
+import { SettingsSwitchRow } from './components/SettingsSwitchRow.tsx';
 import { resolveSetupGuidance, type SetupGuidance } from '../setupGuidance.ts';
 import type { SetupDevice } from '../setupJobs.ts';
 import type { DeviceDetailFocus } from '../cardActivation.ts';
 import { nextSetupStep, type SetupPath } from '../setupPathModel.ts';
 import type { SolarSetupAction } from '../setupDevices.ts';
 import { CHARGING_BREAKS_HINT, CHARGING_BREAKS_LABEL } from '../chargingBreaksRecommendation.ts';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { MdSwitchElement } from '../dom.ts';
+import { useState } from 'preact/hooks';
 import type { SetupGoalChoices } from '../setupGoals.ts';
 import type { SetupBatteryGoal } from '../setupBatteryPlan.ts';
 import { setupPriorityReviewNote, type SetupPriorityFraming } from '../setupPriorityStep.ts';
@@ -52,24 +53,17 @@ const switchRowClass = (locked: boolean): string => (
 const ChargingBreaksSwitch = ({ device, onChange }: {
   device: SetupDeviceChoice;
   onChange: SetupDevicePickerProps['onChargingBreaks'];
-}) => {
-  const selected = device.chargingBreaks === true;
-  // Every draw shows the stored choice: after a failed write the prop is unchanged, so
-  // Preact would leave the switch where the owner flipped it.
-  const toggle = useRef<MdSwitchElement>(null);
-  useLayoutEffect(() => {
-    if (toggle.current) toggle.current.selected = selected;
-  });
-  return <label class={switchRowClass(device.busy)}>
-    <MdSwitch ref={toggle} selected={selected} disabled={device.busy}
-      aria-label={`${CHARGING_BREAKS_LABEL} for ${device.name}`}
-      onChange={(event: Event) => onChange(device.id, readSwitchSelected(event))} />
-    <span class="md-switch-row__content">
-      <span class="md-switch-row__label pels-text-settings-label">{CHARGING_BREAKS_LABEL}</span>
-      <small class="field__hint">{CHARGING_BREAKS_HINT}</small>
-    </span>
-  </label>;
-};
+}) => (
+  <SettingsSwitchRow
+    class={device.busy ? 'md-switch-row--disabled' : undefined}
+    label={CHARGING_BREAKS_LABEL}
+    aria-label={`${CHARGING_BREAKS_LABEL} for ${device.name}`}
+    hint={CHARGING_BREAKS_HINT}
+    selected={device.chargingBreaks === true}
+    disabled={device.busy}
+    onChange={(selected) => onChange(device.id, selected)}
+  />
+);
 
 export const SetupDevicePicker = (props: SetupDevicePickerProps) => (
   <div class="setup-journey__devices">
@@ -359,7 +353,7 @@ export const SetupJourneyHeader = (props: SetupJourneyHeaderProps) => (
   <section class="pels-surface-card setup-journey" aria-label="Setup progress">
     <div class="setup-recommendation-card__header">
       <h3 class="plan-card__title">{props.title}</h3>
-      {props.progress !== null && <span class="plan-chip plan-chip--muted">{props.progress}</span>}
+      {props.progress !== null && <Chip tone="muted">{props.progress}</Chip>}
     </div>
     {props.detail && <p class="pels-card-supporting">{props.detail}</p>}
     {props.mainFuseOffer && <p class="pels-card-supporting" data-setup-main-fuse-offer>{props.mainFuseOffer.text}</p>}

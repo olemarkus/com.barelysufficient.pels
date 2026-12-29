@@ -1,5 +1,6 @@
 import { chipToneForOutcome } from './components/chipTone.ts';
 import { Chip } from './components/Chip.tsx';
+import { SettingsSwitchRow } from './components/SettingsSwitchRow.tsx';
 import { render } from 'preact';
 import {
   composeHomeLimitsSimulationNotice,
@@ -23,7 +24,7 @@ import {
   type HomeLimitsStatus,
 } from '../homeLimitsStatus.ts';
 import { composeHomeScopedTitle } from '../homeScopeCopy.ts';
-import { MdFilledSelect, MdSelectOption, MdSwitch, readSwitchSelected } from './materialWebJSX.tsx';
+import { MdFilledSelect, MdSelectOption } from './materialWebJSX.tsx';
 import type { CapacityPeriodMinutes } from '../../../../contracts/src/capacitySettings.ts';
 import type { SettingsUiCapacityPeak } from '../../../../contracts/src/settingsUi/power.ts';
 import { capacityPeakNote, formatCapacityPeak } from '../capacityPeakRead.ts';
@@ -168,19 +169,15 @@ const CapFields = ({ editor }: { editor: HomeLimitsEditorView }) => (
       </div>
     )}
     {editor.periodMinutes === 15 && (
-      <label class="md-switch-row" id="home-limits-follow-month-peak-row">
-        <MdSwitch
-          id="home-limits-follow-month-peak"
-          aria-label={FOLLOW_MONTH_PEAK_LABEL}
-          {...(editor.followMonthPeak ? { selected: true } : {})}
-          {...(editor.followMonthPeakBusy ? { disabled: true } : {})}
-          onChange={(event: Event) => editor.onFollowMonthPeakToggle(readSwitchSelected(event))}
-        />
-        <span class="md-switch-row__content">
-          <span class="md-switch-row__label pels-text-settings-label">{FOLLOW_MONTH_PEAK_LABEL}</span>
-          <small class="field__hint">{FOLLOW_MONTH_PEAK_HINT}</small>
-        </span>
-      </label>
+      <SettingsSwitchRow
+        rowId="home-limits-follow-month-peak-row"
+        id="home-limits-follow-month-peak"
+        label={FOLLOW_MONTH_PEAK_LABEL}
+        hint={FOLLOW_MONTH_PEAK_HINT}
+        selected={editor.followMonthPeak}
+        disabled={editor.followMonthPeakBusy}
+        onChange={editor.onFollowMonthPeakToggle}
+      />
     )}
   </section>
 );
@@ -191,19 +188,15 @@ const CapFields = ({ editor }: { editor: HomeLimitsEditorView }) => (
 // can't race the first or be lost (the controller serialises the write).
 const SimulationCard = ({ editor }: { editor: HomeLimitsEditorView }) => (
   <section class="settings-form-card home-limits__simulation">
-    <label class="md-switch-row" id="home-limits-simulation-row">
-      <MdSwitch
-        id="home-limits-simulation-switch"
-        aria-label={HOME_LIMITS_CONTROL_LABEL}
-        {...(!editor.dryRun ? { selected: true } : {})}
-        {...(editor.controlBusy ? { disabled: true } : {})}
-        onChange={(event: Event) => editor.onControlToggle(readSwitchSelected(event))}
-      />
-      <span class="md-switch-row__content">
-        <span class="md-switch-row__label pels-text-settings-label">{HOME_LIMITS_CONTROL_LABEL}</span>
-        <small class="field__hint">{HOME_LIMITS_CONTROL_HINT}</small>
-      </span>
-    </label>
+    <SettingsSwitchRow
+      rowId="home-limits-simulation-row"
+      id="home-limits-simulation-switch"
+      label={HOME_LIMITS_CONTROL_LABEL}
+      hint={HOME_LIMITS_CONTROL_HINT}
+      selected={!editor.dryRun}
+      disabled={editor.controlBusy}
+      onChange={editor.onControlToggle}
+    />
     {editor.dryRun && (
       <div class="pels-notice-warning home-limits__sim-notice" id="home-limits-sim-notice">
         {composeHomeLimitsSimulationNotice(editor.areaName)}

@@ -1,5 +1,6 @@
 import { render } from 'preact';
 import type { WeatherDeviceReading } from '../../../../contracts/src/weatherAdvisorTypes.ts';
+import { SettingsSwitchRow } from './components/SettingsSwitchRow.tsx';
 import { MdSwitch, readSwitchSelected } from './materialWebJSX.tsx';
 import {
   composeLastAutoApply,
@@ -105,25 +106,6 @@ const DevicePicker = ({ id, label, hint, value, devices, devicesLoaded, reading,
   );
 };
 
-/** Master on/off row — the feature gate. Always rendered (off ⇒ the only row). */
-const MasterSwitch = ({ enabled, onEnabledChange }: {
-  enabled: boolean;
-  onEnabledChange: (enabled: boolean) => void;
-}) => (
-  <label class="md-switch-row settings-form-card" id="weather-enable-row">
-    <MdSwitch
-      id="weather-enable-switch"
-      aria-label={WEATHER_ENABLE_LABEL}
-      {...(enabled ? { selected: true } : {})}
-      onChange={(event: Event) => onEnabledChange(readSwitchSelected(event))}
-    />
-    <span class="md-switch-row__content">
-      <span class="md-switch-row__label pels-text-settings-label">{WEATHER_ENABLE_LABEL}</span>
-      <small class="field__hint">{WEATHER_ENABLE_SUPPORTING}</small>
-    </span>
-  </label>
-);
-
 const DevicePickers = ({ pickers }: { pickers: WeatherPickersProps }) => (
   <section id="weather-insight-settings" class="settings-form-card weather-settings-section">
     {pickers.devicesLoaded && pickers.devices.length === 0
@@ -185,7 +167,15 @@ const DisabledPitch = () => (
 // pickers depending on whether the feature is on.
 const WeatherSettingsSectionView = (props: WeatherSettingsSectionProps) => (
   <div id="weather-insight-settings-body" class="settings-detail-panel">
-    <MasterSwitch enabled={props.enabled} onEnabledChange={props.onEnabledChange} />
+    <SettingsSwitchRow
+      class="settings-form-card"
+      rowId="weather-enable-row"
+      id="weather-enable-switch"
+      label={WEATHER_ENABLE_LABEL}
+      hint={WEATHER_ENABLE_SUPPORTING}
+      selected={props.enabled}
+      onChange={props.onEnabledChange}
+    />
     {props.enabled && props.pickers !== null
       ? (
         <>
