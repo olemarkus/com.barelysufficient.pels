@@ -15,10 +15,8 @@ import {
 } from './planCardReasonLine';
 import { formatDeviceReasonUserFacing, PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
 import { resolveFairnessHoldCardLine, resolveSteppedStatusLine, resolveSteppedLevelFact,
-  resolveObservedEvDisplayKind, resolveSteppedTemperatureText } from './planSteppedCardText';
-import {
-  EV_CHARGING_STATE_LABELS,
-  resolveSteppedEvExceptionLabel,
+  resolveObservedEvDisplayKind, resolveSteppedTemperatureText, resolveCarLimitFact } from './planSteppedCardText';
+import { EV_CHARGING_STATE_LABELS, resolveSteppedEvExceptionLabel,
 } from '../../packages/shared-domain/src/evChargingStateLabel';
 import {
   resolveTemperatureLine, resolveTemperatureReasonLine, resolveBinarySurplusReasonLine,
@@ -35,7 +33,7 @@ import { resolveLastResortHoldLine } from './lastResortCardLine';
 import {
   resolveBatteryTargetReason, resolveCarConfirmationOffer, resolveCarIdentificationReason,
   resolveCarDrawsBelowOfferReason, resolveCarNotTakingPowerReason, resolveControlFailureReason,
-  resolveOwnerActionTone, resolvePhaseSettingOffer,
+  resolveOwnerActionTone, resolvePhaseSettingOffer, withCarLimitReason,
 } from './deviceStatusReasonOffers';
 import { resolveMeteringSocketReason } from './meteringSocketReason';
 import { isSmartTaskHoldReason } from '../planContract/planDecisionSemantics';
@@ -56,6 +54,10 @@ export const LAST_RESORT_MAXIMUM_REASON_TEXT = 'No power reading. Set a Maximum 
 function resolveBaseKind(device: DeviceStatusInput): PlanStateKind {
   if (!hasDeviceControl(device)) return 'manual';
   if (!device.execution.available) return 'unavailable';
+  return device.reason.code === PLAN_REASON_CODES.carLimitReached ? 'idle' : resolveControlledKind(device);
+}
+
+function resolveControlledKind(device: DeviceStatusInput): PlanStateKind {
   // A running stepped device PELS keeps below its top step for lack of room is
   // held for as long as it waits, though the plan keeps it (`steppedStepUpHold`).
   if (device.plannedState === 'shed' || device.steppedStepUpHold === true) return 'held';
@@ -585,7 +587,8 @@ function observedOnlyStatus(device: DeviceStatusInput): DeviceStatus {
 }
 
 /** Presentation consumes executor conclusions; it never resolves control axes. */
-export function buildDeviceStatus(device: DeviceStatusInput, dryRun: boolean, nowMs: number): DeviceStatus {
+export function buildDeviceStatus(source: DeviceStatusInput, dryRun: boolean, nowMs: number): DeviceStatus {
+  const device = withCarLimitReason(source);
   const adapterStatus = buildUnavailableAdapterStatus(device);
   if (adapterStatus) return adapterStatus;
   if (device.observing) return observedOnlyStatus(device);
@@ -608,12 +611,11 @@ export function buildDeviceStatus(device: DeviceStatusInput, dryRun: boolean, no
   return {
     cardKind, kind, tone: displayStateTone(kind), label,
     ...resolvePower(device, limited, dryRun, previousPower),
-    factText: resolveFactText(presented, kind, kind === 'held' && resolvePhysicalStepId(device) !== null),
-    reading: resolveReading(presented),
+    factText: resolveCarLimitFact(presented) ?? resolveFactText(presented, kind,
+      kind === 'held' && resolvePhysicalStepId(device) !== null), reading: resolveReading(presented),
     ...optionalTargetDetail(resolveTargetDetail(presented, dryRun)),
     reason: withManualTemperatureHoldReason(device, reason, dryRun),
-    rail: resolveRail(device),
-    limited, wouldLimit: dryRun && limited,
+    rail: resolveRail(device), limited, wouldLimit: dryRun && limited,
     canEaseOff: device.controllable && (kind === 'active' || (limited && !powerPredatesSwitchOff && (draw ?? 0) > 0)),
     controlOffDrawing: isControlOffDrawing(device),
     holdCause: resolveHoldCause(device),

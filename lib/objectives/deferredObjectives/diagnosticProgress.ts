@@ -44,7 +44,8 @@ import type {
   DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { DeliveredEnergyReader } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
-import { resolveEvChargeLevel, resolveEvChargeStop, resolveEvRemainingPercent } from './evChargeTowardTarget';
+import { resolveEvChargeStop } from '../../../packages/shared-domain/src/chargeTargetReached';
+import { resolveEvChargeLevel, resolveEvRemainingPercent } from './evChargeTowardTarget';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import type { DeferredObjectiveProgressResolution } from './types';
 
@@ -74,7 +75,7 @@ export const resolveReachableTargetValue = (
 ): number => {
   if (objective.kind === 'temperature') return objective.targetTemperatureC;
   if (objective.kind === 'energy') return objective.targetEnergyKWh;
-  return resolveEvChargeStop(device, objective.targetPercent).percent;
+  return resolveEvChargeStop(device?.stateOfCharge?.level, objective.targetPercent).percent;
 };
 
 /**

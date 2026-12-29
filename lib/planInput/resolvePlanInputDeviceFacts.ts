@@ -197,7 +197,7 @@ const resolveSessionHigh = (
   source: PlanInputProjectionSource,
   device: ToPlanDeviceInput,
 ): Pick<ResolvedPlanInputFacts, 'stateOfChargeSessionHighPercent'> => {
-  const percent = device.isEvCharger ? source.readStateOfChargeSessionHigh(device.id) : undefined;
+  const percent = device.isEvCharger ? source.readChargeSession(device.id)?.highPercent : undefined;
   return percent === undefined ? {} : { stateOfChargeSessionHighPercent: percent };
 };
 

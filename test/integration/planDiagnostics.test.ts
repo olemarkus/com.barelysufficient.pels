@@ -529,6 +529,7 @@ describe('plan diagnostics observations', () => {
     { kind: 'target_reached', targetPercent: 80 },
     // A 100% target never holds the charger, but the car is at it all the same.
     { kind: 'at_full_target', targetPercent: 80 },
+    { kind: 'car_limit_reached', limitPercent: 70, targetPercent: 80 },
   ] as const)('keeps a charger at its target ($kind) eligible but not held below it, so an episode clears', (hold) => {
     const observation = buildChargerObservation(hold, 'shed');
 
@@ -542,6 +543,8 @@ describe('plan diagnostics observations', () => {
   it.each([
     [{ kind: 'level_unknown' } as const, 'battery_level_unknown'],
     [{ kind: 'no_target' } as const, 'no_battery_target'],
+    // A known car limit does not start measuring a charger whose setting is off.
+    [{ kind: 'car_limit_reached', limitPercent: 80, targetPercent: null } as const, 'no_battery_target'],
     [{ kind: 'none' } as const, 'no_target'],
   ])('says why a limited charger (%o) is not measured', (chargeTargetHold, heldBackScope) => {
     const observation = buildChargerObservation(chargeTargetHold, 'shed');

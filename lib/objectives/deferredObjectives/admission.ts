@@ -1,6 +1,8 @@
 import { everydayChargeTarget, taskAddsDemand } from '../../../packages/shared-domain/src/everydayTarget';
 import type { HomeOperatingMode } from '../../../packages/contracts/src/homeOperatingMode';
-import type { HeldChargeTarget, PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
+import type {
+  ChargeTargetHold, HeldChargeTarget, PlanInputDevice,
+} from '../../../packages/planner-types/src/planInputDevice';
 import type {
   DeferredDeviceDecision, DeferredHoldCause,
 } from '../../../packages/planner-types/src/deferredDecoration';
@@ -93,17 +95,30 @@ export const buildBatteryDischargePause = (device: PlanInputDevice): DeferredAdm
   releaseIntent: resolveBatteryPauseRelease(device),
 });
 
+/**
+ * A charging-installation member with no work left (its target, or a limit its
+ * car reports below it) is held off and gives up its share of the installation's
+ * current. A car at its limit has not met the task, so its hold names that
+ * limit, never a task that is done.
+ */
+const resolveFinishedMemberDecision = (
+  { completion, requestedTarget: targetPercent }: TaskEvaluation, device: PlanInputDevice,
+): DeferredAdmissionDecision => {
+  if (completion.kind === 'device_stopped' && completion.stop.kind === 'reported_limit') {
+    const hold = { kind: 'car_limit_reached' as const, limitPercent: completion.stop.limit, targetPercent };
+    return { kind: 'hold_charge_target', budgetExempt: false, hold };
+  }
+  const releaseIntent = resolveReleaseIntent(true, device);
+  return { kind: 'idle', budgetExempt: false, holdCause: 'task_done', ...(releaseIntent ? { releaseIntent } : {}) };
+};
+
 const resolveDecision = (
   evaluation: TaskEvaluation,
   device: PlanInputDevice | undefined,
   everyday: EverydayControl,
 ): DeferredAdmissionDecision => {
-  // A charging-installation member with no work left (its target, or a limit
-  // its car reports below it) is held off and gives up its share of the
-  // installation's current.
   if (device?.controlAdapter?.chargingInstallation && resolveTaskRemainingWork(evaluation.completion) === 'none') {
-    const releaseIntent = resolveReleaseIntent(true, device);
-    return { kind: 'idle', budgetExempt: false, holdCause: 'task_done', ...(releaseIntent ? { releaseIntent } : {}) };
+    return resolveFinishedMemberDecision(evaluation, device);
   }
   if (evaluation.planning.kind === 'inactive') return { kind: 'inactive', budgetExempt: false };
   if (evaluation.planning.kind === 'awaiting_plan') {
@@ -135,6 +150,17 @@ const resolveDecision = (
   return resolveAllocatedDecision(evaluation, evaluation.planning.plan, device, everyday);
 };
 
+/** The charger's own setting, as its standing hold was measured against it; null with none. */
+const readStandingChargeTarget = (hold: ChargeTargetHold): number | null => (
+  hold.kind === 'below_target' || hold.kind === 'target_reached' || hold.kind === 'car_limit_reached'
+    ? hold.targetPercent : null
+);
+
+/** The car is where its charger stops: at the charger's setting, or at its own reported limit. */
+const isAtChargeStop = (hold: ChargeTargetHold): boolean => (
+  hold.kind === 'target_reached' || hold.kind === 'car_limit_reached'
+);
+
 export type EverydayControl = (evaluation: TaskEvaluation, device: EverydayControlDevice) => boolean;
 
 /** Read the standing posture before a task can lend authority or set its own target. */
@@ -146,8 +172,9 @@ export function createEverydayControl(
       || device.startPolicyInForce !== 'unrestricted') return false;
     if (targetControl.kind === 'temperature') return taskAddsModeDemand(device, requestedTarget);
     const hold = device.chargeTargetHold;
-    return targetControl.kind === 'ev_soc' && (hold.kind === 'below_target' || hold.kind === 'target_reached')
-      && taskAddsDemand(everydayChargeTarget(hold), requestedTarget);
+    if (targetControl.kind !== 'ev_soc') return false;
+    const targetPercent = readStandingChargeTarget(hold);
+    return targetPercent !== null && taskAddsDemand(everydayChargeTarget({ targetPercent }), requestedTarget);
   };
 }
 
@@ -177,7 +204,7 @@ export function createDrawsBetweenBookings(
     const device = byId.get(evaluation.deviceId);
     const { planning } = evaluation;
     return device !== undefined && planning.kind === 'allocated'
-      && device.chargeTargetHold.kind !== 'target_reached' && !followsSurplusWhileWaiting(device)
+      && !isAtChargeStop(device.chargeTargetHold) && !followsSurplusWhileWaiting(device)
       && leavesUnbookedPeriods(evaluation, planning.plan, device, everyday);
   };
 }
@@ -448,7 +475,7 @@ const resolveHourClaims = (
     // hold. The producer's answer, read directly, for the boundary reason
     // above (`resolveHeldChargeTarget`, `lib/plan/shedding/chargeTargetHold.ts`).
     liftsChargeTargetHold: planned
-      && (device.chargeTargetHold.kind === 'target_reached' || device.chargeTargetHold.kind === 'awaiting_level'),
+      && (isAtChargeStop(device.chargeTargetHold) || device.chargeTargetHold.kind === 'awaiting_level'),
   };
 };
 
@@ -464,17 +491,23 @@ const decoratePlanningWait = (device: PlanInputDevice, override: boolean): PlanI
   ...device,
   ...overrideCommandAuthority(device, override),
   waitingForTaskPlan: true,
-  ...(device.currentState === 'on' && device.chargeTargetHold.kind === 'target_reached'
+  ...(device.currentState === 'on' && isAtChargeStop(device.chargeTargetHold)
     ? { chargeTargetHoldLifted: true as const } : {}),
   ...(device.startPolicyInForce === 'pels_only' && device.currentState === 'on'
     ? { startPolicyHoldLifted: true as const } : {}),
 });
 
+// A car already held at its own limit keeps that hold: at a goal equal to the
+// limit both are true, and the card says the same before and after the task ends.
 const decorateChargeTargetHold = (
   device: PlanInputDevice, hold: HeldChargeTarget, override: boolean,
 ): PlanInputDevice => (
   device.control.commandAuthority || override
-    ? { ...device, ...overrideCommandAuthority(device, override), chargeTargetHold: hold }
+    ? {
+      ...device,
+      ...overrideCommandAuthority(device, override),
+      chargeTargetHold: device.chargeTargetHold.kind === 'car_limit_reached' ? device.chargeTargetHold : hold,
+    }
     : device
 );
 

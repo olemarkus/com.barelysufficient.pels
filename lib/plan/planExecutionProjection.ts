@@ -189,6 +189,7 @@ const isPostureHoldShed = (planDevice: PlanDevice): boolean => (
   planDevice.reason?.code === PLAN_REASON_CODES.awaitingSolarSurplus
   || planDevice.reason?.code === PLAN_REASON_CODES.awaitingPelsStart
   || planDevice.reason?.code === PLAN_REASON_CODES.chargeTargetReached
+  || planDevice.reason?.code === PLAN_REASON_CODES.carLimitReached
   || planDevice.reason?.code === PLAN_REASON_CODES.carCurrentRangeUnavailable
   || planDevice.reason?.code === PLAN_REASON_CODES.awaitingBatteryLevel
   || planDevice.nonCapacityHoldShed === true

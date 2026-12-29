@@ -301,13 +301,18 @@ export const PLAN_REASON_CODE_DESCRIPTORS = {
     starvation: { paused: 'awaiting_pels_start' },
     classes: ['blocksDeferredRestore'],
   },
-  // The charge target's two reasons have the start-policy lifecycle (`shed` while
+  // The charge target's three reasons have the start-policy lifecycle (`shed` while
   // the charger runs, `inactive` once it is off) and pair with the hold
   // `buildBasePlanDevice` stamps from `resolveHeldChargeTarget`. Only a `planned`
   // decision lifts them, and that lift removes the reason before the plan is
   // built, so a deferred restore under either would come from a task that is not
   // driving the charger.
   [PLAN_REASON_CODES.chargeTargetReached]: {
+    plannedStates: ['shed', 'inactive'], postureFlags: ['chargeTargetHeld'],
+    starvation: 'none',
+    classes: ['blocksDeferredRestore'],
+  },
+  [PLAN_REASON_CODES.carLimitReached]: {
     plannedStates: ['shed', 'inactive'], postureFlags: ['chargeTargetHeld'],
     starvation: 'none',
     classes: ['blocksDeferredRestore'],

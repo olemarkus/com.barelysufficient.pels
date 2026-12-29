@@ -240,9 +240,15 @@ export const applySatisfiedTaskControl = (
     ...diagnostic,
     evaluation: {
       ...diagnostic.evaluation,
-      // The level the task was met at: the car's lower charge limit when it capped the task.
       targetControl: {
-        kind: 'battery_hold', hold: { kind: 'target_reached', targetPercent: diagnostic.reachableTargetValue },
+        kind: 'battery_hold',
+        // What stopped the car: its own lower charge limit when it capped the task, else the goal.
+        hold: diagnostic.reachableTargetValue < objective.targetPercent
+          ? {
+            kind: 'car_limit_reached',
+            limitPercent: diagnostic.reachableTargetValue, targetPercent: objective.targetPercent,
+          }
+          : { kind: 'target_reached', targetPercent: objective.targetPercent },
       },
     },
   };

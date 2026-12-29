@@ -3,7 +3,9 @@ import {
   isSteppedLoadOffStep,
 } from '../../../packages/shared-domain/src/deviceControlProfiles';
 import { PLAN_REASON_CODES, type DeviceReason } from '../../../packages/shared-domain/src/planReasonSemantics';
-import { resolveCommandabilityDetail } from '../../../packages/shared-domain/src/commandableNowReason';
+import {
+  EV_BLOCK_REASON_CODES, resolveCommandabilityDetail,
+} from '../../../packages/shared-domain/src/commandableNowReason';
 import { isWaitingAfterRefusal, isWaitingToRetryCommand } from '../admission/binaryCommandReachability';
 import type {
   DevicePlanDevice, MeteredDevicePlanDevice, MeteredKind, ShedBehavior, SteppedPlanDevice,
@@ -270,6 +272,18 @@ export function getOnDevices(
   ];
 }
 
+/**
+ * PELS holds this charger off at the car's own charge limit, and the charger
+ * reports only what follows from it: a car that ended its charge, or a session
+ * waiting for a start. Neither is what keeps it off, and the charger can move
+ * between them and `paused` while nothing changes.
+ */
+const isStoppedAtCarLimit = (dev: DevicePlanDevice): boolean => (
+  dev.chargeTargetHeld?.kind === 'car_limit_reached'
+  && (dev.commandabilityReason === EV_BLOCK_REASON_CODES.plugged_in_car_stopped
+    || dev.commandabilityReason === EV_BLOCK_REASON_CODES.plugged_in_waiting_for_charger)
+);
+
 export function getInactiveReason(dev: DevicePlanDevice): DeviceReason | null {
   // PELS sends a held device no turn-on, so a back-off underneath the hold is
   // not what keeps it off. Any other block, such as an unplugged car, is. The
@@ -280,7 +294,7 @@ export function getInactiveReason(dev: DevicePlanDevice): DeviceReason | null {
   const heldOff = dev.externalOffHoldActive === true || dev.deferredHoldActive === true
     || dev.chargeTargetHeld !== undefined;
   if (dev.commandableNow === false && !(heldOff && isWaitingToRetryCommand(dev))
-    && !isRunningAfterRefusedStop(dev)) {
+    && !isStoppedAtCarLimit(dev) && !isRunningAfterRefusedStop(dev)) {
     // The wording is derived from the same observed state the decision was made
     // from, at the surface that shows it — nothing carries a reason string.
     return { code: PLAN_REASON_CODES.inactive, detail: resolveCommandabilityDetail(dev) };
@@ -319,7 +333,9 @@ export function getInactiveReason(dev: DevicePlanDevice): DeviceReason | null {
   // here, a stepped charger read a bare "Off". Prod 2026-12-14: a car at 68%
   // with an 80% task read "Reached its battery target (40%)".
   if (dev.carCurrentRangeHeld === true) return { code: PLAN_REASON_CODES.carCurrentRangeUnavailable };
-  if (dev.deferredHoldActive === true) return null;
+  // A car at its own charge limit is the exception: no cheaper hour helps it, so
+  // the limit keeps the line during a task too.
+  if (dev.deferredHoldActive === true && dev.chargeTargetHeld?.kind !== 'car_limit_reached') return null;
   if (dev.chargeTargetHeld) return buildChargeTargetHoldReason(dev.chargeTargetHeld);
   if (dev.startPolicyHoldActive === true) {
     return { code: PLAN_REASON_CODES.awaitingPelsStart };

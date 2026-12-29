@@ -1,5 +1,5 @@
 import type { PlanInputDevice } from '../planTypes';
-import type { HeldChargeTarget } from '../../../packages/planner-types/src/planInputDevice';
+import type { ChargeTargetHold, HeldChargeTarget } from '../../../packages/planner-types/src/planInputDevice';
 import {
   PLAN_REASON_CODES,
   type DeviceReason,
@@ -35,7 +35,7 @@ import {
  * `PlanInputDevice.chargeTargetHoldLifted` is stamped by deferred admission on a
  * `planned` decision: the task booked this hour and may charge past the target.
  * While queued for replanning, an already-on charger keeps the lift for a
- * reached standing target only. A wait for a battery level still holds it.
+ * reached standing target or car limit only. A wait for a battery level still holds it.
  * `idle` and `inactive` decisions leave the hold in place. An active percentage
  * task supplies its own hold while its battery level is missing or its target
  * has been reached.
@@ -48,14 +48,16 @@ import {
  * at its target, so it is never starved either: starvation counts only a
  * `below_target` charger that capacity or budget keeps limited.
  *
- * Its two reasons are byte-stable: `chargeTargetReached` carries the owner's
- * target percent (configuration, which moves only when the owner edits it, and
- * a real transition when it does), `awaitingBatteryLevel` carries nothing.
+ * Its three reasons are byte-stable: `chargeTargetReached` carries the owner's
+ * target percent and `carLimitReached` the limit the car reports (configuration,
+ * which moves only when the owner edits it, and a real transition when it does),
+ * `awaitingBatteryLevel` carries nothing.
  *
  * Where both this hold and the start policy hold a charger, this reason wins the
  * card: it says what the device needs, where the start policy's says nothing.
  * Where the charger's own smart task holds it for a cheaper hour, the task's
- * reason wins instead: the car waits for the task, not for this target
+ * reason wins instead: the car waits for the task, not for this target. A car at
+ * its own limit keeps this reason, since no cheaper hour helps it
  * (`getInactiveReason`).
  */
 export type ChargeTargetHoldResult = {
@@ -87,12 +89,16 @@ export function resolveChargeTargetHold(
  * Reads no control posture: the producer already resolved a device without
  * standing authority to `none`.
  */
+const isHeldChargeTarget = (hold: ChargeTargetHold): hold is HeldChargeTarget => (
+  hold.kind === 'target_reached' || hold.kind === 'car_limit_reached' || hold.kind === 'awaiting_level'
+);
+
 // Admission derives the lift in the objectives layer. The planner consumes it
 // here because the two domains cannot import one another.
 export function resolveHeldChargeTarget(device: PlanInputDevice): HeldChargeTarget | null {
   const hold = device.chargeTargetHold;
   if (device.chargeTargetHoldLifted === true) return null;
-  return hold.kind === 'target_reached' || hold.kind === 'awaiting_level' ? hold : null;
+  return isHeldChargeTarget(hold) ? hold : null;
 }
 
 /** Is this device held off by its charge target RIGHT NOW? See {@link resolveHeldChargeTarget}. */
@@ -102,14 +108,21 @@ export function isChargeTargetHeldDevice(device: PlanInputDevice): boolean {
 
 /** The per-device reason a held charge target writes. */
 export function buildChargeTargetHoldReason(held: HeldChargeTarget): DeviceReason {
-  return held.kind === 'target_reached'
-    ? { code: PLAN_REASON_CODES.chargeTargetReached, targetPercent: held.targetPercent }
-    : { code: PLAN_REASON_CODES.awaitingBatteryLevel };
+  switch (held.kind) {
+    case 'target_reached':
+      return { code: PLAN_REASON_CODES.chargeTargetReached, targetPercent: held.targetPercent };
+    case 'car_limit_reached':
+      return { code: PLAN_REASON_CODES.carLimitReached, limitPercent: held.limitPercent };
+    case 'awaiting_level':
+      return { code: PLAN_REASON_CODES.awaitingBatteryLevel };
+    default: return held satisfies never;
+  }
 }
 
 /** Is this reason one a charge target hold writes? */
 function isChargeTargetHoldReason(reason: DeviceReason): boolean {
   return reason.code === PLAN_REASON_CODES.chargeTargetReached
+    || reason.code === PLAN_REASON_CODES.carLimitReached
     || reason.code === PLAN_REASON_CODES.awaitingBatteryLevel;
 }
 

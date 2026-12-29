@@ -1,6 +1,20 @@
 /**
  * A charger's target battery level, resolved for the planner.
  *
+ * ## Where the charger stops
+ *
+ * At the lower of the owner's setting and the charge limit the car reports
+ * (`resolveEvChargeStop`). A setting that is off or at 100% asks for a full car,
+ * so the car's limit alone decides, and a car with neither stops itself. Held at
+ * its limit, a car that has nothing to charge gets no more starts: without the
+ * hold every start fails at 0 kW and is tried again. It also gets no wall power
+ * for heating or cooling the cabin. The limit is the reported one, never one
+ * PELS infers from the car's past stops.
+ *
+ * The hold keeps which of the two set the stop, because the owner's next step
+ * differs: `target_reached` is the setting, `car_limit_reached` the car, also
+ * where both are equal, since raising the setting alone would change nothing.
+ *
  * ## The resume margin, and why the session high decides it
  *
  * Once a car has reached its target, the charger charges again only after the
@@ -11,7 +25,7 @@
  * charges to 80.
  *
  * The answer is the device layer's session high
- * (`DeviceTransport.readStateOfChargeSessionHigh`, `StateOfChargeSessionHighs`):
+ * (`DeviceTransport.readChargeSession`, `StateOfChargeSessionHighs`):
  * the highest known level the car has shown since it was plugged in. The device
  * layer owns the state-of-charge session, clears the high at plug-out and starts
  * a new one with each new session, so a new car starts from its own level. It
@@ -25,10 +39,14 @@
  *   each home's own latest plan, and the device page, which follows the
  *   owner's edits to the target as they are made, could not share it.
  *
- * The high is compared with the CURRENT target, so raising the target releases
- * the hold. A smart task's lift (`chargeTargetHoldLifted`) and the plug-out rule
- * are unchanged.
+ * The high is compared with the CURRENT stop, so raising the target, or the
+ * limit in the car, releases the hold. A car that stopped itself just short of
+ * its limit counts as having reached it (`carStoppedAtLimitPercent`). A smart
+ * task lifts the hold in its booked hours (`chargeTargetHoldLifted`), and
+ * plugging out ends it.
  */
+import type { ChargeSessionEvidence } from '../../packages/contracts/src/evCarLink';
+import type { EvChargeTargetConfig } from '../../packages/contracts/src/types';
 import { resolveChargerStopPercent } from '../../packages/shared-domain/src/everydayTarget';
 import type {
   ChargeTargetHold,
@@ -37,15 +55,34 @@ import type {
 import { isEvObserved } from '../../packages/shared-domain/src/evObservedState';
 import { isEvPlugStateConnected } from '../../packages/shared-domain/src/evPlugState';
 import { hasObservedStateOfCharge } from '../../packages/shared-domain/src/stateOfChargeObservedState';
-import { isChargeTargetReached } from '../../packages/shared-domain/src/chargeTargetReached';
+import {
+  isChargeTargetReached, resolveReachedCarLimitPercent, type KnownChargeLevel,
+} from '../../packages/shared-domain/src/chargeTargetReached';
 import type { PlanInputProjectionSource, ToPlanDeviceInput } from './planInputDeviceTypes';
 
-/** The owner reads the hold takes: the charge-target setting and the car's session high. */
-type ChargeTargetHoldSource = Pick<PlanInputProjectionSource, 'readStateOfChargeSessionHigh'> & {
+/** The owner reads the hold takes: the charge-target setting and what the car has shown this session. */
+type ChargeTargetHoldSource = Pick<PlanInputProjectionSource, 'readChargeSession'> & {
   deviceControl: Pick<PlanInputProjectionSource['deviceControl'], 'getEvChargeTargetConfig'>;
 };
 
 const NO_HOLD: ChargeTargetHold = { kind: 'none' };
+
+/** The hold of a connected car whose level is known: its own limit first, then the owner's setting. */
+const resolveKnownLevelHold = (
+  level: KnownChargeLevel, config: EvChargeTargetConfig | undefined, session: ChargeSessionEvidence | undefined,
+): ChargeTargetHold => {
+  const limitPercent = resolveReachedCarLimitPercent(level, config, session);
+  if (limitPercent !== undefined) {
+    return { kind: 'car_limit_reached', limitPercent, targetPercent: config?.targetPercent ?? null };
+  }
+  if (config === undefined) return { kind: 'no_target' };
+  const { targetPercent } = config;
+  if (!isChargeTargetReached(targetPercent, level.percent, session?.highPercent)) {
+    return { kind: 'below_target', targetPercent };
+  }
+  return resolveChargerStopPercent(config) !== undefined
+    ? { kind: 'target_reached', targetPercent } : { kind: 'at_full_target', targetPercent };
+};
 
 /**
  * Resolve a charger's target battery level into the hold it asks of the planner
@@ -62,11 +99,13 @@ const NO_HOLD: ChargeTargetHold = { kind: 'none' };
  * - No car on the cable (`plugged_out`, or a level the session boundary marks
  *   `not_connected`): no hold. Nothing would charge, and "waiting for battery
  *   level" would be a wait with nothing to wait for.
- * - No target set: `no_target`, which holds nothing.
+ * - A known level at the car's own reported limit, where that limit is at or
+ *   below the target (or no target below 100% is set): `car_limit_reached`, held.
+ * - No target set otherwise: `no_target`, which holds nothing.
  * - A known level at or above the target, or one that reached it this plug
  *   session and stays within the resume margin (`isChargeTargetReached`):
  *   held, naming the target. Except a
- *   100% target, which is the car's own limit: a full car that still draws
+ *   100% target on a car that reports no lower limit: a full car that still draws
  *   (heating or cooling the cabin, balancing cells) keeps the charger on, as it
  *   did before the charger had a target. That car is `at_full_target`, which
  *   holds nothing.
@@ -86,17 +125,9 @@ export const projectChargeTargetHold = (
   if (!control.managed || !control.commandAuthority) return NO_HOLD;
   if (!isEvPlugStateConnected(device.evChargingState)) return NO_HOLD;
   const config = source.deviceControl.getEvChargeTargetConfig(device.id);
-  if (config === undefined) return { kind: 'no_target' };
   const level = hasObservedStateOfCharge(device) ? device.stateOfCharge.level : undefined;
-  if (level?.kind === 'known') {
-    const sessionHighPercent = source.readStateOfChargeSessionHigh(device.id);
-    if (!isChargeTargetReached(config.targetPercent, level.percent, sessionHighPercent)) {
-      return { kind: 'below_target', targetPercent: config.targetPercent };
-    }
-    return resolveChargerStopPercent(config) !== undefined
-      ? { kind: 'target_reached', targetPercent: config.targetPercent }
-      : { kind: 'at_full_target', targetPercent: config.targetPercent };
-  }
+  if (level?.kind === 'known') return resolveKnownLevelHold(level, config, source.readChargeSession(device.id));
+  if (config === undefined) return { kind: 'no_target' };
   if (level?.reasonCode === 'not_connected') return NO_HOLD;
   return config.chargeBeforeLevelKnown ? { kind: 'level_unknown' } : { kind: 'awaiting_level' };
 };

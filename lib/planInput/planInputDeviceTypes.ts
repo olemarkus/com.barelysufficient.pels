@@ -1,3 +1,4 @@
+import type { ChargeSessionEvidence } from '../../packages/contracts/src/evCarLink';
 import type { ObservedCurrentStateInput } from '../observer/observedState';
 import type {
   BinaryCommandabilityProjection,
@@ -34,10 +35,10 @@ export type PlanInputProjectionSource = {
   /** When an EV charger's current connection started; absent when it is not plugged in. */
   readChargerConnectedAtMs: (deviceId: string) => number | undefined;
   /**
-   * The highest known battery level a charger's car has shown this plug session
-   * (`DeviceTransport.readStateOfChargeSessionHigh`); absent with no level or no car.
+   * What a charger's car has shown this plug session (`DeviceTransport.readChargeSession`):
+   * its highest known battery level, and a reported limit it stopped itself at.
    */
-  readStateOfChargeSessionHigh: (deviceId: string) => number | undefined;
+  readChargeSession: (deviceId: string) => ChargeSessionEvidence | undefined;
   /** Homey's control of a watt-stepped device, from its owner (`DeviceTransport.getTargetPowerControlClaim`). */
   getTargetPowerControlClaim: (deviceId: string) => 'needed' | 'refused' | undefined;
   /**

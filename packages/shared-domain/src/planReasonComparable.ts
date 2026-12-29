@@ -51,6 +51,7 @@ export type ComparablePlanReason =
   // The charge target the owner set: configuration, so it changes only on a real
   // transition (the owner editing it), and is folded in like a holder's name.
   | (ComparablePlanReasonBase & { targetPercent: number })
+  | (ComparablePlanReasonBase & { limitPercent: number })
   // A tracking device's surplus floor: priced from its ladder, so it moves only
   // on a real transition. Absent for a binary dump load, keeping its shape.
   | (ComparablePlanReasonBase & { needW?: number })
@@ -230,6 +231,8 @@ export function buildComparableDeviceReason(reason: DeviceReason | undefined): C
       return withReserveHolder({ code: reason.code, targetName: reason.targetName }, reason);
     case PLAN_REASON_CODES.chargeTargetReached:
       return { code: reason.code, targetPercent: reason.targetPercent };
+    case PLAN_REASON_CODES.carLimitReached:
+      return { code: reason.code, limitPercent: reason.limitPercent };
     case PLAN_REASON_CODES.lastResortAboveLimit:
       return {
         code: reason.code,

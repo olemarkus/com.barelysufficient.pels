@@ -1,4 +1,6 @@
-import { isChargeTargetReached } from '../../../packages/shared-domain/src/chargeTargetReached';
+import {
+  isChargeTargetReached, resolveEvChargeStop, type EvChargeStop,
+} from '../../../packages/shared-domain/src/chargeTargetReached';
 import type { ObjectiveDeviceInput } from '../types';
 import { resolveObjectiveProfileSubject, type ObjectiveProfiles } from '../profileLadder';
 import { resolveProfileEnergy, type DeferredObjectiveEnergyResolution } from './profileEnergyResolution';
@@ -50,27 +52,6 @@ export const resolveEvChargeLevel = (device: ObjectiveDeviceInput): EvChargeLeve
     };
   }
   return { currentPercent: level.percent, reasonCode: null };
-};
-
-/**
- * Where a car on a charger stops toward a target: the target, capped by the
- * car's own charge limit when the car stops below it (`atCarLimit` when the car
- * reports a limit at or below the target). A car that stops at 70 % cannot be
- * charged to 80 % by any plan. The limit is reported by the car's Homey app or a
- * Flow and carried with the car's level (`carChargeLimitPercent`); a limit
- * inferred from the car's own stops never caps a charge.
- */
-export type EvChargeStop = { percent: number; atCarLimit: boolean };
-
-export const resolveEvChargeStop = (
-  device: Pick<ObjectiveDeviceInput, 'stateOfCharge'> | undefined,
-  targetPercent: number,
-): EvChargeStop => {
-  const level = device?.stateOfCharge?.level;
-  const carChargeLimitPercent = level?.kind === 'known' ? level.carChargeLimitPercent : undefined;
-  return carChargeLimitPercent === undefined
-    ? { percent: targetPercent, atCarLimit: false }
-    : { percent: Math.min(targetPercent, carChargeLimitPercent), atCarLimit: carChargeLimitPercent <= targetPercent };
 };
 
 /**
@@ -133,7 +114,7 @@ export const resolveEvChargeTowardTarget = (
 ): EvChargeTowardTarget => {
   const level = resolveEvChargeLevel(device);
   if (level.reasonCode !== null) return level;
-  const stop = resolveEvChargeStop(device, targetPercent);
+  const stop = resolveEvChargeStop(device.stateOfCharge?.level, targetPercent);
   const remainingPercent = resolveEvRemainingPercent(device, stop.percent, level.currentPercent);
   return {
     reasonCode: null,

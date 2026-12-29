@@ -10,7 +10,12 @@ import {
 } from '../../../../shared-domain/src/settings/evChargeTarget.ts';
 import { isEvObserved } from '../../../../shared-domain/src/evObservedState.ts';
 import { isEvPlugStateConnected } from '../../../../shared-domain/src/evPlugState.ts';
-import { isChargeTargetReached } from '../../../../shared-domain/src/chargeTargetReached.ts';
+import {
+  isChargeTargetReached, resolveReachedCarLimitPercent, type KnownChargeLevel,
+} from '../../../../shared-domain/src/chargeTargetReached.ts';
+import {
+  formatCarLimitBelowSetting, formatCarStopsAtOwnLimit,
+} from '../../../../shared-domain/src/carChargeLimitCopy.ts';
 import { publishChargeTargets, resolveChargeTargetLever, type ChargeTargetLever } from '../evChargeTargetFacts.ts';
 import { supportsPowerDevice, type SettingsUiDeviceDetailItem } from '../deviceUtils.ts';
 import { isEvChargerDevice } from '../deviceKind.ts';
@@ -29,8 +34,8 @@ import { state } from '../state.ts';
 import { createSerializedAsyncRunner, writeFreshSetting } from './settingsWrite.ts';
 
 // "Charge to a battery level" on a charger's page. The runtime holds the
-// charger off once the car reaches the level, until it falls past the resume
-// margin (`lib/planInput/chargeTargetHold.ts`); this module owns the setting
+// charger off once the car reaches the level, or its own lower limit, until it
+// falls past the resume margin (`lib/planInput/chargeTargetHold.ts`); this module owns the setting
 // and says, from the battery level and session high the page already has and
 // the same rule (`isChargeTargetReached`), what that means for the car on the
 // cable right now.
@@ -96,9 +101,55 @@ const describeStop = (config: EvChargeTargetConfig): string => (
     : 'hold a car until its level is known'
 );
 
+/** The car's level and the charge limit it reports, while it is plugged in. */
+const readCarLimit = (
+  device: SettingsUiDeviceDetailItem,
+): { limitPercent: number; levelPercent: number } | null => {
+  if (isEvObserved(device) && !isEvPlugStateConnected(device.evChargingState)) return null;
+  const level = device.stateOfCharge?.level;
+  return level?.kind === 'known' && level.carChargeLimitPercent !== undefined
+    ? { limitPercent: level.carChargeLimitPercent, levelPercent: level.percent } : null;
+};
+
+/** With the setting off the car alone decides, so the line names its limit when it reports one. */
+const buildNoTargetStatus = (device: SettingsUiDeviceDetailItem): string => {
+  const car = readCarLimit(device);
+  return car ? formatCarStopsAtOwnLimit(car.limitPercent) : '';
+};
+
+const buildLowerCarLimitStatus = (
+  device: SettingsUiDeviceDetailItem, config: EvChargeTargetConfig,
+): string | null => {
+  const car = readCarLimit(device);
+  return car && car.limitPercent < config.targetPercent
+    ? formatCarLimitBelowSetting(car.limitPercent, car.levelPercent) : null;
+};
+
+/** The charger is stopped at the setting: the car reached it, or stopped itself at a limit equal to it. */
+const isStoppedAtSetting = (
+  { chargeSession }: SettingsUiDeviceDetailItem, level: KnownChargeLevel, config: EvChargeTargetConfig,
+): boolean => (
+  isChargeTargetReached(config.targetPercent, level.percent, chargeSession?.highPercent)
+  || resolveReachedCarLimitPercent(level, config, chargeSession) !== undefined
+);
+
+const buildKnownLevelStatus = (
+  device: SettingsUiDeviceDetailItem, level: KnownChargeLevel, lever: ChargeTargetLever, config: EvChargeTargetConfig,
+): string => {
+  const lowerLimit = buildLowerCarLimitStatus(device, config);
+  if (lowerLimit !== null) return withStartCondition(lever, lowerLimit);
+  if (config.targetPercent >= FULL_PERCENT) {
+    return withStartCondition(lever, `The car charges to its own limit. Now ${level.percent}%.`);
+  }
+  return isStoppedAtSetting(device, level, config)
+    ? `Reached ${config.targetPercent}%. Charging stops here unless a smart task asks for more.`
+    : withStartCondition(lever, `Charges to ${config.targetPercent}%. Now ${level.percent}%.`);
+};
+
 export const buildChargeTargetStatus = (device: SettingsUiDeviceDetailItem, config: EvChargeTargetConfig): string => {
   if (config.targetPercent >= FULL_PERCENT && config.chargeBeforeLevelKnown) {
-    return 'The car charges to its own limit. Lower the level to stop earlier.';
+    return buildLowerCarLimitStatus(device, config)
+      ?? 'The car charges to its own limit. Lower the level to stop earlier.';
   }
   if (!supportsPowerDevice(device)) {
     return `PELS has no power reading from this charger, so it cannot ${describeStop(config)}.`;
@@ -111,14 +162,7 @@ export const buildChargeTargetStatus = (device: SettingsUiDeviceDetailItem, conf
   // cable nothing charges and nothing is held, whatever level was last read.
   if (isEvObserved(device) && !isEvPlugStateConnected(device.evChargingState)) return 'No car connected.';
   const level = device.stateOfCharge?.level;
-  if (level?.kind === 'known') {
-    if (config.targetPercent >= FULL_PERCENT) {
-      return withStartCondition(lever, `The car charges to its own limit. Now ${level.percent}%.`);
-    }
-    return isChargeTargetReached(config.targetPercent, level.percent, device.stateOfChargeSessionHighPercent)
-      ? `Reached ${config.targetPercent}%. Charging stops here unless a smart task asks for more.`
-      : withStartCondition(lever, `Charges to ${config.targetPercent}%. Now ${level.percent}%.`);
-  }
+  if (level?.kind === 'known') return buildKnownLevelStatus(device, level, lever, config);
   if (level?.reasonCode === 'not_connected') return 'No car connected.';
   return buildUnreportedStatus(device.id, lever, config);
 };
@@ -152,7 +196,7 @@ export const renderEvChargeTargetSettings = (device: SettingsUiDeviceDetailItem 
   if (deviceDetailChargeTargetPercentRow) deviceDetailChargeTargetPercentRow.hidden = !enabled;
   deviceDetailChargeTargetPercent.disabled = !enabled;
   renderChargeBeforeLevelKnown(enabled, chargeBeforeLevelKnown);
-  const statusText = config ? buildChargeTargetStatus(device, config) : '';
+  const statusText = config ? buildChargeTargetStatus(device, config) : buildNoTargetStatus(device);
   deviceDetailChargeTargetStatus.textContent = statusText;
   deviceDetailChargeTargetStatus.hidden = statusText.length === 0;
 };

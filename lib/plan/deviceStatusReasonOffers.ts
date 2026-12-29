@@ -1,5 +1,6 @@
 import type { DeviceStatus } from '../../packages/contracts/src/deviceStatus';
 import { formatDeviceReasonUserFacing, PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
+import { formatCarLimitReachedStatus } from '../../packages/shared-domain/src/carChargeLimitCopy';
 import { PLAN_STATE_AWAITING_BATTERY_LEVEL_STATUS } from '../../packages/shared-domain/src/planStateLabels';
 import { isEvPlugStateCommandable } from '../../packages/shared-domain/src/evPlugState';
 import {
@@ -62,8 +63,24 @@ function buildBatteryLevelWaitReason(device: DeviceStatusInput): NonNullable<Dev
   return { text: `${text}. ${action}` };
 }
 
+/**
+ * The device as its card reads it: a shared charger held off at its car's own
+ * charge limit keeps the group's reason in the plan, so the card takes the
+ * member's hold as its reason. Nothing is kept from the car, and every part of
+ * the card (`Idle`, the fact line, the reason) then follows from one reason.
+ */
+export const withCarLimitReason = (device: DeviceStatusInput): DeviceStatusInput => {
+  const { chargeTargetHeld: held, reason: { code } } = device;
+  if (device.chargingInstallation === undefined || held?.kind !== 'car_limit_reached') return device;
+  return code === PLAN_REASON_CODES.keep || code === PLAN_REASON_CODES.inactive
+    ? { ...device, reason: { code: PLAN_REASON_CODES.carLimitReached, limitPercent: held.limitPercent } } : device;
+};
+
 export function resolveBatteryTargetReason(device: DeviceStatusInput): DeviceStatus['reason'] {
   if (isWaitingForBatteryLevel(device)) return buildBatteryLevelWaitReason(device);
+  if (device.reason.code === PLAN_REASON_CODES.carLimitReached) {
+    return { text: formatCarLimitReachedStatus(device.reason.limitPercent) };
+  }
   if (mayShowInstallationMemberHold(device) && device.chargeTargetHeld?.kind === 'target_reached') {
     return { text: formatDeviceReasonUserFacing({
       code: PLAN_REASON_CODES.chargeTargetReached,

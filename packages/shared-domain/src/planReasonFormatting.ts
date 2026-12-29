@@ -1,3 +1,4 @@
+import { formatCarLimitReachedStatus } from './carChargeLimitCopy';
 import {
   PLAN_REASON_CODES,
   type DeviceReason,
@@ -309,6 +310,8 @@ export function formatDeviceReason(reason: DeviceReason): string {
         + `(${reason.shedDeviceCount} device(s) shed, max step: ${reason.maxStep})`;
     case PLAN_REASON_CODES.chargeTargetReached:
       return `reached its battery target (${reason.targetPercent}%)`;
+    case PLAN_REASON_CODES.carLimitReached:
+      return `at the car's own charge limit (${reason.limitPercent}%)`;
     case PLAN_REASON_CODES.lastResortAboveLimit:
       return `last-resort maximum ${reason.maximumKw.toFixed(1)} kW above the ${reason.limitKw.toFixed(1)} kW `
         + `${reason.limit} ceiling`;
@@ -625,6 +628,8 @@ export function formatDeviceReasonUserFacing(reason: DeviceReason): string {
       return formatShedInvariantUserFacing(reason);
     case PLAN_REASON_CODES.chargeTargetReached:
       return formatChargeTargetReachedStatus(reason.targetPercent);
+    case PLAN_REASON_CODES.carLimitReached:
+      return formatCarLimitReachedStatus(reason.limitPercent);
     case PLAN_REASON_CODES.lastResortAboveLimit:
       return formatLastResortAboveLimitStatus(reason);
     case PLAN_REASON_CODES.phaseLimit:

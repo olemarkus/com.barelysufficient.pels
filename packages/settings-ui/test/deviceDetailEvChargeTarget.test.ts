@@ -73,7 +73,7 @@ describe('charge target status', () => {
     const { module, status, state } = await load();
     const at = (percent: number, sessionHigh: number) => ({
       ...buildCharger({ kind: 'known', percent, observedAtMs: 0, carId: null }),
-      stateOfChargeSessionHighPercent: sessionHigh,
+      ...(sessionHigh === undefined ? {} : { chargeSession: { highPercent: sessionHigh } }),
     });
 
     module.renderEvChargeTargetSettings(at(59, 60));
@@ -109,6 +109,38 @@ describe('charge target status', () => {
     module.renderEvChargeTargetSettings(buildCharger(null));
     expect(status().textContent)
       .toBe('PELS only watches this charger. Turn on Power-limit control to hold a car until its level is known.');
+  });
+
+  it('names the car\'s own limit where that is what stops the car', async () => {
+    const { module, state, status } = await load();
+    const at = (percent: number, limit?: number) => buildCharger({
+      kind: 'known', percent, observedAtMs: 0, carId: 'car', ...(limit === undefined ? {} : { carChargeLimitPercent: limit }),
+    });
+    const text = (device: ReturnType<typeof buildCharger>) => {
+      module.renderEvChargeTargetSettings(device);
+      return status().hidden ? null : status().textContent;
+    };
+    const lower = (level: number) => `The car’s own limit (80%) is lower, so charging stops there. Now ${level}%.`;
+
+    // Setting off: only a known limit has anything to say, and only with a car on the cable.
+    state.evChargeTargetSettings = {};
+    expect(text(at(72, 80))).toBe('The car stops at its own limit (80%).');
+    expect(text(at(72))).toBeNull();
+    expect(text({ ...at(72, 80), evChargingState: 'plugged_out' })).toBeNull();
+
+    // Setting above the limit, 100% included.
+    for (const targetPercent of [90, 100]) {
+      state.evChargeTargetSettings = { [CHARGER_ID]: { targetPercent, chargeBeforeLevelKnown: true } };
+      expect(text(at(72, 80))).toBe(lower(72));
+      expect(text(at(80, 80))).toBe(lower(80));
+    }
+    // At or below it the setting is what stops the car.
+    state.evChargeTargetSettings = { [CHARGER_ID]: { targetPercent: 80, chargeBeforeLevelKnown: true } };
+    expect(text(at(72, 80))).toBe('Charges to 80%. Now 72%.');
+    const reached = 'Reached 80%. Charging stops here unless a smart task asks for more.';
+    expect(text(at(80, 80))).toBe(reached);
+    // A car that stopped itself just short of an equal limit is there too, as the hold reads it.
+    expect(text({ ...at(79, 80), chargeSession: { highPercent: 79, carStoppedAtLimitPercent: 80 } })).toBe(reached);
   });
 
   it('names what an unreported level means, and how to get one when no car is selected', async () => {

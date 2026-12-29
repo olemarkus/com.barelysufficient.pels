@@ -286,7 +286,7 @@ Cards, device detail, and activity logs consume the same presentation:
 | State word | Used when |
 |---|---|
 | **Running** | The device is on, charging, heating, or otherwise active. A target-only device (no on/off axis) reads **Running** by inference. A temperature device, target-only or on, that the plan simply keeps and that is demonstrably satisfied (drawing ~0 kW, temperature at/above the highest known target while heating, at/below the lowest while cooling) resolves **Idle**. A hold or wait reason keeps its own word; a device actually drawing power always reads Running, and the satisfied check never fires against a PELS-lowered setpoint or while a target write is in flight. |
-| **Idle** | The device is available and on (or has no binary on/off axis), but currently has nothing to do — including a satisfied thermostat, target-only or on, at/above its target drawing nothing. |
+| **Idle** | The device is available and on (or has no binary on/off axis), but currently has nothing to do — including a satisfied thermostat, target-only or on, at/above its target drawing nothing. One off device reads Idle too: a charger PELS holds off at the car's own charge limit, because nothing is being kept from the car. |
 | **Off** | Homey explicitly reports the device off—through its binary control or a stepped-load off step—and no higher-priority PELS state below applies. Never infer this from `0.0 kW`, temperature, or target alone. |
 | **Limited** | PELS is lowering, pausing, turning off, or making the device wait for power — including a device the planner left inactive because there is no room ("waiting to resume"). Never pair `Idle` with a waiting/hold reason. |
 | **Resuming** | PELS has decided to bring the device back and is turning it on, raising its level, or counting down a short restart wait. A device still waiting for power reads **Limited**. |
@@ -453,7 +453,7 @@ cause:
 |---|---|
 | `Waiting for car` | The charger has been told to charge and still no current flows — the car (scheduled departure charging, full battery) is the holdout. After 10 minutes the reason line adds `The car is not taking power. Check its charge limit and schedule, wake it in its app, or replug the cable.`, in place of a wait to raise the current. |
 | `Charging` | Current flows. When the car takes under 85 % of the offered current and the card has no other reason, the reason line is `The car is drawing less current than the charger offers.` |
-| `Not charging` | The charger is switched off. Nothing is on offer, so nothing is waiting on the car; blaming it here is false. A card whose state word is already `Off` leaves it out of the fact line, where it would only restate the state word; under `Manual` it stays, as the one line naming the plug state. |
+| `Not charging` | The charger is switched off. Nothing is on offer, so nothing is waiting on the car; blaming it here is false. At the car's own charge limit the line always reads `Not charging · 80 %`, whatever plug state the charger reports. A card whose state word is already `Off` leaves it out of the fact line, where it would only restate the state word; under `Manual` it stays, as the one line naming the plug state. |
 
 The claim turns on the charger's command, not on what PELS wants — PELS's
 commanded step is not a command at all when the device's Power-limit control is
@@ -677,7 +677,8 @@ earlier bare `Off`, which read as a fault; a device whose smart task holds it fo
 task's `Waiting for cheaper hours` instead, on/off and stepped devices alike), `Reached its battery
 target (80%)` and `Waiting for battery level` (a charger's target battery level,
 `formatChargeTargetReachedStatus` and `PLAN_STATE_AWAITING_BATTERY_LEVEL_STATUS`;
-they name the target, never the car), `Turned off elsewhere — turn
+they name the target, never the car), `At the car’s own charge limit (80%). Raise it in the
+car to charge more.` (see "A charger stopped at the car's own charge limit"), `Turned off elsewhere — turn
 it on to resume`, `Waiting so {device} can start` (startup reservation),
 `Holding at 6 A — cannot increase while 2 devices are limited` (stepped fairness),
 and the countdown lines (`Waiting to resume — 50s`, or `Waiting to increase — 50s`
@@ -948,7 +949,11 @@ its own limit.` (plus how to get a level when no car is selected), `Battery leve
 not reported. Charging is held until it is.`, `No car connected.`; a line saying the car charges gains `Only a smart task starts this charger.` when
 `Only PELS starts this device` is the lever (Power-limit control off); and, without a
 lever, `PELS only watches this charger. Turn on Power-limit control to stop it at
-60%.` A 100% target never stops the charger, so it reads `The car charges to its
+60%.` Where the car reports a charge limit below the setting, 100% included, the
+line is `The car’s own limit (80%) is lower, so charging stops there. Now 72%.`,
+and with the setting off it is `The car stops at its own limit (80%).`, the only
+line a switched-off setting shows. With no lower limit known, a 100% target never
+stops the charger, so it reads `The car charges to its
 own limit. Lower the level to stop earlier.` (with the no-level toggle off: `The
 car charges to its own limit. Now 100%.`, and the lever lines name `hold a car
 until its level is known` instead of a percent).
@@ -1790,6 +1795,27 @@ reading within the end-of-run tolerance of the target still ends met. Runs archi
 the car's limit as their cause, keep their outcome. A run in flight that was saved as met at the
 limit resumes unmet. The words come from `smartTaskCopy/shortfallCauses.ts` /
 `deferredPlanHistoryPostmortem.ts`.
+
+### A charger stopped at the car's own charge limit
+
+Under Power-limit control, or with **Only PELS starts this device** on, a charger stops at the
+lower of **Charge to a battery level** and the charge limit the car reports (`resolveReachedCarLimitPercent`). The card names whichever set the
+stop; where both are equal it names the car's limit, since raising the setting alone would change
+nothing. The words come from `packages/shared-domain/src/carChargeLimitCopy.ts`:
+
+| Surface | Copy |
+|---|---|
+| Overview card, the car's limit set the stop | **Idle**, fact line `Not charging · 80 %`, reason `At the car’s own charge limit (80%). Raise it in the car to charge more.` |
+| Overview card, the setting set the stop | **Off**, reason `Reached its battery target (80%)` (unchanged) |
+| Device page, setting off and a car limit known | `The car stops at its own limit (80%).` |
+| Device page, setting above the car's limit | `The car’s own limit (80%) is lower, so charging stops there. Now 72%.` |
+
+The card's three parts stay the same for as long as the stop lasts, whatever the charger reports of
+it, on its own or in a shared installation, during a smart task and after it: never `Limited`, `Resuming`, `Held back` or `Paused`, which promise that PELS is about to
+resume, and never `Smart task reached its target` or `Reached its battery target` for a car
+stopped below the goal. An energy smart task still tries the car in the hours it
+books, and the card shows that try. The line leaves at the next plan after the limit is raised or the level
+falls more than 3 points below it. Never write `Car is full`: the car is at a limit its owner set.
 
 ### Device idle tasks
 
