@@ -5,6 +5,7 @@ import { PhaseLoadRow } from './PhaseLoadRow.tsx';
 import type { SettingsUiPhaseLoad } from '../../../../contracts/src/settingsUi/power.ts';
 import { render, type VNode } from 'preact';
 import { Card } from './components/Card.tsx';
+import { Group } from './components/Group.tsx';
 import { MdOutlinedButton, MdRipple, MdTextButton } from './materialWebJSX.tsx';
 import { PlanHero, type HeroContext } from './PlanHero.tsx';
 import {
@@ -131,7 +132,7 @@ const SmartTaskStatuses = ({ rows, onAction }: {
       <ul class="plan-task-status__list">
         {rows.map((row) => (
           <li key={row.deviceId} class="plan-task-status__item" data-tone={row.tone} data-task-device-id={row.deviceId}>
-            <h3 class="pels-text-card-title">{row.deviceName}</h3>
+            <h3 class="entity-name">{row.deviceName}</h3>
             <p class="plan-task-status__headline">{row.headline}</p>
             <div class="overview-decision-line">
               <p class="pels-card-supporting">{row.body}</p>
@@ -242,10 +243,7 @@ const OverviewDeviceCards = ({ devices, controlWarnings, evStateLines, context, 
     <div id="plan-cards" class="plan-cards">
       {standardCards}
       {lastResortCards.length > 0 && (
-        <section class="plan-cards plan-last-resort" aria-labelledby="plan-last-resort-title">
-          <h2 class="pels-text-card-title" id="plan-last-resort-title">Last-resort devices</h2>
-          {lastResortCards}
-        </section>
+        <Group title="Last-resort devices" level={2}>{lastResortCards}</Group>
       )}
     </div>
   );

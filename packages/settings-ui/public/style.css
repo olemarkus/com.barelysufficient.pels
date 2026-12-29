@@ -1189,10 +1189,7 @@ md-primary-tab.tab[active] {
   --md-icon-button-state-layer-color: var(--color-state-warning-text);
 }
 
-/* Doubled selector (parent class + element class) so the title's card-title
-   type beats the generic `.card h2` / `.pels-hero h2` section-headline
-   cascade on panels that still carry the `.card` class. */
-.pels-appbar .pels-appbar__title {
+.pels-appbar__title {
   margin: 0;
   min-width: 0;
   overflow: hidden;
@@ -1212,15 +1209,19 @@ md-primary-tab.tab[active] {
   line-height: var(--font-line-height-cozy);
 }
 
-.card h2,
-.pels-hero h2 {
-  margin: var(--spacing-1) 0 0;
-  color: var(--pels-text-section-headline-color);
-  font-size: var(--pels-text-section-headline-font-size);
-  font-weight: var(--pels-text-section-headline-font-weight);
-  line-height: var(--pels-text-section-headline-font-line-height);
+/* A heading takes its look from its text class alone; the container it sits in
+   never restyles it. This only drops the browser's own heading margins. */
+[class*='pels-text-']:where(h1, h2, h3, h4) {
+  margin: 0;
 }
 
+/* A titled group of cards or rows: the shared `Group` component. */
+.pels-group {
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+  margin-top: var(--spacing-2);
+}
 
 .eyebrow {
   margin: 0;
@@ -1253,10 +1254,6 @@ md-primary-tab.tab[active] {
   border-radius: var(--pels-form-card-radius);
   background: var(--pels-surface-container-low);
   box-shadow: var(--shadow-sm);
-}
-
-:where(.settings-form-card) .pels-text-card-title {
-  margin: 0;
 }
 
 .field {
@@ -2981,12 +2978,6 @@ md-filled-tonal-button.is-busy {
 /* M3: one tonal story per surface. Hero rim + status chip carry the warn/alert
    signal; the headline value stays neutral. */
 .plan-hero__headline {
-  /* `margin: 0` resets the legacy `.pels-hero h2 { margin: 4px 0 0 }`
-     cascade so the consolidated primitive owns its own block-start spacing.
-     Before the batch-7 rebind only Smart-tasks rendered the headline via
-     `.plan-hero__headline`; afterwards Budget / Usage / Settings / Advanced
-     all do too, so the legacy 4 px nudge would otherwise leak onto five
-     surfaces. */
   margin: 0;
   color: var(--pels-text-display-color);
   font-size: var(--pels-text-display-font-size);
@@ -3767,14 +3758,6 @@ md-filled-tonal-button.is-busy {
   display: grid;
   gap: var(--spacing-2);
   margin-top: var(--spacing-2);
-}
-
-.plan-last-resort:first-child {
-  margin-top: 0;
-}
-
-.plan-last-resort > h2 {
-  margin: 0;
 }
 
 /* The Overview's way into Activity, a quiet text button under the cards. */
@@ -9354,8 +9337,7 @@ md-dialog md-switch {
 }
 
 /* Homey devices grouped by zone. */
-.device-picker,
-.device-picker__zone {
+.device-picker {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-3);
@@ -9367,8 +9349,7 @@ md-dialog md-switch {
   min-width: 0;
 }
 
-.device-picker p,
-.device-picker h3 {
+.device-picker p {
   margin: 0;
 }
 

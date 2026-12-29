@@ -24,6 +24,7 @@ await runChecks([
   { label: 'lint', command: 'npm', args: ['run', 'lint', '--', ...eslintCacheArgs()], env: lintEnv },
   { label: 'lint:css', command: 'npm', args: ['run', 'lint:css'] },
   { label: 'lint:html', command: 'npm', args: ['run', 'lint:html'] },
+  { label: 'css:no-page-styles', command: 'npm', args: ['run', 'css:no-page-styles'] },
   { label: 'arch', command: 'npm', args: ['run', 'arch:check'] },
   { label: 'arch:grep', command: 'npm', args: ['run', 'arch:grep'] },
   { label: 'device:adapters', command: 'npm', args: ['run', 'device:adapters'] },

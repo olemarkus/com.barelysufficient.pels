@@ -32,7 +32,7 @@ font/colour/transform is deleted.
 | status line | `status-line` | `.pels-text-status-line` |
 | compact hint | `caption` | `.pels-text-caption` |
 | form help | `card-supporting` size/line-height + muted text | `.field__hint` |
-| compact list-group heading (such as device-picker zones) | `title` | `.pels-text-title` |
+| compact list-group heading (such as device-picker zones) | `title` | `<Group title level>` (`.pels-text-title`) |
 | subline | `supporting` | `.pels-text-supporting` |
 | settings row label | `settings-label` | `.pels-text-settings-label` |
 | settings row trailing value | `settings-trailing` | `.pels-text-settings-trailing` |
@@ -56,6 +56,7 @@ surface + composition. JSX views import these; bespoke per-page structure is del
 | Structure | Shared component | Built on |
 |---|---|---|
 | any card-shaped surface | `<Card tone? interactive?>` | `.pels-surface-card` + `data-tone` (exists) |
+| titled group of cards or rows inside a page | `<Group title level>` | `.pels-group` + `.pels-text-title` |
 | page hero / summary banner | `<Hero>` | canonical hero primitive |
 | labelled metric / stat | `<Metric label value>` | `.metric-label` + `.pels-text-answer` / `.pels-text-display` |
 | device / entity row | `<DeviceRow>` | converge the imperative `buildRedesignDeviceRow` (`devices.ts`) + the Preact `DeviceRow` (`PriceAwareDevicesView.tsx`) |
