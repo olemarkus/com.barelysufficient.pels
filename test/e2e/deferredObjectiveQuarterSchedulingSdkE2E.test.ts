@@ -378,7 +378,11 @@ describe('native-quarter Smart tasks through the SDK inputs', () => {
       const result = scenario.cycle(minute);
       expect(result.diagnostic?.evaluation.completion.kind).toBe(completion);
       expect(result.decision).toMatchObject({
-        kind: 'hold_charge_target', hold: { kind: 'target_reached', targetPercent: percent },
+        kind: 'hold_charge_target',
+        // A car stopped short of the goal is held at its own limit, never at a reached target.
+        hold: completion === 'device_stopped'
+          ? { kind: 'car_limit_reached', limitPercent: 41, targetPercent: 42 }
+          : { kind: 'target_reached', targetPercent: percent },
       });
     }
   });
