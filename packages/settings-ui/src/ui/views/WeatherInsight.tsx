@@ -106,7 +106,7 @@ const StateCard = ({ id, title, body, children }: {
   children?: ComponentChildren;
 }) => (
   <Card id={id} class="budget-redesign-card weather-card">
-    <h3 class="plan-card__title">{title}</h3>
+    <h3 class="pels-text-card-title">{title}</h3>
     <p class="pels-card-supporting">{body}</p>
     {children}
   </Card>
@@ -160,7 +160,7 @@ const TomorrowCard = ({ readout, onShowDetails, onAdjustBudget }: {
   return (
     <Card id="weather-tomorrow-card" class="budget-redesign-card weather-card">
       <div class="weather-card__title-row">
-        <h3 class="plan-card__title">
+        <h3 class="pels-text-card-title">
           {prediction ? composeTomorrowTitle(prediction.tempMeanC) : WEATHER_INSIGHT_TITLE}
         </h3>
         {roughReason !== null && (
@@ -382,7 +382,7 @@ const NumbersCard = ({ readout, fit }: { readout: WeatherAdvisorReadoutPayload; 
   ];
   return (
     <Card id="weather-numbers-card" class="budget-redesign-card weather-card">
-      <h3 class="plan-card__title">{WEATHER_NUMBERS_TITLE}</h3>
+      <h3 class="pels-text-card-title">{WEATHER_NUMBERS_TITLE}</h3>
       <div class="budget-settings-list budget-settings-list--compact">
         {rows.map((row) => (
           <div key={row.label} class="budget-setting-row">
@@ -421,7 +421,7 @@ const ScatterCard = ({ readout }: { readout: WeatherAdvisorReadoutPayload }) => 
   const uncorrelated = readout.fit?.model === 'uncorrelated';
   return (
     <Card id="weather-scatter-card" class="budget-redesign-card weather-card">
-      <h3 class="plan-card__title">{WEATHER_SCATTER_TITLE}</h3>
+      <h3 class="pels-text-card-title">{WEATHER_SCATTER_TITLE}</h3>
       <p class="pels-card-supporting">
         {learning ? WEATHER_SCATTER_SUBTITLE_LEARNING : WEATHER_SCATTER_SUBTITLE}
       </p>

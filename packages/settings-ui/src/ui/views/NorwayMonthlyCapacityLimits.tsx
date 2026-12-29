@@ -17,7 +17,7 @@ const MonthlyCapacityLimits = ({ read, choice, busy, message, onApply, onCancel 
   const active = choice.state === 'active';
   if (recommendation.state === 'none' && !active && !message) return null;
   return <Card class="usage-card monthly-capacity-settings" aria-labelledby="monthly-capacity-limits-title">
-    <h3 class="plan-card__title" id="monthly-capacity-limits-title">Monthly {active ? 'peak demand target' : 'capacity recommendation'}</h3>
+    <h3 class="pels-text-card-title" id="monthly-capacity-limits-title">Monthly {active ? 'peak demand target' : 'capacity recommendation'}</h3>
     {read.state === 'ready' && <>
       {recommendation.state !== 'none' && !active && <p class="monthly-capacity-copy">
         {(read.advice.state !== 'suggestion' || read.advice.actionable) && <>Recommended peak demand target: <strong>{kw(recommendation.limitKw)}</strong>. </>}

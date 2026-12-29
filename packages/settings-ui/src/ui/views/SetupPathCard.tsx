@@ -79,7 +79,7 @@ export const SetupPathCard = ({ path, surface }: SetupPathCardProps) => (
     aria-labelledby={`${surface}-setup-path-title`}
   >
     <div class="setup-recommendation-card__header">
-      <h3 class="plan-card__title" id={`${surface}-setup-path-title`}>Set up PELS</h3>
+      <h3 class="pels-text-card-title" id={`${surface}-setup-path-title`}>Set up PELS</h3>
       <Chip tone="muted">{`${formatSetupProgress(path)} done`}</Chip>
     </div>
     {path.offersPriceOnly ? <>

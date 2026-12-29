@@ -168,7 +168,7 @@
         <span class="missing-device-card__icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" focusable="false"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H5V5h14v14zm-8-2h2v-4h4v-2h-4V7h-2v4H7v2h4v4z" fill="currentColor"/></svg>
         </span>
-        <h3 class="plan-card__title" id="missing-device-title">Missing a device?</h3>
+        <h3 class="pels-text-card-title" id="missing-device-title">Missing a device?</h3>
         <div id="device-setup-search" hidden></div>
         <p class="pels-card-supporting">See all devices in Homey and request support if needed.</p>
         <md-filled-tonal-button type="button" data-settings-target="device-support" id="device-support-link">Browse Homey devices</md-filled-tonal-button>
@@ -238,7 +238,7 @@
 
     <section class="card panel hidden" id="budget-panel" data-panel="budget">
       <section class="pels-surface-card meter-required-note">
-        <h2 class="plan-card__title">Daily budget</h2>
+        <h2 class="pels-text-card-title">Daily budget</h2>
         <p class="pels-card-supporting">Connect a whole-home meter to pace your daily energy use.</p>
         <md-text-button data-settings-target="limits" data-settings-home-scope="main" data-settings-anchor="#settings-power-source">Set up meter</md-text-button>
       </section>
@@ -260,7 +260,7 @@
 
     <section class="card panel hidden settings-detail-panel" id="usage-panel" data-panel="usage" data-loading="true" aria-labelledby="usage-hero-headline">
       <section class="pels-surface-card meter-required-note">
-        <h2 class="plan-card__title">Whole-home usage</h2>
+        <h2 class="pels-text-card-title">Whole-home usage</h2>
         <p class="pels-card-supporting">Connect a whole-home meter to measure your home’s electricity use and cost.</p>
         <md-text-button data-settings-target="limits" data-settings-home-scope="main" data-settings-anchor="#settings-power-source">Set up meter</md-text-button>
       </section>
@@ -295,7 +295,7 @@
         <!-- Deliberately not an <h3>: the text arrives at render time, and an
              empty heading fails html-validate / reads as a hole in the
              document outline. The panel keeps its own hidden h2 landmark. -->
-        <p class="plan-card__title" id="usage-scope-unavailable-headline"></p>
+        <p class="pels-text-card-title" id="usage-scope-unavailable-headline"></p>
         <p class="pels-card-supporting" id="usage-scope-unavailable-body"></p>
       </section>
       <div class="usage-return-link" id="usage-return-link" hidden>
@@ -349,7 +349,7 @@
       <section class="pels-surface-card usage-card" aria-labelledby="usage-day-title">
         <div class="usage-card__header">
           <div class="usage-card__heading">
-            <h3 class="plan-card__title" id="usage-day-title">Today so far</h3>
+            <h3 class="pels-text-card-title" id="usage-day-title">Today so far</h3>
             <p class="pels-card-supporting" id="usage-day-label">--</p>
           </div>
           <div class="usage-card__actions">
@@ -385,7 +385,7 @@
       <section class="pels-surface-card usage-card" aria-labelledby="usage-history-title">
         <div class="usage-card__header">
           <div class="usage-card__heading">
-            <h3 class="plan-card__title" id="usage-history-title">Daily usage</h3>
+            <h3 class="pels-text-card-title" id="usage-history-title">Daily usage</h3>
             <p class="pels-card-supporting" id="daily-history-range-hint">Last 14 days</p>
           </div>
         </div>
@@ -402,7 +402,7 @@
       <section class="pels-surface-card usage-card" aria-labelledby="usage-pattern-title">
         <div class="usage-card__header">
           <div class="usage-card__heading">
-            <h3 class="plan-card__title" id="usage-pattern-title">Typical day</h3>
+            <h3 class="pels-text-card-title" id="usage-pattern-title">Typical day</h3>
             <p class="pels-card-supporting">Average kWh per hour from history</p>
           </div>
           <div class="usage-card__actions">
@@ -427,7 +427,7 @@
       <details class="pels-surface-card usage-card usage-card--collapsible" id="usage-detail-section">
         <summary class="usage-card__header usage-card__summary">
           <span class="usage-card__heading">
-            <span class="plan-card__title plan-card__title--inline">Detailed hourly view</span>
+            <span class="pels-text-card-title">Detailed hourly view</span>
             <span class="pels-card-supporting" id="power-week-label">This week</span>
           </span>
           <svg class="usage-card__summary-affordance" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6-1.41-1.41z" fill="currentColor"/></svg>

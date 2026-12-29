@@ -206,7 +206,7 @@ const PlanUndecidedCard = ({ row, warning }: {
 }) => (
   <Card class="plan-card plan-card--undecided">
     <div class="plan-card__header">
-      <div class="plan-card__title-wrap"><p class="plan-card__title">{row.device.name}</p></div>
+      <div class="plan-card__title-wrap"><p class="entity-name">{row.device.name}</p></div>
       {warning && <OverviewControlWarningIcon key={warning.recommendation.version} warning={warning} />}
     </div>
     <p class="pels-card-supporting">{row.statusText}</p>
@@ -258,7 +258,7 @@ const ScopeUnavailableNotice = () => (
     id="plan-scope-unavailable"
     aria-live="polite"
   >
-    <p class="plan-card__title">{HOME_SCOPE_OVERVIEW_UNAVAILABLE_HEADLINE}</p>
+    <p class="pels-text-card-title">{HOME_SCOPE_OVERVIEW_UNAVAILABLE_HEADLINE}</p>
     <p class="pels-card-supporting">{HOME_SCOPE_OVERVIEW_UNAVAILABLE_BODY}</p>
   </Card>
 );
@@ -267,7 +267,7 @@ const PriceOnlyOverview = ({ prices, nowMs }: { prices: SettingsUiPricesPayload 
   const period = prices && currentPricePeriod(prices.priceTimeline, nowMs);
   const price = prices && resolveLiveSummarySignals(prices.combinedPrices, prices.priceTimeline, nowMs).priceText;
   return <section class="pels-surface-card">
-    <h3 class="plan-card__title">Electricity prices</h3>
+    <h3 class="pels-text-card-title">Electricity prices</h3>
     <p class="pels-card-supporting">{period && price
       ? `Electricity is ${period.level} now · ${price}` : 'Waiting for a price for the current period.'}</p>
     <MdOutlinedButton type="button" data-settings-target="electricity-prices">View prices</MdOutlinedButton>

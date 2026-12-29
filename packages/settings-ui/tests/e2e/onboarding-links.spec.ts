@@ -460,7 +460,7 @@ test.describe('Onboarding links', () => {
   test('overview keeps managed devices when an empty plan arrives', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#plan-cards .plan-card').first()).toBeVisible();
-    const deviceNames = await page.locator('#plan-cards .plan-card__title').allTextContents();
+    const deviceNames = await page.locator('#plan-cards .entity-name').allTextContents();
 
     // The plan has no decisions, but the independently loaded roster is still managed.
     await page.evaluate(() => {
@@ -499,7 +499,7 @@ test.describe('Onboarding links', () => {
     });
 
     await expect(page.locator('#plan-cards .plan-card--undecided')).toHaveCount(deviceNames.length);
-    await expect(page.locator('#plan-cards .plan-card__title')).toHaveText(deviceNames);
+    await expect(page.locator('#plan-cards .entity-name')).toHaveText(deviceNames);
     await expect(page.locator('#plan-empty')).toHaveCount(0);
   });
 

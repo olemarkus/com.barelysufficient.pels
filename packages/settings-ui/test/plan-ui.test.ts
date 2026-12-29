@@ -204,7 +204,7 @@ describe('Redesign plan UI', () => {
       // Priority rank chip removed in PR9 — list order already encodes priority.
       expect(document.querySelector('.plan-card__chips .plan-chip--rank')).toBeNull();
 
-      const deviceNames = Array.from(document.querySelectorAll('.plan-card__title'))
+      const deviceNames = Array.from(document.querySelectorAll('.entity-name'))
         .map((el) => el.textContent?.trim());
       expect(deviceNames).toEqual(['First', 'Second']);
     });
@@ -1436,7 +1436,7 @@ describe('Redesign plan UI', () => {
       expect(document.querySelector('#plan-empty')).toBeNull();
       const cards = Array.from(document.querySelectorAll('#plan-cards .plan-card'));
       expect(cards).toHaveLength(5);
-      expect(cards.map((card) => card.querySelector('.plan-card__title')?.textContent))
+      expect(cards.map((card) => card.querySelector('.entity-name')?.textContent))
         .toEqual(state.latestDevices.map((device) => device.name));
       cards.forEach((card) => {
         expect(card.textContent).toContain('Unavailable in Homey.');
@@ -1614,7 +1614,7 @@ describe('Redesign plan UI', () => {
       await refreshPlan();
 
       expect(document.querySelector('[data-device-id="dev-refresh"]')).not.toBeNull();
-      expect((document.querySelector('.plan-card__title') as HTMLElement | null)?.textContent?.trim())
+      expect((document.querySelector('.entity-name') as HTMLElement | null)?.textContent?.trim())
         .toBe('Refreshed device');
     });
 

@@ -18,7 +18,7 @@ export const SetupIntentQuestion = (props: SetupIntentQuestionProps) => (
   <>
     <AppBar title="Set up PELS" back={{ label: 'Back to setup', onClick: props.onBack }} />
     <section class="pels-surface-card setup-journey">
-      <h3 class="plan-card__title">What did you install PELS for?</h3>
+      <h3 class="pels-text-card-title">What did you install PELS for?</h3>
       {props.options.map((intent) => {
         const selected = props.selected === intent;
         const Button = selected ? MdFilledTonalButton : MdOutlinedButton;

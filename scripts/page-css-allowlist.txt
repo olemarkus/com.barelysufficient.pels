@@ -522,7 +522,6 @@
 .plan-card__stepped-body
 .plan-card__temp-line
 .plan-card__temp-reason
-.plan-card__title
 .plan-card__title-action
 .plan-card__title-wrap
 .plan-cards

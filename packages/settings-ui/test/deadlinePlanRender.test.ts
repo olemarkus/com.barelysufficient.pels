@@ -564,7 +564,7 @@ describe('DeadlinePlan loading skeleton', () => {
     expect(card?.querySelectorAll('.pels-skeleton').length).toBeGreaterThan(0);
     expect(card?.querySelector('.visually-hidden')?.textContent).toBe('Loading smart task…');
     // Regression: must NOT regress to the old plain-text loading title.
-    expect(card?.querySelector('.plan-card__title')).toBeNull();
+    expect(card?.querySelector('.pels-text-card-title')).toBeNull();
   });
 });
 

@@ -380,7 +380,7 @@ export const PlanCardShell = ({ dev, dryRun, nowMs, kind, leadingChip, warning, 
 
       <div class="plan-card__header">
         <div class="plan-card__title-wrap">
-          <h3 class="plan-card__title">{title.content}</h3>
+          <h3 class="entity-name">{title.content}</h3>
         </div>
         <div class="plan-card__chips">
           {warning && <OverviewControlWarningIcon key={warning.recommendation.version} warning={warning} />}

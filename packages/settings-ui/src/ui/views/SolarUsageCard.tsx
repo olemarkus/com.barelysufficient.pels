@@ -165,7 +165,7 @@ export const SolarUsageCard = ({
   <Card class="usage-card" id="solar-usage-card" aria-labelledby="solar-usage-title">
     <div class="usage-card__header">
       <div class="usage-card__heading">
-        <h3 class="plan-card__title" id="solar-usage-title">{CARD_TITLE}</h3>
+        <h3 class="pels-text-card-title" id="solar-usage-title">{CARD_TITLE}</h3>
         {layout !== 'gathering' && (
           <p class="pels-card-supporting">
             {layout === 'export-only' ? SUBTITLE_EXPORT_ONLY : SUBTITLE_TODAY}
