@@ -600,7 +600,7 @@ describe('task delivery evidence at the device boundary', () => {
     const stopped = task(scenario.tick(stoppedAt, [charger(70, 70, 0, stoppedAt)]), HIGH_ID);
     expect(stopped.targetValue).toBe(80);
     expect(stopped.reachableTargetValue).toBe(70);
-    expect(stopped.evaluation.completion).toEqual({ kind: 'device_stopped', stop: { kind: 'reported_limit' } });
+    expect(stopped.evaluation.completion).toEqual({ kind: 'device_stopped', stop: { kind: 'reported_limit', limit: 70 } });
     expect(scenario.activePlan().liveCompletion).toEqual({ kind: 'device_idle' });
     expect(stopped.reasonCode).not.toBe('objective_device_limit');
     expect(JSON.stringify(scenario.evidence().explanation)).not.toContain('device_limit');
@@ -694,7 +694,7 @@ describe('task delivery evidence at the device boundary', () => {
 
   // An installation member whose car stopped at the limit it reports has no
   // work left, so it is held, and gives up its share, as one at its target.
-  it.each([true, false])('holds an installation member at its car’s reported limit as at its target (prices %s)', (price) => {
+  it.each([true, false])('holds an installation member at its car’s reported limit (prices %s)', (price) => {
     const member = (percent: number, limit: number, atMs: number): Device => ({
       ...charger(percent, limit, 0, atMs),
       controlAdapter: {
@@ -720,14 +720,14 @@ describe('task delivery evidence at the device boundary', () => {
       };
     };
     const atLimit = admit(70, 70);
-    expect(atLimit.decision).toEqual(price
-      ? { kind: 'hold_charge_target', hold: { kind: 'target_reached', targetPercent: 70 }, budgetExempt: false }
+    // It names the car's limit, never a finished task, with and without prices.
+    const hold = { kind: 'car_limit_reached', limitPercent: 70, targetPercent: 80 };
+    expect(atLimit.decision).toEqual({ kind: 'hold_charge_target', hold, budgetExempt: false });
+    expect(atLimit.hold).toEqual(hold);
+    expect(atLimit.decoration).toMatchObject({ control: 'charge_target' });
+    expect(admit(80, 100).decision).toEqual(price
+      ? { kind: 'hold_charge_target', hold: { kind: 'target_reached', targetPercent: 80 }, budgetExempt: false }
       : { kind: 'idle', budgetExempt: false, holdCause: 'task_done', releaseIntent: 'binary_release' });
-    const atTarget = admit(80, 100);
-    expect(atLimit.decoration).toEqual(atTarget.decoration);
-    expect(atLimit.deferredHold).toBe(atTarget.deferredHold);
-    expect(atLimit.hold?.kind).toBe(atTarget.hold?.kind);
-    expect(atLimit.decision?.kind).toBe(atTarget.decision?.kind);
   });
 
   it('archives a run stopped at the car’s lower limit as device idle, keeping the requested target', () => {

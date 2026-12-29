@@ -32,6 +32,7 @@ import { formatTemperatureTargetPair } from './planTemperatureCardText';
 import { resolveEvChargeAction } from '../../packages/shared-domain/src/evPlugState';
 import { formatStepDisplayLabel } from '../../packages/shared-domain/src/steppedStepLabel';
 import {
+  EV_CHARGING_STATE_LABELS,
   EV_ROUTINE_CHARGING_LABEL, isRoutineEvChargingState,
 } from '../../packages/shared-domain/src/evChargingStateLabel';
 import {
@@ -210,6 +211,7 @@ const resolveBlockedStatusLine = (device: SteppedDevice, profile: SteppedLoadPro
 const OFF_POSTURE_REASON_CODES: ReadonlySet<string> = new Set([
   PLAN_REASON_CODES.awaitingPelsStart,
   PLAN_REASON_CODES.chargeTargetReached,
+  PLAN_REASON_CODES.carLimitReached,
   PLAN_REASON_CODES.awaitingBatteryLevel,
   PLAN_REASON_CODES.carCurrentRangeUnavailable,
 ]);
@@ -396,6 +398,18 @@ const resolveBatteryFact = (
   if (level?.kind === 'known') return `${Math.round(level.percent)} %`;
   return carIdentificationState === 'not_waiting' ? null : 'no battery level';
 };
+
+/**
+ * The fact line of a charger off at its car's own limit: `Not charging` with the
+ * level, whatever plug state it reports, since its raw `Paused` would say PELS is
+ * about to resume it. Null for any other device.
+ */
+export const resolveCarLimitFact = (device: DeviceStatusInput): string | null => (
+  device.reason.code === PLAN_REASON_CODES.carLimitReached && device.execution.physicalState === 'off'
+    ? [EV_CHARGING_STATE_LABELS.plugged_in, resolveBatteryFact(device.stateOfCharge, 'not_waiting')]
+      .filter(Boolean).join(' · ')
+    : null
+);
 
 /**
  * Is the charger offering current at all? This is what "waiting on the car"

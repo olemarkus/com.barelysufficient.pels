@@ -28,7 +28,7 @@ const EXPECTED_CLASSES: Record<PlanReasonClass, readonly string[]> = {
     'activation_backoff', 'grid_import', 'phase_limit', 'capacity', 'meter_silent', 'meter_silent_hold',
     'cooldown_restore', 'cooldown_shedding', 'insufficient_headroom', 'end_of_hour_drain', 'meter_settling',
     'restore_pending', 'restore_throttled', 'shed_invariant', 'startup_stabilization', 'waiting_for_other_devices',
-    'awaiting_solar_surplus', 'awaiting_pels_start', 'charge_target_reached', 'awaiting_battery_level',
+    'awaiting_solar_surplus', 'awaiting_pels_start', 'charge_target_reached', 'car_limit_reached', 'awaiting_battery_level',
     'car_current_range_unavailable', 'reserved_for_start', 'last_resort_above_limit',
   ],
   allowsSteppedKeepInvariantRestore: [
@@ -69,14 +69,14 @@ const EXPECTED_PLANNED_STATES: Record<PlanReasonPlannedState, readonly string[]>
   shed: [
     'grid_import', 'phase_limit', 'capacity', 'meter_silent', 'hourly_budget', 'daily_budget',
     'deferred_objective_avoid', 'deferred_objective_departure', 'deferred_objective_satisfied',
-    'deferred_objective_battery_discharge', 'awaiting_solar_surplus', 'awaiting_pels_start', 'charge_target_reached',
+    'deferred_objective_battery_discharge', 'awaiting_solar_surplus', 'awaiting_pels_start', 'charge_target_reached', 'car_limit_reached',
     'awaiting_battery_level', 'car_current_range_unavailable', 'neutral_startup_hold', 'shortfall',
     'cooldown_shedding', 'cooldown_restore', 'meter_settling', 'restore_throttled', 'restore_pending',
     'waiting_for_other_devices', 'activation_backoff', 'insufficient_headroom', 'end_of_hour_drain', 'swap_pending',
     'swapped_out', 'reserved_for_start', 'last_resort_above_limit', 'startup_stabilization',
   ],
   inactive: [
-    'inactive', 'meter_silent_hold', 'external_off_hold', 'awaiting_pels_start', 'charge_target_reached',
+    'inactive', 'meter_silent_hold', 'external_off_hold', 'awaiting_pels_start', 'charge_target_reached', 'car_limit_reached',
     'awaiting_battery_level', 'car_current_range_unavailable',
   ],
 };
@@ -86,6 +86,7 @@ const EXPECTED_POSTURE_FLAGS: Record<string, readonly string[]> = {
   external_off_hold: ['externalOffHoldActive'],
   awaiting_pels_start: ['startPolicyHoldActive'],
   charge_target_reached: ['chargeTargetHeld'],
+  car_limit_reached: ['chargeTargetHeld'],
   awaiting_battery_level: ['chargeTargetHeld'],
   car_current_range_unavailable: ['carCurrentRangeHeld'],
 };
@@ -128,8 +129,8 @@ const ALL_CODES = Object.values(PLAN_REASON_CODES) as PlanReasonCode[];
 const reasonWithCode = (code: PlanReasonCode): DeviceReason => ({ code } as DeviceReason);
 
 describe('plan reason code descriptors', () => {
-  it('classify all 40 codes', () => {
-    expect(ALL_CODES).toHaveLength(40);
+  it('classify all 41 codes', () => {
+    expect(ALL_CODES).toHaveLength(41);
     expect(Object.keys(PLAN_REASON_CODE_DESCRIPTORS).sort()).toEqual([...ALL_CODES].sort());
   });
 

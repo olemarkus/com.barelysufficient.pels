@@ -1,3 +1,4 @@
+import type { ChargeSessionEvidence } from '../../packages/contracts/src/evCarLink';
 import type {
   AssociatedCarSnapshot,
   TargetDeviceSnapshot,
@@ -34,7 +35,7 @@ export const withGetSnapshotByDeviceId = <T extends { getSnapshot: () => TargetD
   isWaitingForCarAssociation: (deviceId: string) => boolean;
   chargerHandoffs: DeviceTransport['chargerHandoffs'];
   readChargerConnectedAtMs: (deviceId: string) => number | undefined;
-  readStateOfChargeSessionHigh: (deviceId: string) => number | undefined;
+  readChargeSession: (deviceId: string) => ChargeSessionEvidence | undefined;
   getTargetPowerControlClaim: (deviceId: string) => 'needed' | 'refused' | undefined;
   isTargetPowerControlRefused: (deviceId: string) => boolean;
   isLastResortAvailable: (deviceId: string) => boolean;
@@ -56,7 +57,7 @@ export const withGetSnapshotByDeviceId = <T extends { getSnapshot: () => TargetD
     isWaitingForCarAssociation: () => false,
     chargerHandoffs: partialDouble<DeviceTransport['chargerHandoffs']>({ read: () => undefined }),
     readChargerConnectedAtMs: () => undefined,
-    readStateOfChargeSessionHigh: () => undefined,
+    readChargeSession: () => undefined,
     getTargetPowerControlClaim: () => undefined,
     isTargetPowerControlRefused: () => false,
     isLastResortAvailable: () => false,

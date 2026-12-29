@@ -3,7 +3,7 @@ import type { ControlContestDecoration } from '../controlContest.js';
 import type { DeviceOverviewStrings } from '../deviceOverview.js';
 import type { PowerFigureCheck } from '../powerFigureCheck.js';
 import type { SettingsUiHomeScope } from '../homeScopedRead.js';
-import type { CarIdentificationState } from '../evCarLink.js';
+import type { CarIdentificationState, ChargeSessionEvidence } from '../evCarLink.js';
 import type { SchedulesResponse } from '../schedules.js';
 import type {
   DecoratedDeviceSnapshot,
@@ -40,12 +40,11 @@ export type SettingsUiDeviceSnapshot = DecoratedDeviceSnapshot & ObservedStateOf
     /** Present while PELS sees the device draw well above the figure it plans it with. */
     powerFigureCheck?: PowerFigureCheck;
     /**
-     * A charger's highest known battery level this plug session, from the device
-     * layer (`DeviceTransport.readStateOfChargeSessionHigh`). The device page
-     * passes it to `isChargeTargetReached`, the rule the charge-target hold uses.
-     * Absent with no car or no level.
+     * What a charger's car has shown this plug session, from the device layer
+     * (`DeviceTransport.readChargeSession`). The device page applies the same
+     * rules to it as the charge-target hold (`isChargeTargetReached`).
      */
-    stateOfChargeSessionHighPercent?: number;
+    chargeSession?: ChargeSessionEvidence;
     /** Present while a plugged-in charger waits to identify its car: the wait as its card states it. */
     carIdentificationState?: Exclude<CarIdentificationState, 'not_waiting'>;
     /** The name of the device's Homey zone; absent until PELS has read a zone tree that holds it. */

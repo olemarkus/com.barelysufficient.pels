@@ -60,9 +60,10 @@ export function resolveStandingHolds(
 /**
  * A smart task's own hold cause names its device over a standing posture: the
  * task deferring to a cheaper hour, or waiting on a precondition, is the fact
- * the owner can act on (owner ruling 2026-09-09). The one exception is a car
- * current range the charger cannot serve, which no task lifts.
+ * the owner can act on (owner ruling 2026-09-09). The exceptions are a
+ * car current range the charger cannot serve, which no task lifts, and a car at
+ * its own charge limit, which no cheaper hour helps.
  */
 export const standingReasonOutranksTask = (reason: DeviceReason): boolean => (
-  reason.code === PLAN_REASON_CODES.carCurrentRangeUnavailable
+  reason.code === PLAN_REASON_CODES.carCurrentRangeUnavailable || reason.code === PLAN_REASON_CODES.carLimitReached
 );

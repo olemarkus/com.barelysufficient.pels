@@ -2,7 +2,8 @@
 //
 // WHAT THIS PROBES: an 80% task whose car's own charge limit is 70% plans to
 // 70%, and a car stopped there reads Device idle instead of met, keeping the
-// requested 80% as its recorded target.
+// requested 80% as its recorded target. Once the task is over, ordinary control
+// leaves the charger off at the car's limit until the limit is raised.
 //
 // HOW IT IS SIMULATED: through real Homey signals only. The car's limit is the
 // one its Homey app reports (the Polestar app's charge-limit capability, 70 %);
@@ -73,16 +74,16 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
     vi.useRealTimers();
   });
 
-  // Links the car on plug-in and charges it to its reported 70 % limit, short of
-  // the 80 % task, where it stops.
-  const chargeToLimit = async () => {
+  // Links the car on plug-in and charges it to its reported limit, short of the
+  // task's target, where it stops.
+  const chargeToLimit = async (limit = 70, targetPercent = 80) => {
     const car = new MockDevice(
       CAR_ID, 'Polestar 3', ['ev_charging_state', 'measure_battery', 'target_polestarChargeLimit'], 'car',
     );
     car.setDriverIdentity({
       ownerUri: 'homey:app:com.Coderax.Polestar', driverId: 'homey:app:com.Coderax.Polestar:vehicle',
     });
-    await car.setCapabilityValue('target_polestarChargeLimit', 70);
+    await car.setCapabilityValue('target_polestarChargeLimit', limit);
     await car.setCapabilityValue('ev_charging_state', 'plugged_out');
     await car.setCapabilityValue('measure_battery', 53);
     const charger = new MockDevice(
@@ -115,12 +116,14 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
       sessions: {},
     });
     settings.set(`deferred_objective.${CHARGER_ID}`, {
-      enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80, deadlineAtMs: DEADLINE_MS,
+      enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent, deadlineAtMs: DEADLINE_MS,
     });
     const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
+    // A live meter never repeats itself: a frozen reading would stop every plan.
+    let poll = 0;
     vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation(async (path: string) => (
       path === 'manager/energy/live'
-        ? { items: [{ type: 'cumulative', id: 'meter-main', values: { W: 3_000 } }] }
+        ? { items: [{ type: 'cumulative', id: 'meter-main', values: { W: 3_000 + (poll++ % 10) } }] }
         : originalGet(path)
     ));
 
@@ -144,22 +147,22 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
       if (level?.kind === 'known' && level.percent === 65) break;
       await flushDetached();
     }
-    expect(await chargerLevel()).toMatchObject({ kind: 'known', percent: 65, carChargeLimitPercent: 70 });
+    expect(await chargerLevel()).toMatchObject({ kind: 'known', percent: 65, carChargeLimitPercent: limit });
     expect(app.planService.getTaskDeliveryControl(CHARGER_ID)).toEqual({ kind: 'permitted' });
     // The persisted active plan the smart-task card and widget read carries the
     // cap, so they can say why the plan stops short of the 80 % shown.
     await pumpMinutes(1);
     expect(
       createActivePlanStore(app.getUserdataDatabase()).read()?.plansByDeviceId[CHARGER_ID],
-    ).toMatchObject({ carChargeLimit: { limitValue: 70, reached: false } });
+    ).toMatchObject({ carChargeLimit: { limitValue: limit, reached: false } });
 
     // The car reaches its limit short of the target: the task reads device idle, not met.
-    await car.setCapabilityValue('measure_battery', 70);
+    await car.setCapabilityValue('measure_battery', limit);
     await pumpMinutes(10);
     // The live snapshot: a stored device-idle completion reads back as unverified after a restart.
     expect(
       app.deferredObjectiveActivePlanRecorder?.getActivePlansSnapshot().plansByDeviceId[CHARGER_ID],
-    ).toMatchObject({ carChargeLimit: { limitValue: 70, reached: true }, liveCompletion: { kind: 'device_idle' } });
+    ).toMatchObject({ carChargeLimit: { limitValue: limit, reached: true }, liveCompletion: { kind: 'device_idle' } });
     return { app, car, charger };
   };
 
@@ -207,4 +210,53 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
       && (body as { value?: unknown }).value === true)).toBe(true);
   });
 
+  it('sends no start after the deadline while the car is at its limit, and charges when it is raised', async () => {
+    const { app, car, charger } = await chargeToLimit(80, 100);
+    // The car takes no power at its limit: a start leaves the charger paused.
+    const starts: number[] = [];
+    let carTakesPower = false;
+    const originalPut = mockHomeyInstance.api.put.bind(mockHomeyInstance.api);
+    vi.spyOn(mockHomeyInstance.api, 'put').mockImplementation(async (path, body) => {
+      await originalPut(path, body);
+      if (path !== CHARGING_PATH) return;
+      const on = (body as { value?: unknown }).value === true;
+      if (on) starts.push(Date.now());
+      const charging = on && carTakesPower;
+      await charger.setCapabilityValue('evcharger_charging', charging);
+      await charger.setCapabilityValue('evcharger_charging_state', charging ? 'plugged_in_charging' : 'plugged_in_paused');
+      await charger.setCapabilityValue('measure_power', charging ? 7_000 : 0);
+    });
+    await car.setCapabilityValue('ev_charging_state', 'plugged_in');
+    await charger.setCapabilityValue('evcharger_charging', false);
+    await charger.setCapabilityValue('evcharger_charging_state', 'plugged_in_paused');
+    await charger.setCapabilityValue('measure_power', 0);
+    await pumpMinutes(5);
+
+    const card = async () => {
+      const { plan } = await api.ui_plan({ homey: app.homey });
+      const status = plan?.devices?.find(({ id }) => id === CHARGER_ID)?.status;
+      return { label: status?.label, limited: status?.limited, fact: status?.factText, reason: status?.reason?.text };
+    };
+    const atLimit = {
+      label: 'Idle', limited: false, fact: 'Not charging · 80 %',
+      reason: 'At the car’s own charge limit (80%). Raise it in the car to charge more.',
+    };
+    const cards = [await card()];
+    while (Date.now() < DEADLINE_MS + 75 * 60_000) {
+      await pumpMinutes(1);
+      cards.push(await card());
+    }
+    const history = await api.ui_deferred_objective_history({ homey: app.homey });
+    expect(history.entriesByDeviceId[CHARGER_ID]).toMatchObject([{ outcome: 'device_idle', targetValue: 100 }]);
+    expect(new Set(cards.map((entry) => JSON.stringify(entry)))).toEqual(new Set([JSON.stringify(atLimit)]));
+    expect(starts.filter((at) => at >= DEADLINE_MS)).toEqual([]);
+
+    // Raised in the car: the line goes and the charger starts.
+    carTakesPower = true;
+    await car.setCapabilityValue('target_polestarChargeLimit', 90);
+    await pumpMinutes(6);
+    expect(starts.length).toBeGreaterThan(0);
+    expect(await charger.getCapabilityValue('evcharger_charging')).toBe(true);
+    expect((await card()).reason).not.toBe(atLimit.reason);
+  });
 });

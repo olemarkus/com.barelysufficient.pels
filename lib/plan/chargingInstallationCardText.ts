@@ -90,6 +90,17 @@ function hasPersonalHoldReason(device: DeviceStatusInput, hasChargeTargetHold: b
     || code === PLAN_REASON_CODES.deferredObjectiveBatteryDischarge;
 }
 
+/** A secondary's card with the hold of its own that keeps it off, from the card it would have on its own. */
+function withPersonalHold(
+  device: DeviceStatusInput, secondary: DeviceStatus, own: DeviceStatus, hasChargeTargetHold: boolean,
+): DeviceStatus {
+  const { kind, tone, label, factText, reason } = own;
+  if (reason === null || !hasPersonalHoldReason(device, hasChargeTargetHold)) return secondary;
+  // Off at its car's own limit, a secondary reads as any other charger does there.
+  return device.chargeTargetHeld?.kind === 'car_limit_reached' && kind === 'idle' && secondary.kind === 'off'
+    ? { ...secondary, kind, tone, label, factText, reason } : { ...secondary, reason };
+}
+
 /**
  * A card as a charging installation shapes it, from the card the device would
  * have on its own: a secondary's card is replaced by its own observation, and
@@ -101,10 +112,7 @@ export function withChargingInstallation(device: DeviceStatusInput, status: Devi
   if (installation === undefined) return status;
   const hasChargeTargetHold = device.chargeTargetHeld !== undefined || isWaitingForBatteryLevel(device);
   const secondary = buildSecondaryChargerStatus(device, status.cardKind, status.reading);
-  if (secondary) {
-    return hasPersonalHoldReason(device, hasChargeTargetHold) && status.reason !== null
-      ? { ...secondary, reason: status.reason } : secondary;
-  }
+  if (secondary) return withPersonalHold(device, secondary, status, hasChargeTargetHold);
   // The installation can be applying a shared current limit without giving the
   // primary's off switch a reason. In that case its own start policy explains it.
   const canShowStartPolicy = status.reason === null || mayShowInstallationMemberHold(device);

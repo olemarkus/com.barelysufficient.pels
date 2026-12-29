@@ -184,8 +184,8 @@ An EV charger is eligible on its own terms: managed, capacity-controlled and
 available as above, with a target battery level set (`ev_charge_target_settings`)
 and a car on the cable whose battery level PELS knows. The producer measures the
 car against the target into `PlanInputDevice.chargeTargetHold`: `below_target`,
-`target_reached` and `at_full_target` (a car at a 100% target, which PELS never
-holds) are eligible; `none` (no car), `no_target`, `level_unknown` and
+`target_reached`, `at_full_target` (a car at a 100% target, which PELS never
+holds) and `car_limit_reached` with a target set are eligible; `none` (no car), `no_target`, `level_unknown` and
 `awaiting_level` are not. See "Chargers" below.
 
 Does not apply in this version to:
@@ -365,8 +365,9 @@ pelsHoldsBelowTarget = chargeTargetHold.kind === 'below_target'
   hours at 6 A made the card read `Held 4 h 57 min` for a car that charged most
   of the night). The held-back widget lists such a charger under "Limited, not
   listed here" as `Still charging, at a lower rate` (`still_charging`).
-- A charger at its target (`target_reached`, or `at_full_target`) stays eligible, so reaching the
-  target CLEARS an episode through the usual 10-minute window rather than
+- A charger at its target (`target_reached`, or `at_full_target`), or whose car is at
+  its own reported charge limit (`car_limit_reached`), stays eligible, so getting there
+  CLEARS an episode through the usual 10-minute window rather than
   resetting it. Unplugging the car makes the charger ineligible (hard reset).
 - The counting causes and pause reasons are the temperature ones: the
   suppression is read from the device's reason exactly as for a thermostat.
@@ -377,7 +378,10 @@ pelsHoldsBelowTarget = chargeTargetHold.kind === 'below_target'
   (`buildRescueCandidate`), with the same horizon and permissions as a
   thermostat's.
 
-Known gap: a car that stops at its own charge limit below the PELS target looks
+A car limit counts nobody in: with no target set (`targetPercent: null`) the charger
+is `no_battery_target`, as before its limit was known.
+
+Known gap: a car that stops below the PELS target at a limit it does not report looks
 short of it. While PELS keeps it limited it stays starved; once PELS lets it run
 for the clear window it clears, because a charger PELS lets charge is not held.
 

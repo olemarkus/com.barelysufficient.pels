@@ -20,7 +20,7 @@ import { stallEvidenceCoversTarget } from '../stallEvidence';
  *   report as a value. A device that stops for another reason of its own is
  *   not at a limit; delivery evidence reports that stop.
  */
-export type TaskDeviceStop = { kind: 'reported_limit' } | { kind: 'limit_reached' };
+export type TaskDeviceStop = { kind: 'reported_limit'; limit: number } | { kind: 'limit_reached' };
 
 export type TaskCompletion =
   | { kind: 'unmet' }
@@ -125,7 +125,8 @@ export const resolveTaskCompletion = (input: TaskCompletionInput): TaskCompletio
   if (input.remainingUnits <= 0) {
     return isShortOf(device.reachableTarget, requestedTarget, direction)
       && isShortOf(input.currentValue, requestedTarget, direction)
-      ? { kind: 'device_stopped', stop: { kind: 'reported_limit' } } : { kind: 'target_reached' };
+      ? { kind: 'device_stopped', stop: { kind: 'reported_limit', limit: device.reachableTarget } }
+      : { kind: 'target_reached' };
   }
   if (device.thermal.kind === 'accepted'
     && stallEvidenceCoversTarget(device.thermal.evidence, requestedTarget, direction)) {

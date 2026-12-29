@@ -6,10 +6,10 @@ import type { DeviceTransport } from '../../lib/device/deviceTransport';
  * Spread into a `DeviceTransport` double so a new per-device read is added once.
  */
 export const noChargerCarReads: Pick<DeviceTransport,
-  'getAssociatedCar' | 'getCarConfirmation' | 'getCarIdentificationState' | 'readStateOfChargeSessionHigh'
+  'getAssociatedCar' | 'getCarConfirmation' | 'getCarIdentificationState' | 'readChargeSession'
 > = {
   getAssociatedCar: () => undefined,
   getCarConfirmation: () => undefined,
   getCarIdentificationState: () => 'not_waiting',
-  readStateOfChargeSessionHigh: () => undefined,
+  readChargeSession: () => undefined,
 };

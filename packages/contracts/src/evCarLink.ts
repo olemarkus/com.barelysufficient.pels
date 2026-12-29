@@ -94,3 +94,14 @@ export type EvCarLinkSnapshot = {
  * Both ask the owner to confirm the car.
  */
 export type CarIdentificationState = 'not_waiting' | 'waiting' | 'selected_cars_unplugged' | 'timed_out';
+
+/**
+ * What a charger's car has shown this plug session, folded by the device layer
+ * (`StateOfChargeSessionHighs`). There is none until the car has a known level.
+ */
+export type ChargeSessionEvidence = {
+  /** The highest known level since the car was plugged in. */
+  highPercent: number;
+  /** The reported limit the car itself stopped at, when it stopped a little short of it. */
+  carStoppedAtLimitPercent?: number;
+};

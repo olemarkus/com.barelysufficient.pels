@@ -137,6 +137,9 @@ export const resolveIntentStateKind = (params: IntentStateParams): PlanStateKind
   // counting down to come back is RECOVERING (mirrors the stepped status
   // line's settling-over-starvation precedence).
   if (reasonCode !== undefined && RESUME_WAIT_REASON_CODES.has(reasonCode)) return 'resuming';
+  // Starvation stays latched for a while after a car reaches its own limit, when
+  // nothing is kept from it any more.
+  if (reasonCode === PLAN_REASON_CODES.carLimitReached) return kind;
   if (starved || isHoldReasonCode(reasonCode)) return 'held';
   return kind;
 };
@@ -171,7 +174,10 @@ export const resolveDisplayStateKind = (params: DisplayStateParams): PlanDisplay
   // An affirmative observed OFF is more specific. Apply this after the intent
   // upgrades so `Limited`, `Resuming`, `Manual`, and unavailable states keep
   // precedence over the physical output fact.
-  if (intentKind === 'idle' && currentState === 'off') return 'off';
+  // A car at its own charge limit keeps `Idle`: the charger is off because the
+  // car has nothing to charge, and `Off` reads as something the owner turned off.
+  if (intentKind === 'idle' && currentState === 'off'
+    && params.reasonCode !== PLAN_REASON_CODES.carLimitReached) return 'off';
   return intentKind;
 };
 

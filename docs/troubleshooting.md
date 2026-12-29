@@ -252,6 +252,10 @@ The banner above the Overview tells you which state you are in:
   schedule, then wake it in its app or replug the cable. If it happens after
   pauses, turn on **Avoid charging breaks**. See
   [If your car does not start again after a pause](/ev-charger#if-your-car-does-not-start-again-after-a-pause).
+- **The card says "At the car's own charge limit":** the car has reached the
+  charge limit set in the car, so PELS leaves the charger off. Raise the limit in
+  the car to charge more. See
+  [Charge to a battery level](/ev-charger#step-5-optional-charge-to-a-battery-level).
 - **Battery percentage doesn't appear:** if the value lives on the car device
   rather than the charger, select the car in the charger's **Car** section. Use
   **Report battery level for charger** only for a car PELS does not list there.

@@ -218,7 +218,8 @@ measured draw in the hour containing now.
   (`ev_charge_target_settings`) and the charge limit the car's Homey app
   reports, when both are known, and at the one that is known otherwise. A
   target of 100 % is the car's own limit, as the charger's hold reads it
-  (`resolveChargerStopPercent`), so with no limit reported it knows no stop. A limit inferred from where the car
+  (`resolveChargerStopPercent`), so with no limit reported it knows no stop. The
+  charger's hold stops at the same level (`resolveEvChargeStop`). A limit inferred from where the car
   stopped before is not used, as a Smart task does not plan from one. Smart
   tasks and the forecast share one answer, `resolveEvChargeTowardTarget` in
   `lib/objectives/deferredObjectives/evChargeTowardTarget.ts`: the stop, and the

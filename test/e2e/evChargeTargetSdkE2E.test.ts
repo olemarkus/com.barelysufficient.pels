@@ -403,7 +403,7 @@ describe('EV charge target with a linked car (SDK-boundary e2e)', () => {
     // The device page says the same as the card.
     const fromUi = (await api.ui_devices({ homey: mockHomeyInstance as never })).devices
       .find((device: { id: string }) => device.id === LINKED_CHARGER);
-    expect(fromUi).toMatchObject({ stateOfChargeSessionHighPercent: 80 });
+    expect(fromUi).toMatchObject({ chargeSession: { highPercent: 80 } });
 
     // 3. Past the margin: charges again.
     await carReads(app, linked, 76);

@@ -1,5 +1,6 @@
 import { buildDeviceStatus } from '../../lib/plan/deviceStatusReadModel';
 import type { DeviceStatusInput } from '../../lib/plan/deviceStatusInput';
+import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
 import { withChargingInstallation } from '../../lib/plan/chargingInstallationCardText';
 import { PLAN_REASON_CODES, type DeviceReason } from '../../packages/shared-domain/src/planReasonSemantics';
 import { formatDeviceStatusReason } from '../../packages/shared-domain/src/deviceStatusText';
@@ -747,6 +748,74 @@ describe('live charging between plan builds', () => {
     overrides, kind,
   }) => {
     expect(buildDeviceStatus({ ...charger, ...overrides }, false, 0).kind).toBe(kind);
+  });
+});
+
+describe('a charger the charge target or the car\'s own limit stops', () => {
+  const AT_LIMIT = 'At the car’s own charge limit (80%). Raise it in the car to charge more.';
+  const profile: SteppedLoadProfile = {
+    steps: [{ id: 'off', planningPowerW: 0 }, { id: '6a', planningPowerW: 1380 }],
+  };
+  const off = (reason: DeviceReason, overrides: Partial<DeviceStatusInput> = {}): DeviceStatusInput => runningPowerHold({
+    isEvCharger: true, plannedState: 'inactive', currentState: 'off', currentDrawKw: 0, reason,
+    evChargingState: 'plugged_in_paused',
+    stateOfCharge: { level: { kind: 'known', percent: 80, observedAtMs: 0, carId: 'car' } },
+    execution: { ...runningPowerHold().execution, physicalState: 'off', binaryProgress: 'settled' },
+    ...overrides,
+  } as Partial<DeviceStatusInput>);
+  const stepped = { steppedLoad: {
+    profile, reportedStepId: 'off', targetStepId: null, selectedStepId: 'off', planningPowerKw: 0, commandPending: false,
+  } } as Partial<DeviceStatusInput>;
+  const carLimit: DeviceReason = { code: PLAN_REASON_CODES.carLimitReached, limitPercent: 80 };
+
+  // The car's limit, both equal, and a Smart task above the limit all carry this reason.
+  it.each([['on/off', {}], ['stepped', stepped]] as const)('reads idle at the car\'s limit on a %s card', (_kind, kind) => {
+    expect(buildDeviceStatus(off(carLimit, kind), false, 0)).toMatchObject({
+      kind: 'idle', label: 'Idle', limited: false, canEaseOff: false, holdCause: null,
+      factText: 'Not charging · 80 %', reason: { text: AT_LIMIT },
+    });
+  });
+
+  it.each([
+    { evChargingState: 'plugged_in_finished' },
+    { evChargingState: 'plugged_in' },
+    { plannedState: 'shed' },
+    { carNotTakingPower: true },
+    { starvation: { isStarved: true, accumulatedMs: 1, cause: 'capacity', startedAtMs: 0 } },
+    { execution: { ...runningPowerHold().execution, physicalState: 'off', binaryProgress: 'pending' } },
+  ] as Partial<DeviceStatusInput>[])('keeps the same state and line with %o', (overrides) => {
+    expect(buildDeviceStatus(off(carLimit, { ...stepped, ...overrides }), false, 0)).toMatchObject({
+      label: 'Idle', limited: false, factText: 'Not charging · 80 %', reason: { text: AT_LIMIT },
+    });
+  });
+
+  it('never reads limited while the charger is still being turned off', () => {
+    const on = { ...runningPowerHold().execution, physicalState: 'on' as const };
+    const running = off(carLimit, { plannedState: 'shed', currentState: 'on', execution: on });
+    expect(buildDeviceStatus({ ...running, evChargingState: 'plugged_in_finished' }, false, 0))
+      .toMatchObject({ label: 'Idle', limited: false, reason: { text: AT_LIMIT } });
+    expect(buildDeviceStatus({ ...running, evChargingState: 'plugged_in_charging', currentDrawKw: 3 }, false, 0))
+      .toMatchObject({ label: 'Running', limited: false });
+  });
+
+  it('keeps the existing line and state at the owner\'s setting', () => {
+    expect(buildDeviceStatus(off({ code: PLAN_REASON_CODES.chargeTargetReached, targetPercent: 80 }, stepped), false, 0))
+      .toMatchObject({ label: 'Off', reason: { text: 'Reached its battery target (80%)' } });
+  });
+
+  it('names the limit on a shared charger, whose group reason says nothing', () => {
+    for (const chargingInstallation of [
+      { role: 'main' as const, totalKw: 3.2 }, { role: 'secondary' as const, mainName: 'Garage' },
+    ]) for (const code of [PLAN_REASON_CODES.keep, PLAN_REASON_CODES.inactive]) {
+      const member = off({ code, detail: null } as DeviceReason, {
+        chargingInstallation, evChargingState: 'plugged_in_car_stopped',
+        starvation: { isStarved: true, accumulatedMs: 1, startedAtMs: 0 } as DeviceStatusInput['starvation'],
+        chargeTargetHeld: { kind: 'car_limit_reached', limitPercent: 80, targetPercent: null },
+      });
+      expect(withChargingInstallation(member, buildDeviceStatus(member, false, 0))).toMatchObject({
+        label: 'Idle', limited: false, factText: 'Not charging · 80 %', reason: { text: AT_LIMIT },
+      });
+    }
   });
 });
 

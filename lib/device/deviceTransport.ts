@@ -210,7 +210,7 @@ export class DeviceTransport {
 
     isWaitingForCarAssociation(chargerId: string): boolean { return this.carAssociationControl.isWaiting(chargerId); }
     readChargerConnection(id: string) { return this.carAssociationControl.connection(id); }
-    readStateOfChargeSessionHigh(id: string): number | undefined { return this.snapshotStore.readSessionHigh(id); }
+    readChargeSession(id: string) { return this.snapshotStore.readChargeSession(id); }
 
     getCarIdentificationState(chargerId: string, nowMs: number): CarIdentificationState {
         return this.carAssociationControl.identificationState(chargerId, nowMs);

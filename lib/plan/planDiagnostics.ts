@@ -169,6 +169,10 @@ const isChargerShortOfTarget = (inputDevice: PlanInputDevice | undefined): boole
  */
 const resolveChargerStarvationTarget = (inputDevice: PlanInputDevice | undefined): StarvationTarget | null => {
   const hold = inputDevice?.chargeTargetHold;
+  // The car has all it takes: at its target when the charger has one, else unmeasured as before.
+  if (hold?.kind === 'car_limit_reached') {
+    return hold.targetPercent === null ? null : { kind: 'ev_soc', targetPercent: hold.targetPercent };
+  }
   if (hold?.kind !== 'below_target' && hold?.kind !== 'target_reached' && hold?.kind !== 'at_full_target') return null;
   return { kind: 'ev_soc', targetPercent: hold.targetPercent };
 };
@@ -268,6 +272,8 @@ const resolveStarvationTargetEligibility = (
     case 'target_reached':
     case 'at_full_target':
       return ELIGIBLE;
+    case 'car_limit_reached':
+      return inputDevice.chargeTargetHold.targetPercent === null ? unmeasured('no_battery_target') : ELIGIBLE;
     case 'no_target':
       return unmeasured('no_battery_target');
     case 'level_unknown':

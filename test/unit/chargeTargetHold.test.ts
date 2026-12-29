@@ -49,9 +49,12 @@ const projectHold = (
   device: ToPlanDeviceInput,
   control: DeviceControlPosture,
   sessionHighPercent: number | undefined,
+  carStoppedAtLimitPercent?: number,
 ): ChargeTargetHold => projectChargeTargetHold({
   deviceControl: { getEvChargeTargetConfig: () => config },
-  readStateOfChargeSessionHigh: () => sessionHighPercent,
+  readChargeSession: () => (
+    sessionHighPercent === undefined ? undefined : { highPercent: sessionHighPercent, carStoppedAtLimitPercent }
+  ),
 }, device, control);
 
 describe('projectChargeTargetHold (producer)', () => {
@@ -157,6 +160,62 @@ describe('projectChargeTargetHold (producer)', () => {
   });
 });
 
+describe('projectChargeTargetHold against the car\'s own limit', () => {
+  const setting = (targetPercent: number): EvChargeTargetConfig => ({ targetPercent, chargeBeforeLevelKnown: true });
+  const limited = (percent: number, limit: number | undefined, state = 'plugged_in_paused') => charger(
+    { kind: 'known', percent, observedAtMs: 1, carId: 'car', ...(limit === undefined ? {} : { carChargeLimitPercent: limit }) },
+    state,
+  );
+  const target = (targetPercent: number) => ({ kind: 'target_reached', targetPercent });
+  const carLimit = (limitPercent: number, targetPercent: number | null) => (
+    { kind: 'car_limit_reached', limitPercent, targetPercent }
+  );
+
+  // One row per line of the stop rule: the lower of the values that are known.
+  it.each([
+    [80, undefined, 80, target(80)],
+    [60, 80, 60, target(60)],
+    [90, 80, 80, carLimit(80, 90)],
+    [80, 80, 80, carLimit(80, 80)],
+    [undefined, 80, 80, carLimit(80, null)],
+    [100, 80, 80, carLimit(80, 100)],
+  ] as const)('setting %s, car limit %s: stops at %i', (level, limit, stop, held) => {
+    const config = level === undefined ? undefined : setting(level);
+    expect(projectHold(config, limited(stop, limit), AUTHORITY, stop)).toEqual(held);
+    const short = projectHold(config, limited(stop - 1, limit), AUTHORITY, stop - 1);
+    // Short of the stop nothing holds, and a charger with no setting still has no target.
+    expect(short).toEqual(level === undefined ? { kind: 'no_target' } : { kind: 'below_target', targetPercent: level });
+  });
+
+  it.each([undefined, 100])('leaves a full car to itself with no lower limit (limit %s)', (limit) => {
+    expect(projectHold(undefined, limited(100, limit), AUTHORITY, 100)).toEqual({ kind: 'no_target' });
+    expect(projectHold(setting(100), limited(100, limit), AUTHORITY, 100))
+      .toEqual({ kind: 'at_full_target', targetPercent: 100 });
+  });
+
+  it('charges again when the limit is raised, and past the resume margin', () => {
+    expect(projectHold(undefined, limited(77, 80), AUTHORITY, 80)).toEqual(carLimit(80, null));
+    expect(projectHold(undefined, limited(76, 80), AUTHORITY, 80)).toEqual({ kind: 'no_target' });
+    expect(projectHold(undefined, limited(80, 82), AUTHORITY, 80)).toEqual({ kind: 'no_target' });
+  });
+
+  it('counts a car that stopped itself just short of its limit as there, for that limit only', () => {
+    expect(projectHold(undefined, limited(79, 80), AUTHORITY, 79, 80)).toEqual(carLimit(80, null));
+    expect(projectHold(undefined, limited(76, 80), AUTHORITY, 79, 80)).toEqual({ kind: 'no_target' });
+    expect(projectHold(undefined, limited(79, 82), AUTHORITY, 79, 80)).toEqual({ kind: 'no_target' });
+    // The car's stop says nothing about the owner's own level.
+    expect(projectHold(setting(79.5), limited(79, 80), AUTHORITY, 79, 80))
+      .toEqual({ kind: 'below_target', targetPercent: 79.5 });
+  });
+
+  it('holds nothing without an authority, a car or a level', () => {
+    expect(projectHold(undefined, limited(80, 80), { managed: true, commandAuthority: false }, 80)).toEqual({ kind: 'none' });
+    expect(projectHold(undefined, limited(80, 80, 'plugged_out'), AUTHORITY, 80)).toEqual({ kind: 'none' });
+    expect(projectHold(setting(100), charger({ kind: 'unavailable', reasonCode: 'not_reported' }), AUTHORITY, 80))
+      .toEqual({ kind: 'level_unknown' });
+  });
+});
+
 const planInput = (chargeTargetHold: ChargeTargetHold, lifted = false) => inputDevice({
   id: 'charger',
   name: 'Charger',
@@ -227,6 +286,20 @@ describe('smart task lift (deferred admission)', () => {
     expect([...resolveChargeTargetHold([device]).holdIds]).toEqual([]);
   });
 
+  it('a planned hour keeps trying a car at its own limit, and an idle one does not', () => {
+    const atLimit: ChargeTargetHold = { kind: 'car_limit_reached', limitPercent: 80, targetPercent: null };
+    expect(admit(atLimit, planned).chargeTargetHoldLifted).toBe(true);
+    expect([...resolveChargeTargetHold([admit(atLimit, idle)]).holdIds]).toEqual(['charger']);
+  });
+
+  it('keeps naming the car\'s limit where the task\'s goal equals it', () => {
+    const atLimit: ChargeTargetHold = { kind: 'car_limit_reached', limitPercent: 80, targetPercent: null };
+    const met: DeferredAdmissionDecision = {
+      kind: 'hold_charge_target', budgetExempt: false, hold: { kind: 'target_reached', targetPercent: 80 },
+    };
+    expect(admit(atLimit, met).chargeTargetHold).toEqual(atLimit);
+  });
+
   it('an idle hour does not lift it', () => {
     const device = admit({ kind: 'target_reached', targetPercent: 30 }, idle);
     expect(device.chargeTargetHoldLifted).toBeUndefined();
@@ -257,6 +330,19 @@ describe('a held charger that is already off', () => {
       .toEqual({ code: PLAN_REASON_CODES.chargeTargetReached, targetPercent: 30 });
   });
 
+  it('names the car\'s own limit whatever the charger reports of the stop, and over a waiting task', () => {
+    const held = { kind: 'car_limit_reached', limitPercent: 80, targetPercent: null } as const;
+    const atLimit = { code: PLAN_REASON_CODES.carLimitReached, limitPercent: 80 };
+    for (const fields of [
+      {}, { deferredHoldActive: true }, { startPolicyHoldActive: true },
+      { commandableNow: false, commandabilityReason: 'car_stopped' },
+      { commandableNow: false, commandabilityReason: 'charger_waiting' },
+    ] as const) expect(getInactiveReason(planDevice({ chargeTargetHeld: held, ...fields }))).toEqual(atLimit);
+    expect(getInactiveReason(planDevice({
+      chargeTargetHeld: held, commandableNow: false, commandabilityReason: 'charger_unplugged',
+    }))).toMatchObject({ code: PLAN_REASON_CODES.inactive });
+  });
+
   it('names the target over the start policy where both hold it', () => {
     expect(getInactiveReason(planDevice({
       chargeTargetHeld: { kind: 'awaiting_level' }, startPolicyHoldActive: true,
@@ -273,6 +359,15 @@ describe('charge target reasons', () => {
     expect(formatDeviceReasonUserFacing(reached)).toBe('Reached its battery target (60%)');
     expect(formatDeviceReason(waiting)).toBe('waiting for battery level');
     expect(formatDeviceReasonUserFacing(waiting)).toBe('Waiting for battery level');
+  });
+
+  it('name the car\'s limit and what raises it', () => {
+    const atLimit = { code: PLAN_REASON_CODES.carLimitReached, limitPercent: 80 } as const;
+    expect(resolveChargeTargetHold([planInput({ kind: 'car_limit_reached', limitPercent: 80, targetPercent: 90 })])
+      .reasonById.get('charger')).toEqual(atLimit);
+    expect(formatDeviceReasonUserFacing(atLimit))
+      .toBe('At the car’s own charge limit (80%). Raise it in the car to charge more.');
+    expect(buildComparableDeviceReason(atLimit)).toEqual({ code: 'car_limit_reached', limitPercent: 80 });
   });
 
   it('compare on the target alone, so they are byte-stable across cycles', () => {

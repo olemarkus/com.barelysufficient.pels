@@ -500,7 +500,7 @@ export type PlanInputDeviceBase = {
   waitingForCarAssociation: boolean;
   /**
    * The highest known battery level the charger's car has shown this plug
-   * session (`DeviceTransport.readStateOfChargeSessionHigh`), absent with no
+   * session (`DeviceTransport.readChargeSession`), absent with no
    * level or no car. A smart task's percentage target reads it with
    * `isChargeTargetReached`, the rule the charger's own target uses.
    */
@@ -887,8 +887,8 @@ export type PlanInputDeviceBase = {
   chargeTargetHold: ChargeTargetHold;
   /**
    * A planned smart task may charge past the standing target. During a
-   * replan wait, an already-on charger keeps this lift for `target_reached`
-   * only. The wait grants no start and never overrides `awaiting_level`.
+   * replan wait, an already-on charger keeps this lift for a reached
+   * target or car limit only. The wait grants no start and never overrides `awaiting_level`.
    * Admission derives this each cycle without changing {@link chargeTargetHold}.
    */
   chargeTargetHoldLifted?: true;
@@ -906,8 +906,8 @@ export type PlanInputDeviceBase = {
  * - `below_target`: the car's known level is below the target, and the car has
  *   not reached it this plug session or has since fallen past the resume
  *   margin. Nothing to hold: the charger charges under ordinary admission.
- * - `at_full_target`: the car's known level is at a 100% target, which is the
- *   car's own limit. Nothing to hold: a full car that still draws keeps the
+ * - `at_full_target`: the car's known level is at a 100% target and it reports
+ *   no lower limit. Nothing to hold: a full car that still draws keeps the
  *   charger on.
  * - `target_reached`: the car's known level is at or above the target, or the
  *   car reached it this plug session and is within the resume margin
@@ -915,6 +915,13 @@ export type PlanInputDeviceBase = {
  *   charger is held OFF, not at its lowest step, which would keep charging.
  *   `targetPercent` is the owner's setting, carried so the reason can name it;
  *   it is config-stable, so the reason stays byte-stable across plan cycles.
+ * - `car_limit_reached`: the car is at the charge limit it reports, which is at
+ *   or below the target, or no target below 100% is set
+ *   (`resolveReachedCarLimitPercent`). Held OFF as a reached target is: the car
+ *   takes no power there, and only a higher limit in the car changes that.
+ *   `limitPercent` is that limit. `targetPercent` is the owner's setting (or the
+ *   task's goal, when a smart task supplies the hold), `null` with none set, so
+ *   a charger without a target is not measured against one.
  * - `awaiting_level`: a car is connected but has reported no level for this
  *   session, and the owner chose not to charge before one arrives.
  */
@@ -929,6 +936,7 @@ export type ChargeTargetHold =
 /** A charge target that holds the charger off: the {@link ChargeTargetHold} members that hold. */
 export type HeldChargeTarget =
   | { kind: 'target_reached'; targetPercent: number }
+  | { kind: 'car_limit_reached'; limitPercent: number; targetPercent: number | null }
   | { kind: 'awaiting_level' };
 
 /**

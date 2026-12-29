@@ -70,6 +70,7 @@ export const PLAN_REASON_CODES = {
   // stays byte-stable across plan cycles (rebuild-storm class, f1550cea). Lifted
   // only by a smart task driving the charger this hour.
   chargeTargetReached: 'charge_target_reached',
+  carLimitReached: 'car_limit_reached',
   // Standing charge-target hold before the level is known: a car is connected,
   // it has reported no battery level this session, and the owner chose not to
   // charge until one arrives. No detail, byte-stable.
@@ -279,6 +280,7 @@ export type DeviceReason =
   | { code: typeof PLAN_REASON_CODES.awaitingSolarSurplus; needKw?: number }
   | { code: typeof PLAN_REASON_CODES.awaitingPelsStart }
   | { code: typeof PLAN_REASON_CODES.chargeTargetReached; targetPercent: number }
+  | { code: typeof PLAN_REASON_CODES.carLimitReached; limitPercent: number }
   | { code: typeof PLAN_REASON_CODES.awaitingBatteryLevel }
   | { code: typeof PLAN_REASON_CODES.carCurrentRangeUnavailable }
   | { code: typeof PLAN_REASON_CODES.externalOffHold }

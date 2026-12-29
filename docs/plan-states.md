@@ -16,7 +16,7 @@ The redesigned Overview uses a compact state word on each device card:
 | Overview label | What it means |
 | --- | --- |
 | **Running** | The device is on, charging, heating, or otherwise active. |
-| **Idle** | The device is available and on (or has no binary switch), but currently has nothing to do. |
+| **Idle** | The device is available and on (or has no binary switch), but currently has nothing to do. A charger PELS keeps off at the car's own charge limit also shows **Idle**. |
 | **Off** | Homey explicitly reports the device off, and PELS is not currently limiting or resuming it. |
 | **Limited** | PELS is currently lowering, pausing, turning off, or making the device wait for power — to stay within the grid import limit, the peak demand target or daily budget pace, or because a scheduled smart task has power reserved. A limited device also names what Homey reports: **Limited · Off** when it is off, or **Limited · Low** (its reported level) when a stepped device still runs lower. |
 | **Resuming** | PELS has decided to bring the device back and is turning it on, raising its level, or counting down a short restart wait. A device still waiting for power reads **Limited**. |
@@ -66,7 +66,7 @@ The raw plan still uses older internal identifiers. These are implementation ter
 | --- | --- |
 | `plannedState: "keep"` | Usually shown as **Running** or **Resuming**, depending on current device state. |
 | `plannedState: "shed"` | Usually shown as **Limited**. PELS may turn the device off, lower temperature, or reduce a step. |
-| `plannedState: "inactive"` | Shown as **Idle** while available/on, or **Off** when Homey explicitly reports the device off. PELS is not limiting it. |
+| `plannedState: "inactive"` | Shown as **Idle** while available/on, or **Off** when Homey explicitly reports the device off. PELS is not limiting it. A charger at the car's own charge limit shows **Idle** although it is off. |
 | `shedAction: "turn_off"` | The limit this device may go down to: off. PELS goes only as far as it needs, so a device with steps can be left running at a lower level instead. |
 | `shedAction: "set_temperature"` | The limit this device may go down to: its minimum target temperature. |
 | `reason: "staying off until turned on again"` | Off — the device was turned off elsewhere and PELS was asked to leave it off. |

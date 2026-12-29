@@ -49,7 +49,7 @@ const nearTarget = { classification: 'near_target_idle' as const, classifiedAgai
 const noDeviceStop = (reachableTarget: number): TaskDeviceEvidence => ({
   reachableTarget, atOwnLimit: false, thermal: { kind: 'none' },
 });
-const reportedLimit = { kind: 'device_stopped', stop: { kind: 'reported_limit' } } as const;
+const reportedLimit = { kind: 'device_stopped', stop: { kind: 'reported_limit', limit: 70 } } as const;
 
 // Exercise the evaluator's completion and its reporting projection as separate stages.
 const resolvedDiagnostic = (
@@ -211,7 +211,7 @@ describe('operational task completion', () => {
       targetPercent: 80, deadlineAtMs: 3_600_000 };
     const atLimit = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, reachableTargetValue: 70, currentValue: 70 });
     expect(applySatisfiedTaskControl(atLimit, objective, true, 0).evaluation.targetControl).toEqual({
-      kind: 'battery_hold', hold: { kind: 'target_reached', targetPercent: 70 },
+      kind: 'battery_hold', hold: { kind: 'car_limit_reached', limitPercent: 70, targetPercent: 80 },
     });
     const atTarget = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, reachableTargetValue: 80, currentValue: 80 });
     expect(applySatisfiedTaskControl(atTarget, objective, true, 0).evaluation.targetControl).toEqual({
