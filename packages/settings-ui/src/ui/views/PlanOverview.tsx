@@ -5,7 +5,8 @@ import { PhaseLoadRow } from './PhaseLoadRow.tsx';
 import type { SettingsUiPhaseLoad } from '../../../../contracts/src/settingsUi/power.ts';
 import { render, type VNode } from 'preact';
 import { AwcButton } from './components/AwcButton.tsx';
-import { MdElevation, MdOutlinedButton, MdRipple } from './materialWebJSX.tsx';
+import { Card } from './components/Card.tsx';
+import { MdElevation, MdRipple } from './materialWebJSX.tsx';
 import { PlanHero, type HeroContext } from './PlanHero.tsx';
 import {
   HOME_SCOPE_OVERVIEW_UNAVAILABLE_BODY,
@@ -107,8 +108,7 @@ const SmartTaskRow = ({ row }: { row: OverviewSmartTaskRow }) => (
 );
 
 const MissedTaskRow = ({ notice }: { notice: OverviewMissedTask | null }) => notice === null ? null : (
-  <section class="pels-surface-card plan-smart-task-row plan-smart-task-row--missed" data-tone="warn">
-    <MdElevation aria-hidden="true" />
+  <Card class="plan-smart-task-row plan-smart-task-row--missed" data-tone="warn">
     <span class="plan-smart-task-row__dot" aria-hidden="true" />
     <div class="plan-smart-task-row__text">
       <h2 class="plan-smart-task-row__missed-title">{notice.title}</h2>
@@ -119,7 +119,7 @@ const MissedTaskRow = ({ notice }: { notice: OverviewMissedTask | null }) => not
       </div>
       <a class="plan-smart-task-row__missed-action" href={notice.href}>View missed task</a>
     </div>
-  </section>
+  </Card>
 );
 
 const SmartTaskStatuses = ({ rows, onAction }: {
@@ -128,8 +128,7 @@ const SmartTaskStatuses = ({ rows, onAction }: {
 }) => {
   if (rows.length === 0) return null;
   return (
-    <section class="pels-surface-card plan-task-status" id="plan-smart-task-status" aria-labelledby="plan-task-status-title">
-      <MdElevation aria-hidden="true" />
+    <Card class="plan-task-status" id="plan-smart-task-status" aria-labelledby="plan-task-status-title">
       <h2 class="pels-text-card-title" id="plan-task-status-title">Smart task status</h2>
       <ul class="plan-task-status__list">
         {rows.map((row) => (
@@ -145,19 +144,19 @@ const SmartTaskStatuses = ({ rows, onAction }: {
               />
             </div>
             <div class="form__actions">
-              <MdOutlinedButton
-                type="button"
+              <AwcButton
+                variant="outlined"
                 {...('targetTab' in row.action && !row.action.deviceId
                   ? { 'data-settings-target': row.action.targetTab } : {})}
                 onClick={() => onAction(row.action)}
               >
                 {row.action.label}
-              </MdOutlinedButton>
+              </AwcButton>
             </div>
           </li>
         ))}
       </ul>
-    </section>
+    </Card>
   );
 };
 
@@ -206,14 +205,13 @@ const PlanUndecidedCard = ({ row, warning }: {
   row: Extract<OverviewDeviceRow, { kind: 'undecided' }>;
   warning?: OverviewControlWarning;
 }) => (
-  <section class="pels-surface-card plan-card plan-card--undecided">
-    <MdElevation aria-hidden="true" />
+  <Card class="plan-card plan-card--undecided">
     <div class="plan-card__header">
       <div class="plan-card__title-wrap"><p class="plan-card__title">{row.device.name}</p></div>
       {warning && <OverviewControlWarningIcon key={warning.recommendation.version} warning={warning} />}
     </div>
     <p class="pels-card-supporting">{row.statusText}</p>
-  </section>
+  </Card>
 );
 
 const OverviewDeviceCards = ({ devices, controlWarnings, evStateLines, context, nowMs }: Pick<
@@ -259,15 +257,14 @@ const OverviewDeviceCards = ({ devices, controlWarnings, evStateLines, context, 
 // contract on the Preact surface: one notice card INSTEAD of the data sections.
 // Copy comes from `homeScopeCopy.ts`, shared with the Usage notice.
 const ScopeUnavailableNotice = () => (
-  <section
-    class="pels-surface-card plan-scope-unavailable"
+  <Card
+    class="plan-scope-unavailable"
     id="plan-scope-unavailable"
     aria-live="polite"
   >
-    <MdElevation aria-hidden="true" />
     <p class="plan-card__title">{HOME_SCOPE_OVERVIEW_UNAVAILABLE_HEADLINE}</p>
     <p class="pels-card-supporting">{HOME_SCOPE_OVERVIEW_UNAVAILABLE_BODY}</p>
-  </section>
+  </Card>
 );
 
 const PriceOnlyOverview = ({ prices, nowMs }: { prices: SettingsUiPricesPayload | null; nowMs: number }) => {
@@ -359,10 +356,9 @@ const PlanOverviewRoot = ({
       <MissedTaskRow notice={missedTask} />
       {smartTaskRow !== null && <SmartTaskRow row={smartTaskRow} />}
       {devices.state === 'unavailable' && (
-        <section class="pels-surface-card" id="plan-devices-unavailable">
-          <MdElevation aria-hidden="true" />
+        <Card id="plan-devices-unavailable">
           <p class="pels-card-supporting">Devices couldn’t be loaded. Reopen this page to try again.</p>
-        </section>
+        </Card>
       )}
       {emptyMessage && (
         // Same carded "empty → go configure" treatment as the Price-aware
