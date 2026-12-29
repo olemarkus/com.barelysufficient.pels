@@ -357,6 +357,13 @@ awc-button {
   --md-sys-typescale-label-large-font-weight: var(--font-weight-bold);
 }
 
+/* Homey's host reset clears the focus outline on AWC's custom elements. */
+awc-button:focus-visible,
+awc-icon-button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
 /* Homey's universal padding reset overrides Material's shadow-host padding.
    Restore the shared control defaults once, honoring the public component
    tokens used by compact variants such as the schedule-day buttons. */
