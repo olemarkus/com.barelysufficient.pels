@@ -6,7 +6,7 @@
     "en": "PELS limited [[device]]"
   },
   "hint": {
-    "en": "Fires when PELS applies a limit by switching a device off, changing its target temperature, or lowering its step."
+    "en": "Fires when PELS turns a device down or off."
   },
   "args": [
     {

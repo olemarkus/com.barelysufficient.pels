@@ -6,7 +6,7 @@
     "en": "Report car charge limit for [[device]] as [[charge_limit_percent]] %"
   },
   "hint": {
-    "en": "Report the connected car's charge limit after plugging in, when the limit changes, and after PELS restarts. Leave the charger's car selection empty to use this action. A charging Smart task plans to the reported limit if it is lower than the requested target."
+    "en": "Report the connected car's charge limit after plugging in and when it changes. For chargers with no car selected in PELS."
   },
   "args": [
     {

@@ -3,7 +3,7 @@
     "en": "Mode preparation started"
   },
   "hint": {
-    "en": "Runs when PELS first plans to use the destination mode's temperature early for a heater in Main. It can run again if PELS restarts during preparation."
+    "en": "Fires when PELS starts using the next mode's temperature early."
   },
   "tokens": [
     {

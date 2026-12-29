@@ -7,7 +7,7 @@
     "en": "Daily budget adjusted for the weather forecast"
   },
   "hint": {
-    "en": "Fires once a day when PELS sets your daily budget from the weather forecast. Requires the weather insight's automatic apply to be turned on. Manual and Flow budget changes do not fire it."
+    "en": "Fires when PELS sets your daily budget from the weather forecast."
   },
   "tokens": [
     {
