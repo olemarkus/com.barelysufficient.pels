@@ -86,7 +86,7 @@ editLink: false
 
   ### Smart EV charging within your power limit
 
-  If your charger is paired in Homey, PELS calculates the charging current while still protecting the house limit. PELS controls supported chargers, such as Easee, Zaptec and Alfen, directly; for another charger a Flow passes the current to the charger app. If the real goal is a battery target by morning, use deadline charging with state of charge.
+  Set the charge level you want and when you plan to leave. PELS picks the cheapest times to charge and adjusts the charging current to keep your home within its power limit.
 
   [Read the EV charging use case](./use-cases/homey-ev-charging-power-limit.md) · [Deadline Charging With State of Charge](./how-to-deadline-charging-soc.md) · [Configure an EV charger](./ev-charger.md) · [Easee](./easee-ev-charger.md) · [Zaptec](./zaptec-ev-charger.md)
 
@@ -98,7 +98,9 @@ editLink: false
 
   ### Use more of your own solar with a home battery
 
-  With solar panels, PELS puts your surplus to work in hot water, heating or the car, even behind an inverter limited to zero export, and the Usage tab shows what your panels produced and what that saved you. Your devices and home battery get spare solar in your priority order. When your home needs help holding its power limit, PELS uses available battery power before turning down other devices. Enter an export price, and PELS weighs using your solar at home against sending it to the grid, also when that price is negative. A home battery can sell stored energy when it pays, if you turn that on.
+  PELS shares spare solar power between your devices and home battery in the order you choose, even with your inverter set to zero export. Near your power limit, PELS draws on the battery before turning down other devices. **Usage** shows what your panels produced and estimates the grid costs you avoided.
+
+  PELS weighs the cost of buying electricity against your export price, including negative prices. Choose **Sell stored energy when profitable** to sell stored power when that earns more than you'd save by using it at home.
 
   [Read the solar and home battery use case](./use-cases/homey-solar-home-battery.md) · [Solar and Self-Consumption](./solar.md) · [Solar accounting](./technical.md#solar-accounting)
 
@@ -121,28 +123,14 @@ editLink: false
 
   <p class="landing-section-kicker">Works with</p>
 
-  ## Chargers, home batteries and heating from different brands {#works-with .landing-section-title}
+  ## Devices from different brands {#works-with .landing-section-title}
 
-  PELS works with devices you already have in Homey and coordinates them across brands.
+  PELS works with popular EV chargers, heat pumps and home batteries through their Homey apps. You decide which device takes priority, even across brands.
   {.landing-section-text}
 
-  ### EV chargers
-
-  PELS sets the charging current on chargers from Easee, Zaptec, Alfen, Peblar and Wallbox, and starts and stops charging on a Zappi. Tesla charging works too.
-
-  [Easee](./easee-ev-charger.md) · [Zaptec](./zaptec-ev-charger.md) · [Tesla](./tesla-charging.md) · [All supported chargers](./ev-charger.md)
-
-  ### Home batteries
-
-  PELS works with home batteries such as Sessy, Marstek Venus, Zendure, Huawei LUNA2000, Sigenergy and Anker SOLIX. The guide explains the setup.
-
-  [Connect a home battery](./use-cases/homey-solar-home-battery.md) · [Solar and Self-Consumption](./solar.md)
-
-  ### Heating and hot water
-
-  PELS manages heat pumps, thermostats, panel heaters, floor heating, ventilation and water heaters through their Homey apps.
-
-  [Hot water and heating in cheaper hours](./use-cases/homey-water-heater-cheap-hours.md) · [OSO water heater](./oso-water-heater.md)
+  - **[EV chargers](./ev-charger.md):** [Easee](./easee-ev-charger.md), [Zaptec](./zaptec-ev-charger.md), Alfen, Peblar, Wallbox, Zappi and [Tesla](./tesla-charging.md)
+  - **[Home batteries](./use-cases/homey-solar-home-battery.md):** Sessy, Marstek Venus, Zendure, Huawei LUNA2000, Sigenergy and Anker SOLIX
+  - **[Heating and hot water](./use-cases/homey-water-heater-cheap-hours.md):** heat pumps, thermostats, panel heaters, floor heating and water heaters
 
   </section>
 
