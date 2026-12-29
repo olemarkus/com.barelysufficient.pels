@@ -589,7 +589,7 @@ const HistoryDetailHero = ({
       <Chip tone={chipToneForOutcome(hero.chip.tone)} class="plan-history-detail__outcome-chip">{hero.chip.text}</Chip>
     </p>
     <header class="plan-history-detail__hero-header">
-      <h1 class="plan-card__title plan-history-detail__heading">
+      <h1 class="pels-text-card-title plan-history-detail__heading">
         {hero.heading.deviceName !== null && `${formatDisplayDeviceName(hero.heading.deviceName)} — `}
         <span class="plan-history-detail__heading-when">{hero.heading.deadlineLine}</span>
       </h1>
@@ -772,7 +772,7 @@ const RevisionsCard = ({ rows }: { rows: RevisionsCardRow[] }) => (
         revision shape. */}
     <p class="eyebrow">After this task ran</p>
     <div class="budget-card-header">
-      <h2 class="plan-card__title">What changed</h2>
+      <h2 class="pels-text-card-title">What changed</h2>
     </div>
     <ol class="plan-revision-log">
       {rows.map((row) => (
@@ -876,7 +876,7 @@ const HourlyStripSection = ({ data, entry, chart, timeZone }: {
   const maxKwh = data.buckets.reduce((acc, bucket) => Math.max(acc, bucket.kwh), 0);
   return (
     <>
-      <h3 class="plan-card__title plan-history-detail__strip-title">
+      <h3 class="pels-text-card-title plan-history-detail__strip-title">
         {SMART_TASK_HISTORY_STRIP_TITLE}
       </h3>
       <div class="hourly-strip">
@@ -1047,7 +1047,7 @@ export const DeadlinePlanHistoryDetail = ({ entry, timeZone }: Props) => {
       ) : (
         <section class="pels-surface-card budget-redesign-card deadline-horizon-card">
           <div class="budget-card-header">
-            <h2 class="plan-card__title">{chartCardTitle}</h2>
+            <h2 class="pels-text-card-title">{chartCardTitle}</h2>
             {hero.chartCollapsedByDefault && hasDetailsToReveal && (
               <button
                 type="button"

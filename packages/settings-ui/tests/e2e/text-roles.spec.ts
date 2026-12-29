@@ -3,15 +3,17 @@ import { expect, type Page, renderTest as test } from './fixtures/test';
 const SETTINGS_PAGES = ['devices', 'modes', 'schedules', 'limits', 'electricity-prices', 'price-aware-devices',
   'recommendations'];
 
-// Every heading with a text class, in shown and hidden panels alike, whose size
+// Every heading, card title and device name with a text class, in shown and hidden panels alike, whose size
 // or weight is not what that class gives on its own.
 const overriddenHeadings = (page: Page) => page.evaluate(() => {
   const typeOf = (element: Element) => {
     const { fontSize, fontWeight } = getComputedStyle(element);
     return `${fontSize}/${fontWeight}`;
   };
-  return [...document.querySelectorAll(':is(h1, h2, h3, h4)[class*="pels-text-"]')].flatMap((element) => {
-    const role = [...element.classList].find((name) => name.startsWith('pels-text-')) ?? '';
+  return [...document.querySelectorAll(
+    ':is(h1, h2, h3, h4)[class*="pels-text-"], .pels-text-card-title, .entity-name',
+  )].flatMap((element) => {
+    const role = [...element.classList].find((name) => name === 'entity-name' || name.startsWith('pels-text-')) ?? '';
     const probe = document.createElement(element.tagName);
     probe.className = role;
     document.body.append(probe);
@@ -41,6 +43,12 @@ test('headings keep the type of their text class on every page', async ({ page }
   await expect(page.getByRole('heading', { name: 'Last-resort devices' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Smart task status' })).toBeVisible();
   expect(await overriddenHeadings(page)).toEqual([]);
+
+  for (const tab of ['Budget', 'Usage', 'Smart tasks']) {
+    await page.getByRole('tab', { name: tab }).click();
+    await expect(page.locator('.panel:not(.hidden) .pels-hero').first()).toBeVisible();
+    expect.soft(await overriddenHeadings(page), tab).toEqual([]);
+  }
 
   for (const target of SETTINGS_PAGES) {
     await page.locator(`.settings-nav-card[data-settings-target="${target}"]`).dispatchEvent('click');

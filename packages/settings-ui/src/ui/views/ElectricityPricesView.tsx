@@ -722,7 +722,7 @@ const NorwaySection = (props: ElectricityPricesViewProps) => {
       onChange={() => setLocationOpenChoice(true)}>
       <DisclosureSummary>
         <div>
-          <span class="plan-card__title">Location and grid tariff</span>
+          <span class="pels-text-card-title">Location and grid tariff</span>
           <p class="pels-card-supporting">{areaConflictText ?? locationSummary}</p>
         </div>
       </DisclosureSummary>

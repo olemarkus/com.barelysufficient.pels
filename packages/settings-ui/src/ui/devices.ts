@@ -354,7 +354,7 @@ const buildDeviceClassCard = (group: DeviceGroup): HTMLElement => {
   const titleWrap = document.createElement('div');
   titleWrap.className = 'plan-card__title-wrap';
   const title = document.createElement('h3');
-  title.className = 'plan-card__title';
+  title.className = 'pels-text-card-title';
   title.textContent = group.label;
   titleWrap.appendChild(title);
 

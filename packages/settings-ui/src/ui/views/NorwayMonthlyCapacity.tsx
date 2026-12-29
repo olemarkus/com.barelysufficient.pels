@@ -65,7 +65,7 @@ export const MonthlyCapacityOverview = ({ read }: { read?: NorwayMonthlyCapacity
   if (!read || read.state !== 'ready' || read.targetBoundaryKw === null
     || read.advice.state !== 'suggestion' || !read.advice.actionable) return null;
   return <Card class="monthly-capacity-overview">
-    <h3 class="plan-card__title">{read.advice.direction === 'lower' ? 'Lower' : 'Raise'} this month’s peak demand target to {kw(read.advice.limitKw)}?</h3>
+    <h3 class="pels-text-card-title">{read.advice.direction === 'lower' ? 'Lower' : 'Raise'} this month’s peak demand target to {kw(read.advice.limitKw)}?</h3>
     <p class="monthly-capacity-copy">{read.targetLost ? capReason(read)
       : `Based on your recorded daily peaks, this target helps keep the monthly average below ${kw(read.targetBoundaryKw)}.`}</p>
     <MdTextButton class="monthly-capacity-nav" type="button" data-settings-target="usage">Review monthly target</MdTextButton>
@@ -143,7 +143,7 @@ export const MonthlyCapacityCard = ({ read, nowMs, ...actions }:
   MonthlyCapacityActionView & { read: NorwayMonthlyCapacityRead; nowMs: number }) => {
   if (read.state === 'hidden') return null;
   if (read.state === 'unavailable') return <Card class="usage-card" id="monthly-capacity-card">
-    <h3 class="plan-card__title">Monthly capacity</h3>
+    <h3 class="pels-text-card-title">Monthly capacity</h3>
     <p class="pels-card-supporting">{read.reason === 'grid_company'
       ? 'Choose your grid company to see its capacity tiers.'
       : read.reason === 'timezone' ? 'Monthly capacity uses Norwegian calendar days. Set Homey’s timezone to Europe/Oslo.'
@@ -152,7 +152,7 @@ export const MonthlyCapacityCard = ({ read, nowMs, ...actions }:
   </Card>;
   return <Card class="usage-card monthly-capacity-card" id="monthly-capacity-card">
     <header class="monthly-capacity-heading">
-      <h3 class="plan-card__title">Monthly capacity</h3>
+      <h3 class="pels-text-card-title">Monthly capacity</h3>
       <span class="pels-card-supporting">{monthLabel(read.monthKey)}</span>
     </header>
     <p class="pels-text-card-title monthly-capacity-copy">{read.average.state === 'recorded'

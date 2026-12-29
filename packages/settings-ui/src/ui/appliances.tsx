@@ -238,7 +238,7 @@ export function buildApplianceGroupCard(): HTMLElement | null {
   const titleWrap = document.createElement('div');
   titleWrap.className = 'plan-card__title-wrap';
   const heading = document.createElement('h3');
-  heading.className = 'plan-card__title';
+  heading.className = 'pels-text-card-title';
   heading.textContent = 'Appliances';
   titleWrap.appendChild(heading);
   header.appendChild(titleWrap);

@@ -185,7 +185,7 @@ describe('devices render — redesign shell', () => {
     const heaterCard = Array.from(cards).find(
       (c) => c.dataset.deviceClass === 'heater',
     );
-    expect(heaterCard?.querySelector('.plan-card__title')?.textContent).toBe('Heater');
+    expect(heaterCard?.querySelector('.pels-text-card-title')?.textContent).toBe('Heater');
     expect(heaterCard?.querySelector('.pels-device-card__count-chip')?.textContent).toBe(
       '1 of 2 managed',
     );

@@ -122,7 +122,7 @@ describe('Appliances group in the Devices list', () => {
   it('shows what the machine needs only while PELS may start it, and a missing reading always', async () => {
     await accept([running, armed], { hc: ON });
     const card = buildApplianceGroupCard() as HTMLElement;
-    expect(card.querySelector('.plan-card__title')?.textContent).toBe('Appliances');
+    expect(card.querySelector('.pels-text-card-title')?.textContent).toBe('Appliances');
     expect(card.querySelector('.pels-device-card__count-chip')).toBeNull();
     expect(needOf('aeg')).toBeNull();
     expect(needOf('hc')).toBe('Select a program and turn on remote start on the machine.');

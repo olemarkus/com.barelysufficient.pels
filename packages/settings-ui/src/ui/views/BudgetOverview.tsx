@@ -509,7 +509,7 @@ const BudgetChartCard = ({
     <Card class="budget-redesign-card budget-chart-card">
       <div class="budget-card-header">
         <div>
-          <h3 id="budget-redesign-chart-title" class="plan-card__title">{chart.chartTitle}</h3>
+          <h3 id="budget-redesign-chart-title" class="pels-text-card-title">{chart.chartTitle}</h3>
           <p id="budget-redesign-chart-subtitle" class="pels-card-supporting">{chart.chartSubtitle}</p>
         </div>
         <ToggleGroup
@@ -569,7 +569,7 @@ const BudgetConfidenceCard = ({ confidence }: { confidence: BudgetConfidenceData
             single line so the card occupies one row of vertical chrome at rest. */}
         <summary class="budget-confidence-card__summary">
           <span class="budget-confidence-card__summary-title">
-            <span class="plan-card__title">Budget confidence</span>
+            <span class="pels-text-card-title">Budget confidence</span>
             <small class="budget-confidence-card__explainer">What this means</small>
           </span>
           <span id="budget-plan-confidence-value" class="budget-confidence-card__value">
@@ -778,7 +778,7 @@ const BudgetAdjustView = ({
   return (
     <div id="budget-redesign-adjust-view" class="budget-redesign-view">
       <Card class="budget-redesign-card">
-        <h3 class="plan-card__title">Daily energy</h3>
+        <h3 class="pels-text-card-title">Daily energy</h3>
         <div class="budget-settings-list">
           <div class="budget-setting-row budget-setting-row--editable">
             <span>
@@ -832,7 +832,7 @@ const BudgetAdjustView = ({
       <details class="pels-surface-card budget-redesign-card budget-planning-behavior" open>
         <summary class="budget-planning-behavior__summary">
           <span class="budget-planning-behavior__heading">
-            <span class="plan-card__title">Budget shaping</span>
+            <span class="pels-text-card-title">Budget shaping</span>
             <small class="section-hint">{`${reserveValueText} · ${flexibilityValueText}`}</small>
           </span>
         </summary>
@@ -878,7 +878,7 @@ const BudgetAdjustView = ({
         >
           <div class="budget-card-header">
             <div>
-              <h3 class="plan-card__title">Compare with current</h3>
+              <h3 class="pels-text-card-title">Compare with current</h3>
               <p class="pels-card-supporting">{comparisonDayLabel}</p>
               <p class="pels-card-supporting">
                 {comparisonRows.length === 0
@@ -970,31 +970,27 @@ const BudgetAdjustView = ({
       )}
 
       <Card class="budget-redesign-card">
-        <div class="budget-card-header">
-          <div>
-            <h3 class="plan-card__title">Current limits</h3>
-            {/* Same result-row treatment + phrasing as the Limits page's
-                safe-pace row (`index.html` #settings-capacity-reaction): the
-                period-start baseline derived from the current inputs, never a
-                live "safe pace now" that would fight the Overview hero's
-                budget-constrained value. Not phrased as a ceiling — the live
-                safe pace legitimately rises above it (even above the cap)
-                late in an under-used period. One phrasing on both pages. */}
-            {showCapacity && hourStartPaceKw !== null ? (
-              <div class="settings-result" role="group">
-                <span class="settings-result__label">{targetCopy.thresholdLabel}</span>
-                <strong class="settings-result__value">{formatKw(hourStartPaceKw)}</strong>
-                <span class="settings-result__note">{targetCopy.thresholdNote}</span>
-              </div>
-            ) : null}
-            {showCapacity && hourStartPaceKw === null ? (
-              <p class="pels-card-supporting">PELS adjusts when it starts reducing loads to stay within the peak demand target.</p>
-            ) : null}
-            {!showLimitRows ? (
-              <p class="pels-card-supporting">Power limits off</p>
-            ) : null}
+        <h3 class="pels-text-card-title">Current limits</h3>
+        {/* Same result-row treatment + phrasing as the Limits page's
+            safe-pace row (`index.html` #settings-capacity-reaction): the
+            period-start baseline derived from the current inputs, never a
+            live "safe pace now" that would fight the Overview hero's
+            budget-constrained value. Not phrased as a ceiling — the live
+            safe pace legitimately rises above it (even above the cap)
+            late in an under-used period. One phrasing on both pages. */}
+        {showCapacity && hourStartPaceKw !== null ? (
+          <div class="settings-result" role="group">
+            <span class="settings-result__label">{targetCopy.thresholdLabel}</span>
+            <strong class="settings-result__value">{formatKw(hourStartPaceKw)}</strong>
+            <span class="settings-result__note">{targetCopy.thresholdNote}</span>
           </div>
-        </div>
+        ) : null}
+        {showCapacity && hourStartPaceKw === null ? (
+          <p class="pels-card-supporting">PELS adjusts when it starts reducing loads to stay within the peak demand target.</p>
+        ) : null}
+        {!showLimitRows ? (
+          <p class="pels-card-supporting">Power limits off</p>
+        ) : null}
         <MdOutlinedButton class="budget-context-action" data-settings-target="limits">
           Open Limits &amp; safety
         </MdOutlinedButton>

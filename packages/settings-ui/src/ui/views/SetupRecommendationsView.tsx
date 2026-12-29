@@ -76,7 +76,7 @@ const RecommendationCard = (props: RecommendationCardProps) => {
   return (
     <article class="pels-surface-card setup-recommendation-card" data-tone={dismissed ? 'muted' : undefined}>
       <div class="setup-recommendation-card__header">
-        <h3 class="plan-card__title">{recommendation.title}</h3>
+        <h3 class="pels-text-card-title">{recommendation.title}</h3>
         <span class={`plan-chip ${dismissed ? 'plan-chip--muted' : CATEGORY_CHIP[recommendation.category].tone}`}>
           {dismissed ? 'Dismissed' : CATEGORY_CHIP[recommendation.category].label}
         </span>

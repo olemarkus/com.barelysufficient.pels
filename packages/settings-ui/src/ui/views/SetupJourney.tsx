@@ -74,7 +74,7 @@ export const SetupDevicePicker = (props: SetupDevicePickerProps) => (
     </>}
     {props.choices.state === 'ready' && props.choices.devices.map((device) => (
       <section class="pels-surface-card setup-journey__device" key={device.id} data-device-id={device.id}>
-        <h3 class="plan-card__title">{device.name}</h3>
+        <h3 class="entity-name">{device.name}</h3>
         <p class="pels-card-supporting">{device.detail}</p>
         <div>
           <label class={switchRowClass(device.busy || !device.canManage)}>
@@ -232,7 +232,7 @@ export const SetupGoalPicker = (props: SetupGoalPickerProps) => (
     </>}
     {props.choices.state === 'ready' && props.choices.devices.map((device) => (
       <section class="pels-surface-card setup-journey__device" key={device.id} data-device-id={device.id}>
-        <h3 class="plan-card__title">{device.name}</h3>
+        <h3 class="entity-name">{device.name}</h3>
         {device.powerReadingWays && <>
           <p class="pels-card-supporting">
             A smart task can run it in the cheapest hours once PELS knows its power. {device.powerReadingWays}
@@ -352,7 +352,7 @@ const SetupMainFuseAction = ({ offer, busy }: { offer: SetupMainFuseOffer | null
 export const SetupJourneyHeader = (props: SetupJourneyHeaderProps) => (
   <section class="pels-surface-card setup-journey" aria-label="Setup progress">
     <div class="setup-recommendation-card__header">
-      <h3 class="plan-card__title">{props.title}</h3>
+      <h3 class="pels-text-card-title">{props.title}</h3>
       {props.progress !== null && <Chip tone="muted">{props.progress}</Chip>}
     </div>
     {props.detail && <p class="pels-card-supporting">{props.detail}</p>}
@@ -473,7 +473,7 @@ const ReviewPanel = (props: SetupReviewProps & { path: SetupPath }) => {
   const { ChooseButton, StartButton, primaryDeviceId } = reviewButtons(props, guidance);
   return (
     <section class="pels-surface-card setup-journey">
-      <h3 class="plan-card__title">{props.path.simulating ? 'Simulation mode is on' : 'Simulation mode is off'}</h3>
+      <h3 class="pels-text-card-title">{props.path.simulating ? 'Simulation mode is on' : 'Simulation mode is off'}</h3>
       {props.path.simulating && <p class="pels-card-supporting">
         PELS shows what it would do without changing your devices. Start managing lets it act on the controls you set.
       </p>}

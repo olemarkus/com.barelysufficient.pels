@@ -1215,8 +1215,11 @@ md-primary-tab.tab[active] {
 }
 
 /* A heading takes its look from its text class alone; the container it sits in
-   never restyles it. This only drops the browser's own heading margins. */
+   never restyles it. This only drops the browser's own margins. */
+.entity-name,
+.pels-text-card-title,
 [class*='pels-text-']:where(h1, h2, h3, h4) {
+  min-width: 0;
   margin: 0;
 }
 
@@ -2311,7 +2314,7 @@ md-filled-tonal-button.is-busy {
 
 /* Timestamp on the heading reads in muted weight so the device name is the
  * primary subject. The device-name span inherits the heading's
- * `--pels-text-card-title-color` and weight from `.plan-card__title`; only
+ * `--pels-text-card-title-color` and weight from `.pels-text-card-title`; only
  * the timestamp span needs to de-emphasise. tabular-nums keeps clock digits
  * aligned vertically when multiple history entries open in sequence. */
 .plan-history-detail__heading-when {
@@ -3249,7 +3252,7 @@ md-filled-tonal-button.is-busy {
 }
 
 /* "Extra permissions" disclosure inside the open editor. Same `<details>` +
- * `.disclosure-chevron` idiom — and the same `.plan-card__title` summary rank —
+ * `.disclosure-chevron` idiom — and the same `.pels-text-card-title` summary rank —
  * as the revision panel further down the page, so every collapsible block here
  * opens the same way and the section title outranks the rows it contains. The
  * rows are the canonical `.md-switch-row` grammar and bring their own 48 px
@@ -4023,15 +4026,6 @@ label.pels-text-settings-label {
   flex-wrap: wrap;
 }
 
-.plan-card__title {
-  margin: 0;
-  min-width: 0;
-  color: var(--pels-text-card-title-color);
-  font-size: var(--pels-text-card-title-font-size);
-  font-weight: var(--pels-text-card-title-font-weight);
-  line-height: var(--pels-text-card-title-font-line-height);
-}
-
 .pels-card-supporting {
   margin: 0;
   color: var(--pels-text-card-supporting-color);
@@ -4396,10 +4390,6 @@ label.pels-text-settings-label {
   .pels-hero {
     gap: var(--pels-hero-gap);
     padding: var(--pels-hero-padding);
-  }
-
-  .plan-card__title {
-    font-size: var(--font-size-md);
   }
 
   .plan-hero__legend {
@@ -6113,13 +6103,6 @@ details[open] > summary .disclosure-chevron {
   --pels-md-on-primary: var(--color-base-accent-on);
   --pels-md-on-secondary: var(--color-base-accent-on);
   padding-bottom: var(--spacing-8);
-}
-
-#budget-redesign-adjust-view .plan-card__title {
-  font-size: var(--font-size-md);
-  font-weight: var(--font-weight-semibold);
-  color: var(--pels-on-surface-variant, var(--color-semantic-text-secondary));
-  margin-bottom: var(--spacing-1);
 }
 
 .budget-redesign-actions {

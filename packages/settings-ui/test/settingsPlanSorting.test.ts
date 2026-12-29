@@ -86,7 +86,7 @@ describe('Plan sorting', () => {
 
     // Get device names in order
     const deviceNames = Array.from(deviceRows || []).map(
-      (row) => row.querySelector('.plan-card__title')?.textContent,
+      (row) => row.querySelector('.entity-name')?.textContent,
     );
 
     // Priority 1 = most important, shown first: 1, 3, 5
@@ -119,7 +119,7 @@ describe('Plan sorting', () => {
 
     const deviceRows = document.querySelectorAll('#plan-cards .plan-card');
     const deviceNames = Array.from(deviceRows).map(
-      (row) => row.querySelector('.plan-card__title')?.textContent,
+      (row) => row.querySelector('.entity-name')?.textContent,
     );
     expect(deviceNames).toEqual(['Bravo One', 'Alpha One', 'Alpha Two']); // priority order
 
@@ -249,7 +249,7 @@ describe('Plan sorting', () => {
     await flushPromises();
 
     expect(document.querySelectorAll('#plan-cards .plan-card')).toHaveLength(1);
-    expect(document.querySelector('#plan-cards .plan-card__title')?.textContent).toContain('Heater');
+    expect(document.querySelector('#plan-cards .entity-name')?.textContent).toContain('Heater');
 
     emitHomeyEvent(homey, 'plan_updated', {
       meta: buildPlanMeta({
@@ -268,7 +268,7 @@ describe('Plan sorting', () => {
     await flushPromises();
 
     expect(document.querySelectorAll('#plan-cards .plan-card')).toHaveLength(1);
-    expect(document.querySelector('#plan-cards .plan-card__title')?.textContent).toContain('Heater');
+    expect(document.querySelector('#plan-cards .entity-name')?.textContent).toContain('Heater');
   });
 
   it('does not read a persisted plan when capacity priorities change via settings event', async () => {

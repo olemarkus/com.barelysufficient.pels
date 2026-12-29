@@ -57,7 +57,7 @@ const DeviceLogEntryRow = ({ item, formatTimestamp, showDeviceNames }: DeviceLog
   const { entry } = item;
   return (
     <li class="device-log__entry">
-      {showDeviceNames && <p class="pels-text-card-title device-log__line entity-name">{entry.deviceName}</p>}
+      {showDeviceNames && <p class="device-log__line entity-name">{entry.deviceName}</p>}
       <div class="device-log__entry-head">
         <Chip
           tone={chipToneForState(entry.stateTone)}

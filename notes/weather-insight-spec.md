@@ -66,7 +66,7 @@ card → `Choose temperature device` → Settings, Weather insight section.
 
 ```
 ┌──────────────────────────────────────────┐
-│ Tomorrow: around 2 °C          [chip?]   │  h3 plan-card__title
+│ Tomorrow: around 2 °C          [chip?]   │  h3 pels-text-card-title
 │ Forecast for tomorrow’s average          │  pels-card-supporting
 │ Low −4 °C · High 6 °C                     │  pels-card-supporting (tomorrow swing)
 │ ──────────────────────────────────────── │

@@ -339,7 +339,7 @@ const TaskFields = ({ draft, view }: { draft: ScheduleDraft; view: View }) => {
         <div class="smart-task-edit__permissions-block">
           <details class="smart-task-edit__permissions" {...(initiallyOpen ? { open: true } : {})}>
             <DisclosureSummary>
-              <span class="plan-card__title">{SMART_TASK_EXTRA_PERMISSIONS_TITLE}</span>
+              <span class="pels-text-card-title">{SMART_TASK_EXTRA_PERMISSIONS_TITLE}</span>
             </DisclosureSummary>
             <p class="section-hint">Saved for each new task this schedule creates.</p>
             {PERMISSION_KEYS.filter((key) => key !== 'limitLowerPriorityDevices' || supportsLimit

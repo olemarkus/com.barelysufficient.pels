@@ -1054,7 +1054,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       expect(eyebrow?.textContent).toBe('After this task ran');
       // Heading stays the same — the eyebrow adds context, it doesn't
       // replace the title.
-      expect(card!.querySelector('.plan-card__title')?.textContent).toBe('What changed');
+      expect(card!.querySelector('.pels-text-card-title')?.textContent).toBe('What changed');
     });
 
     it('renders the longer "Plan refreshed (details unavailable)" reason copy and suppresses the diff chip on fallback rows', async () => {

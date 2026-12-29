@@ -139,7 +139,7 @@ const ComposeFields = ({ step, view }: {
       )}
       <details class="smart-task-edit__permissions">
         <DisclosureSummary>
-          <span class="plan-card__title">{SMART_TASK_EXTRA_PERMISSIONS_TITLE}</span>
+          <span class="pels-text-card-title">{SMART_TASK_EXTRA_PERMISSIONS_TITLE}</span>
         </DisclosureSummary>
         <small class="section-hint">{CREATE_SMART_TASK_WIDGET_COPY.extraPermissionsHint}</small>
         {PERMISSION_KEYS
@@ -161,7 +161,7 @@ const ComposeFields = ({ step, view }: {
 
 const AfterTaskNote = ({ line, onChange }: { line: string; onChange: () => void }) => (
   <div class="smart-task-create__after-task">
-    <p class="plan-card__title">{SMART_TASK_AFTER_TASK_COPY.title}</p>
+    <p class="pels-text-card-title">{SMART_TASK_AFTER_TASK_COPY.title}</p>
     <p class="pels-card-supporting">{line}</p>
     <MdTextButton onClick={onChange}>{SMART_TASK_AFTER_TASK_COPY.changeAction}</MdTextButton>
   </div>
@@ -179,7 +179,7 @@ const PreviewBody = ({ step, view }: {
     : CREATE_SMART_TASK_WIDGET_COPY.createButton;
   return (
     <div class="smart-task-create__preview">
-      <p class="plan-card__title">{CREATE_SMART_TASK_WIDGET_COPY.previewTitle}</p>
+      <p class="pels-text-card-title">{CREATE_SMART_TASK_WIDGET_COPY.previewTitle}</p>
       <p class="pels-text-status-line">{preview.whenLine}</p>
       {preview.verdictLine !== null && (
         <p class="pels-text-status-line" data-tone={preview.verdictTone}>{preview.verdictLine}</p>

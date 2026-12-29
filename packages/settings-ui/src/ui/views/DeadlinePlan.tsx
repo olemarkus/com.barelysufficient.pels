@@ -969,7 +969,7 @@ const ScheduleQuestionCards = ({ payload }: { payload: DeadlinePlanPayload }) =>
         aria-labelledby="deadline-schedule-title"
       >
         <div class="budget-card-header">
-          <h2 class="plan-card__title" id="deadline-schedule-title">{SMART_TASK_SCHEDULE_CARD_TITLE}</h2>
+          <h2 class="pels-text-card-title" id="deadline-schedule-title">{SMART_TASK_SCHEDULE_CARD_TITLE}</h2>
         </div>
         {hours.length > 0 && <ScheduleChart payload={payload} selectedIndex={effectiveIndex} onSelect={setSelected} />}
         <div class="deadline-readout" aria-live="polite">
@@ -993,7 +993,7 @@ const ScheduleQuestionCards = ({ payload }: { payload: DeadlinePlanPayload }) =>
         aria-labelledby="deadline-trajectory-title"
       >
         <div class="budget-card-header">
-          <h2 class="plan-card__title" id="deadline-trajectory-title">{payload.trajectory.cardTitle}</h2>
+          <h2 class="pels-text-card-title" id="deadline-trajectory-title">{payload.trajectory.cardTitle}</h2>
         </div>
         <TrajectoryChart
           payload={payload}
@@ -1081,7 +1081,7 @@ const PlanPriority = ({ inputs, review = false }: {
   review?: boolean;
 }) => inputs.priorityLabel === null ? null : (
   <div class="plan-inputs__section">
-    <h3 class="plan-card__title">{inputs.priorityLabel}</h3>
+    <h3 class="pels-text-card-title">{inputs.priorityLabel}</h3>
     <p class="pels-card-supporting">{inputs.priorityNote}</p>
     {review && <>
       <MdTextButton data-deadline-recourse-tab="modes">
@@ -1115,7 +1115,7 @@ export const PlanInputsCard = ({ payload, editorOpen = false }: {
     && inputs.priorityLabel === null && extraPermissionsValue === null && provenanceRows.length === 0) return null;
   return (
     <section class="pels-surface-card budget-redesign-card plan-inputs" aria-labelledby="deadline-plan-inputs-title">
-      <h2 class="plan-card__title" id="deadline-plan-inputs-title">{payload.labels.planInputsCardTitle}</h2>
+      <h2 class="pels-text-card-title" id="deadline-plan-inputs-title">{payload.labels.planInputsCardTitle}</h2>
       <dl class="plan-inputs__list">
         {maxPowerLabel !== null && <div class="plan-inputs__row">
           <dt class="plan-inputs__row-label">{payload.labels.planInputsMaxPowerRowLabel}</dt>
@@ -1138,7 +1138,7 @@ export const PlanInputsCard = ({ payload, editorOpen = false }: {
       </div>}
       {provenanceRows.length > 0 && <details class="plan-inputs__learning">
         <DisclosureSummary>
-          <span class="plan-card__title">{payload.labels.planInputsDetailsTitle}</span>
+          <span class="pels-text-card-title">{payload.labels.planInputsDetailsTitle}</span>
         </DisclosureSummary>
         <p class="pels-card-supporting">{payload.labels.planInputsDetailsNote}</p>
         <dl class="plan-inputs__list">
@@ -1153,7 +1153,7 @@ export const PlanInputsCard = ({ payload, editorOpen = false }: {
         </dl>
       </details>}
       {extraPermissionsValue !== null && <div class="plan-inputs__section">
-        <h3 class="plan-card__title">{SMART_TASK_EXTRA_PERMISSIONS_ROW_LABEL}</h3>
+        <h3 class="pels-text-card-title">{SMART_TASK_EXTRA_PERMISSIONS_ROW_LABEL}</h3>
         <p class="pels-card-supporting">{extraPermissionsValue}</p>
       </div>}
     </section>
@@ -1315,7 +1315,7 @@ const SmartTaskPermissionsSection = ({ snapshot, disabled, onToggle, review = fa
     <div class="smart-task-edit__permissions-block">
       <details class="smart-task-edit__permissions" {...(anyGranted || review ? { open: true } : {})}>
         <DisclosureSummary>
-          <span class="plan-card__title">{SMART_TASK_EXTRA_PERMISSIONS_TITLE}</span>
+          <span class="pels-text-card-title">{SMART_TASK_EXTRA_PERMISSIONS_TITLE}</span>
         </DisclosureSummary>
         <small class="section-hint">{SMART_TASK_EDIT_COPY.permissionsHint}</small>
         <SmartTaskPermissionRow
@@ -1355,7 +1355,7 @@ const SmartTaskPermissionsSection = ({ snapshot, disabled, onToggle, review = fa
 
 const SmartTaskAfterTaskCard = ({ afterTask }: { afterTask: SmartTaskAfterTaskProps }) => (
   <section class="pels-surface-card budget-redesign-card smart-task-after-task" aria-labelledby="smart-task-after-task-title">
-    <h2 class="plan-card__title" id="smart-task-after-task-title">{SMART_TASK_AFTER_TASK_COPY.title}</h2>
+    <h2 class="pels-text-card-title" id="smart-task-after-task-title">{SMART_TASK_AFTER_TASK_COPY.title}</h2>
     <p class="pels-card-supporting">{afterTask.line}</p>
     <MdTextButton class="smart-task-after-task__change" onClick={afterTask.onChange}>
       {SMART_TASK_AFTER_TASK_COPY.changeAction}
@@ -1408,7 +1408,7 @@ const SmartTaskEditSection = ({ edit, inputs }: {
       </div>
       {!formOpen && s?.errorLine && <p class="smart-task-edit__error">{s.errorLine}</p>}
       {formOpen && <section class="pels-surface-card budget-redesign-card smart-task-edit">
-      <h2 class="plan-card__title">{reviewing ? SMART_TASK_GUARANTEE_COPY.review : SMART_TASK_EDIT_COPY.editButton}</h2>
+      <h2 class="pels-text-card-title">{reviewing ? SMART_TASK_GUARANTEE_COPY.review : SMART_TASK_EDIT_COPY.editButton}</h2>
       {reviewing && inputs && <>
         <p class="pels-card-supporting">{SMART_TASK_GUARANTEE_COPY.reviewHint}</p>
         {inputs.maxPowerLabel !== null && <dl class="plan-inputs__list"><div class="plan-inputs__row">
@@ -1502,7 +1502,7 @@ const DeadlinePlanRoot = ({ loadState }: { loadState: DeadlinePlanLoadState }) =
   if (loadState.status === 'history-missing') {
     return (
       <section class="pels-surface-card budget-redesign-card">
-        <h1 class="plan-card__title">{SMART_TASK_BANNER_RECORD_NOT_FOUND_TITLE}</h1>
+        <h1 class="pels-text-card-title">{SMART_TASK_BANNER_RECORD_NOT_FOUND_TITLE}</h1>
         <p class="pels-card-supporting">{SMART_TASK_BANNER_RECORD_NOT_FOUND_BODY}</p>
       </section>
     );
@@ -1527,7 +1527,7 @@ const DeadlinePlanRoot = ({ loadState }: { loadState: DeadlinePlanLoadState }) =
     const onRetry = loadState.onRetry;
     return (
       <section class="pels-surface-card budget-redesign-card">
-        <h1 class="plan-card__title">{SMART_TASK_BANNER_UNAVAILABLE_TITLE}</h1>
+        <h1 class="pels-text-card-title">{SMART_TASK_BANNER_UNAVAILABLE_TITLE}</h1>
         <p class="pels-card-supporting">{loadState.message}</p>
         {onRetry && (
           <MdTextButton class="plan-card__retry" onClick={onRetry}>
@@ -1572,7 +1572,7 @@ const DeadlinePlanRoot = ({ loadState }: { loadState: DeadlinePlanLoadState }) =
               <Chip tone={chipToneForOutcome(loadState.statusChip.tone)}>{loadState.statusChip.text}</Chip>
             </div>
           )}
-          <h1 class="plan-card__title">{loadState.headline ?? copy.headline}</h1>
+          <h1 class="pels-text-card-title">{loadState.headline ?? copy.headline}</h1>
           <p class="pels-card-supporting">{loadState.body ?? copy.body}</p>
           <DeparturePlanNotices notices={loadState} />
         </section>
@@ -1586,7 +1586,7 @@ const DeadlinePlanRoot = ({ loadState }: { loadState: DeadlinePlanLoadState }) =
     const copy = deadlineLabels(loadState.objectiveKind).completedHero;
     return (
       <section class="pels-surface-card budget-redesign-card">
-        <h1 class="plan-card__title">{copy.headline}</h1>
+        <h1 class="pels-text-card-title">{copy.headline}</h1>
         <p class="pels-card-supporting">{copy.body}</p>
       </section>
     );
@@ -1667,7 +1667,7 @@ const RevisionHistoryPanel = ({ payload }: { payload: DeadlinePlanPayload }) => 
       )}
       <details class="plan-revision-panel">
         <DisclosureSummary>
-          <span class="plan-card__title">{REVISION_PANEL_TITLE}</span>
+          <span class="pels-text-card-title">{REVISION_PANEL_TITLE}</span>
         </DisclosureSummary>
         <ol class="plan-revision-log">
           {payload.revisionLog.map((row) => (
