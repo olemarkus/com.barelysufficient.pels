@@ -1,13 +1,13 @@
 {
   "title": {
-    "en": "Peak demand target breach imminent: manual action needed"
+    "en": "Peak demand target breach imminent"
   },
   "titleFormatted": {
     "en": "Peak demand target breach imminent: no managed devices left to limit"
   },
   "args": [],
   "hint": {
-    "en": "Fires when PELS expects a peak demand target breach and has no more devices to limit. The [[home]] tag names the affected area."
+    "en": "Fires when PELS expects a peak demand target breach and has no more devices to limit, so manual action is needed. The [[home]] tag names the affected area."
   },
   "tokens": [
     {

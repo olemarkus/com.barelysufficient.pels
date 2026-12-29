@@ -2776,8 +2776,7 @@ classifications). Copy says what happens ("Its devices move back to the Main
 home", "your settings couldn't be read"), never the resolver or store
 vocabulary.
 
-The same two names reach Flow. Both peak-demand triggers, `Peak demand target breach imminent:
-manual action needed` and its sustained sibling `Peak demand target breach imminent for at
+The same two names reach Flow. Both peak-demand triggers, `Peak demand target breach imminent` and its sustained sibling `Peak demand target breach imminent for at
 least...`, carry a `Home` tag naming the part of the home that fired it:
 
 | Concept | Label |
