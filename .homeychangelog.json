@@ -1111,5 +1111,8 @@
   },
   "3.65.1": {
     "en": "PELS Insights lets you choose its readings when you add the device, and change them later with Repair. New readings include the price now, the export price, solar surplus, the peak demand target, this month's peak and daily peaks, peak hours and Simulation mode. Flow cards now say peak demand target: \"Set capacity limit\" is named \"Set peak demand target\", and the cards for external prices and stepped loads have clearer titles. Your existing Flows keep working.\n\nMetro Therm water heaters now use their own power levels, the device page shows charge level and power for a Huawei battery behind an EMMA or an Inverter + Battery device, and dishwashers show their start and finish target with the date. Settings your home cannot use yet are greyed out and say what they need. PELS no longer uses a car's location to match it to a charger: if your only car is not matched by itself, turn on \"Confirm at every plug-in\" in the charger's Car section."
+  },
+  "3.65.2": {
+    "en": "A device without a value in Homey, such as a virtual switch nobody has switched yet, now appears on Devices with \"No value in Homey yet\". Tap the warning beside its name to see what is missing and how to get it working with PELS. Guided setup and \"Browse Homey devices\" say the same.\n\nFlow cards have shorter hints, and three long titles are shorter: \"Peak demand target breach imminent\", \"Peak demand target breach imminent for at least...\" and \"Set response to temperature changes made elsewhere\". Your existing Flows keep working. PELS also has a new icon."
   }
 }
