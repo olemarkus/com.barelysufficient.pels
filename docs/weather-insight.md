@@ -81,7 +81,7 @@ It opens with a plain-language summary and a per-day breakdown:
 
 Below that, a chart plots every day of the last year so you can see the pattern with your own eyes:
 
-![PELS Weather insight scatter chart "Usage and outside temperature": dots for each day's energy use against outdoor temperature, sloping up as it gets colder and flattening out in mild weather, with an estimate line, a balance-point tick, a hollow "Tomorrow" marker, and a coverage band reading "Solid from −5 °C to 15 °C. Few days colder than −5 °C — estimates there are rougher."](screenshots/weather-insight/usage-vs-temperature.png)
+![PELS Weather insight scatter chart "Usage and outside temperature": dots for each day's energy use against outdoor temperature, sloping up as it gets colder and flattening out in mild weather, with an estimate line, a balance-point tick, a hollow "Tomorrow" marker, and a coverage band reading "Solid from −5 °C to 20 °C. Few days colder than −5 °C — estimates there are rougher."](screenshots/weather-insight/usage-vs-temperature.png)
 *Figure 5. Each dot is one day. The line is PELS's estimate of typical usage at a given temperature; the hollow dot is tomorrow's forecast placed on it. The band under the chart shows which temperatures PELS has plenty of data for (darker) versus few (lighter) — so you can tell where the estimate is solid and where it's a rougher guess.*
 
 ## When tomorrow needs more than your peak demand target

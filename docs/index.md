@@ -22,7 +22,7 @@ editLink: false
   </div>
   <div class="landing-panel landing-panel-accent">
     <figure class="landing-screenshot-frame">
-      <img class="landing-screenshot" src="/screenshots/landing-overview.png" alt="PELS Overview tab showing whole-home power now, the Safe pace now marker, live solar production, and a home battery supplying 2.4 kW to hold the limit" />
+      <img class="landing-screenshot" src="/screenshots/landing-overview.png" alt="PELS Overview tab showing whole-home power now, the reduction threshold, live solar production, and a home battery supplying 2.4 kW to hold the limit" />
       <figcaption>The overview shows current whole-home power, where PELS starts reducing loads, your solar right now, and what PELS is doing to hold your limit.</figcaption>
     </figure>
   </div>

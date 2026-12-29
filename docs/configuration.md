@@ -81,7 +81,7 @@ Choose **Use prices without a meter** under **Home control** (**Main home contro
 
 In metered homes, this page sets your peak demand target, grid import limit, main fuse and whole-home meter. The limits show once PELS has its first whole-home power reading.
 
-![PELS Limits and safety settings with grid-import and measured-peak controls, an 8 kW target and a 0.4 kW safety margin](/screenshots/settings/limits-safety.png)
+![PELS Limits and safety settings with Main fuse, Grid import limit and Peak demand target switches, an 8 kW target and a 0.4 kW safety margin](/screenshots/settings/limits-safety.png)
 
 | Setting | What it does |
 | --- | --- |

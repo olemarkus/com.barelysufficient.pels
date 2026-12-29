@@ -11,7 +11,7 @@
  * theme; the default deviceScaleFactor of 1 keeps the doc images crisp at the
  * intended mobile resolution.
  */
-import { expect, test as base, injectHomeyHostCss, type Page } from './fixtures/test';
+import { expect, test as base, injectHomeyHostCss, loadSpaceGrotesk, type Page } from './fixtures/test';
 import {
   gotoApp,
   installRentalMeterDeviceList,
@@ -24,7 +24,8 @@ import {
 
 const OUT = '../../docs/public/screenshots/meter-areas';
 const WIDTH = 480;
-const HEIGHT = 900;
+// Tall enough for the control switch and the status card below the limits.
+const HEIGHT = 1300;
 const AREA_ID = 'h_11111111';
 
 const test = base;
@@ -92,7 +93,7 @@ const prepareShot = async (page: Page, shot: Shot): Promise<void> => {
   // as one area before/after turning control on, not a phantom count change.
   await seedStubSetting(page, `power_tracker_state:${AREA_ID}`, { lastPowerW: 4000, lastTimestamp: Date.now() });
   await seedStubSetting(page, `pels_status:${AREA_ID}`, {
-    controlledKw: 2.5, uncontrolledKw: 1.5, powerKnown: true,
+    controlledKw: 2.5, uncontrolledKw: 1.5, powerKnown: true, powerNowKw: 4,
     devicesOff: 1, limitReason: 'hourly',
   });
   await openLimitsPanel(page);
@@ -118,6 +119,7 @@ for (const shot of ['list', 'editor', 'limits-simulation', 'limits-active'] as S
       const page = await context.newPage();
       await injectHomeyHostCss(page);
       await prepareShot(page, shot);
+      await loadSpaceGrotesk(page);
       await page.waitForTimeout(300);
       // Screenshot the panel element itself: a tight crop of just the Meter
       // Areas surface (no dead space on short panels, nothing cut off on tall
