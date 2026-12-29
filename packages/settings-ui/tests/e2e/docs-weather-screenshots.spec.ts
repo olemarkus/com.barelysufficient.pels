@@ -10,7 +10,7 @@
  * page walks: the Budget Tomorrow card, the detail summary, the usage-vs-
  * temperature scatter, and the Settings sub-page.
  */
-import { expect, renderTest as test, type Page } from './fixtures/test';
+import { expect, loadSpaceGrotesk, renderTest as test, type Page } from './fixtures/test';
 
 const OUT = '../../docs/screenshots/weather-insight';
 
@@ -43,6 +43,8 @@ const seedWeatherOn = async (page: Page, extra: Record<string, unknown> = {}) =>
 };
 
 const hideGlobalChrome = async (page: Page) => {
+  // The app's font, so a capture does not depend on the machine's fonts.
+  await loadSpaceGrotesk(page);
   await page.evaluate(() => {
     document.querySelector<HTMLElement>('#dry-run-banner')?.style.setProperty('display', 'none');
     document.querySelector<HTMLElement>('.hero')?.style.setProperty('display', 'none');

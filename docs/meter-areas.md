@@ -128,7 +128,7 @@ you leave the page. On a 15-minute area that is also the level the safe pace
 stays at, since a quarter never bursts above it. A 15-minute area also shows its
 highest completed quarter this month.
 
-![PELS Limits & safety with "Rental unit" as the shown home: Hard cap 8 kW, Safety margin 0.3 kW, a readout that safe pace starts each selected period at 7.7 kW, and the "Control devices in this area" switch off with a notice that PELS is only simulating this area](/screenshots/meter-areas/limits-simulation.png)
+![PELS Limits & safety with "Rental unit" as the shown home: Averaging period Hourly average, Peak demand target 8 kW, Safety margin 0.3 kW, a readout that PELS starts each period with a reduction threshold of 7.7 kW, and the "Control devices in this area" switch off with a notice that PELS is only simulating this area](/screenshots/meter-areas/limits-simulation.png)
 
 ### Turn on control when you're ready
 
@@ -146,7 +146,7 @@ While an area is simulating, the page says so plainly and points you at the
 switch. Flip it on once the cap looks right, and PELS begins holding that area
 to its limit.
 
-![The same Limits & safety panel with "Control devices in this area" turned on (green), and a "Status now" card reading Active, with Power now 4.0 kW, Hard cap 8.0 kW, and "Limiting 1 device to stay under the cap"](/screenshots/meter-areas/limits-active.png)
+![The same Limits & safety panel with "Control devices in this area" turned on (green), and a "Status now" card reading Active, with Power now 4.0 kW, Peak demand target 8.0 kW, and "Limiting 1 device to stay under the cap"](/screenshots/meter-areas/limits-active.png)
 
 While only part of your home is simulating, the Settings page's **Simulation
 mode** entry shows a **Partly on** chip, and a banner names the part still

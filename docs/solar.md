@@ -40,7 +40,7 @@ On a managed heating device you can turn on **"Use solar surplus"**. When you ar
 ![The "Use solar surplus" toggle in a managed device's detail page](/screenshots/device-detail/solar-surplus-toggle.png)
 *Figure 1. Turn on "Use solar surplus" on a managed heating device.*
 
-![The "Solar surplus" boost setting, raising the target by 2 °C while exporting](/screenshots/device-detail/solar-surplus-boost.png)
+![The "Solar surplus" boost setting, raising the target by 2 °C while there is solar surplus](/screenshots/device-detail/solar-surplus-boost.png)
 *Figure 2. "Solar-surplus boost" sets how much to lift the target while you are exporting.*
 
 This boost:

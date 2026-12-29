@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, renderTest as test, type Page } from './fixtures/test';
+import { expect, loadSpaceGrotesk, renderTest as test, type Page } from './fixtures/test';
 
 // Regenerate the Budget-page figures embedded in docs/daily-budget.md:
 //   PELS_CAPTURE_SCREENSHOTS=1 npx playwright test budget-screenshots \
@@ -48,6 +48,9 @@ const openBudgetPlan = async (page: Page) => {
   await page.waitForFunction(() => (
     (document.querySelector('#budget-redesign-chart svg')?.textContent ?? '').length > 0
   ));
+  // The app's font, and no pointer hover left on the tapped tab.
+  await loadSpaceGrotesk(page);
+  await page.mouse.move(0, 0);
   // The global dry-run banner is host chrome, not part of the Budget surface;
   // hide it for a clean doc capture. Keep the tablist and the budget hero —
   // they are the context the walkthrough refers to.
@@ -87,6 +90,8 @@ test.describe('Daily budget screenshots', () => {
       const current = document.querySelector('#budget-redesign-chart svg')?.textContent ?? '';
       return current.length > 0 && current !== previous;
     }, progressText);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'hourly-plan.png'), fullPage: true });
   });
 });

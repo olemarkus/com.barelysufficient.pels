@@ -3,7 +3,8 @@
  * Skipped in CI — run locally with:
  *   npx playwright test landing-screenshots.spec.ts --project=chromium-mobile-width
  */
-import { renderTest as test } from './fixtures/test';
+import { expect, renderTest as test } from './fixtures/test';
+import { LIMIT_BATTERY, prepDocsPage, seedDocsDemoHome } from './fixtures/docsDemoHome';
 
 const OUT = '../../docs/public/screenshots';
 
@@ -13,24 +14,18 @@ test.beforeEach(() => {
 
 test.use({ viewport: { width: 480, height: 900 } });
 
-const prepPage = async (page: import('@playwright/test').Page) => {
-  // Hide the dry-run banner and top chrome so screenshots show only content
-  await page.evaluate(() => {
-    document.querySelector<HTMLElement>('#dry-run-banner')?.style.setProperty('display', 'none');
-    document.querySelector<HTMLElement>('.hero')?.style.setProperty('display', 'none');
-  });
-  await page.waitForTimeout(200);
-};
-
 const openSettingsSection = async (page: import('@playwright/test').Page, target: string) => {
   await page.getByRole('tab', { name: 'Settings' }).click();
   await page.locator(`.settings-nav-card[data-settings-target="${target}"]`).click();
 };
 
 test('overview', async ({ page }) => {
+  await seedDocsDemoHome(page, LIMIT_BATTERY);
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(800);
-  await prepPage(page);
+  await expect(page.locator('#overview-panel .plan-hero__decision')).toHaveText('Sessy battery is supplying 2.4 kW to hold your limit.');
+  await expect(page.locator('#plan-hero-solar-now')).toBeVisible();
+  await prepDocsPage(page);
 
   await page.screenshot({
     path: `${OUT}/landing-overview.png`,
@@ -43,7 +38,7 @@ test('devices', async ({ page }) => {
   await page.waitForTimeout(600);
   await openSettingsSection(page, 'devices');
   await page.waitForTimeout(800);
-  await prepPage(page);
+  await prepDocsPage(page);
 
   await page.screenshot({
     path: `${OUT}/landing-devices.png`,
@@ -52,15 +47,14 @@ test('devices', async ({ page }) => {
 });
 
 test('usage', async ({ page }) => {
+  await seedDocsDemoHome(page, LIMIT_BATTERY);
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(600);
   await page.getByRole('tab', { name: 'Usage' }).click();
   await page.waitForTimeout(1200);
-  await prepPage(page);
+  await prepDocsPage(page);
 
-  // Scroll down to show the hourly chart area
-  await page.evaluate(() => window.scrollBy(0, 280));
-  await page.waitForTimeout(400);
+  await expect(page.locator('#solar-usage-history')).toBeVisible();
 
   await page.screenshot({
     path: `${OUT}/landing-usage.png`,
@@ -73,7 +67,7 @@ test('price', async ({ page }) => {
   await page.waitForTimeout(600);
   await openSettingsSection(page, 'electricity-prices');
   await page.waitForTimeout(800);
-  await prepPage(page);
+  await prepDocsPage(page);
 
   await page.screenshot({
     path: `${OUT}/landing-price.png`,

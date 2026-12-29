@@ -57,6 +57,7 @@ test('limits and safety', async ({ page }) => {
 test('devices', async ({ page }) => {
   await openSettingsSection(page, 'devices');
   await expect(page.locator('#device-card-list')).toContainText('Living Room Heat Pump');
+  await expect(page.locator('.device-loading-notice')).toHaveCount(0);
   await captureViewport(page, 'devices');
 });
 

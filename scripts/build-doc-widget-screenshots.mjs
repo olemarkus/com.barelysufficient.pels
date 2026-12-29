@@ -67,8 +67,9 @@ const shoot = async (page, file) => {
   console.log(`  wrote ${file}`);
 };
 
-const openWidget = async (context, name, { params = {}, height } = {}) => {
+const openWidget = async (context, name, { params = {}, height, time } = {}) => {
   const page = await context.newPage();
+  if (time) await page.clock.setFixedTime(time);
   // `homey-widget-full` widgets are `height: 100%` flex layouts that Homey sizes
   // to a fixed card height; standalone they would stretch to the viewport and
   // leave a gap. Pin a realistic full-widget height for those.
@@ -156,7 +157,8 @@ const capture = async (browser) => {
 
   console.log('Held-back devices (starvation_rescue)');
   {
-    const page = await openWidget(context, 'starvation_rescue');
+    // The preview data schedules 13:00–15:00, starting with the current hour.
+    const page = await openWidget(context, 'starvation_rescue', { time: new Date('2026-10-06T11:20:00Z') });
     await shoot(page, 'held-back-1-list.png');
     await page.locator('[data-rescue-button]:not([hidden])').first().click();
     await page.waitForTimeout(500);

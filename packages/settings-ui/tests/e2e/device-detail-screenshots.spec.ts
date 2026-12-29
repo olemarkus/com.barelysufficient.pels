@@ -3,7 +3,7 @@
  * Skipped in CI — run locally with:
  *   npx playwright test device-detail-screenshots.spec.ts --project=chromium-mobile-width
  */
-import { expect, renderTest as test, type Page } from './fixtures/test';
+import { expect, loadSpaceGrotesk, renderTest as test, type Page } from './fixtures/test';
 import { setMdSwitch, setMdValue } from './fixtures/materialWeb';
 
 const OUT = '../../docs/public/screenshots/device-detail';
@@ -20,6 +20,8 @@ test.beforeEach(({ page }, testInfo) => {
 test.use({ viewport: { width: 480, height: 900 } });
 
 const prepPage = async (page: Page) => {
+  // The app's font, so a capture does not depend on the machine's fonts.
+  await loadSpaceGrotesk(page);
   await page.evaluate(() => {
     document.querySelector<HTMLElement>('#dry-run-banner')?.style.setProperty('display', 'none');
   });
