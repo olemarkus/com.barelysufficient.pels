@@ -7,6 +7,7 @@ defineIconButton();
 
 type AwcButtonProps = {
   id?: string;
+  disabled?: boolean;
   variant: 'outlined' | 'text';
   'data-settings-target'?: string;
   onClick?: () => void;
@@ -21,11 +22,11 @@ export const AwcButton = ({ variant, ...props }: AwcButtonProps) => h('awc-butto
 });
 
 type AwcIconButtonProps = {
-  buttonRef: Ref<HTMLElement>;
-  class: string;
+  buttonRef?: Ref<HTMLElement>;
+  class?: string;
   'aria-label': string;
-  'aria-haspopup': 'dialog';
-  'aria-expanded': boolean;
+  'aria-haspopup'?: 'dialog';
+  'aria-expanded'?: boolean;
   onClick: () => void;
   children: ComponentChildren;
 };

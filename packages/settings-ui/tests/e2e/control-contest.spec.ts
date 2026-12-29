@@ -137,7 +137,7 @@ test.describe('A device that does not keep what PELS sets', () => {
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(page.getByRole('dialog')).not.toBeVisible();
     await expect(page.locator('#device-detail-overlay')).not.toBeVisible();
-    await icon.focus();
+    await expect(icon).toBeFocused();
     await icon.press('Space');
     await expect(page.getByRole('dialog')).toBeVisible();
     await dialog.getByRole('button', { name: 'Open device', exact: true }).click();
@@ -152,7 +152,7 @@ test.describe('A device that does not keep what PELS sets', () => {
     await card.locator('.plan-card__control-warning-icon').click();
     const dialog = page.locator('.plan-card__control-warning-dialog');
     await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(dialog.locator('[slot="actions"] md-text-button')).toHaveText(['Hide warning', 'Open device']);
+    await expect(dialog.locator('[slot="actions"]').getByRole('button')).toHaveText(['Hide warning', 'Open device']);
     await expect(dialog.locator('[slot="headline"]').getByRole('button', { name: 'Close', exact: true }))
       .toBeVisible();
     await expect(dialog).toContainText('Hide warning removes this icon until it happens again.');
@@ -175,11 +175,8 @@ test.describe('A device that does not keep what PELS sets', () => {
       const modal = page.getByRole('dialog');
       await expect(modal).toBeVisible();
       // Both boxes in one read: the dialog is still moving while it opens.
-      const readActions = () => dialog.evaluate((element) => {
-        const box = (label: string) => Array.from(element.querySelectorAll('md-text-button'))
-          .find((button) => button.textContent?.trim() === label)?.getBoundingClientRect();
-        const hide = box('Hide warning');
-        const open = box('Open device');
+      const readActions = () => dialog.locator('[slot="actions"]').getByRole('button').evaluateAll((buttons) => {
+        const [hide, open] = buttons.map((button) => button.getBoundingClientRect());
         return hide && open ? { rowOffset: Math.abs(hide.top - open.top), gap: open.left - hide.right } : null;
       });
       await expect.poll(async () => (await readActions())?.rowOffset).toBeLessThan(1);

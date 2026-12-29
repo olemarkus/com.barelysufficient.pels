@@ -3794,12 +3794,13 @@ md-filled-tonal-button.is-busy {
   align-items: center;
 }
 
-.overview-decision-info {
+.overview-card-dialog {
   display: inline-flex;
   flex: none;
 }
 
-.overview-decision-info__button {
+.overview-card-dialog > awc-icon-button,
+.plan-card__control-warning-close {
   inline-size: var(--pels-touch-target-min);
   block-size: var(--pels-touch-target-min);
 }
@@ -4173,12 +4174,7 @@ label.pels-text-settings-label {
 }
 
 .plan-card__control-warning-icon {
-  width: var(--pels-touch-target-min);
-  height: var(--pels-touch-target-min);
   --md-icon-button-icon-color: var(--color-state-warning-text);
-  --md-icon-button-hover-icon-color: var(--color-state-warning-text);
-  --md-icon-button-focus-icon-color: var(--color-state-warning-text);
-  --md-icon-button-pressed-icon-color: var(--color-state-warning-text);
   --md-icon-button-state-layer-color: var(--color-state-warning-text);
 }
 
@@ -4200,8 +4196,6 @@ label.pels-text-settings-label {
 /* The touch target reaches into the headline padding, so the icon sits in the corner. */
 .plan-card__control-warning-close {
   flex: none;
-  width: var(--pels-touch-target-min);
-  height: var(--pels-touch-target-min);
   margin-block-start: calc(var(--spacing-3) * -1);
   margin-inline-end: calc(var(--spacing-3) * -1);
 }
