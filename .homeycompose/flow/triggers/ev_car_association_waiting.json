@@ -28,7 +28,7 @@
     }
   ],
   "hint": {
-    "en": "Fires once when a connected charger has waited this long without a car match. Start with 1 minute for a confirmation notification. Automatic matching continues. A match or unplug ends the wait."
+    "en": "Fires once when a connected charger has waited this long without a car match."
   },
   "tokens": [
     {

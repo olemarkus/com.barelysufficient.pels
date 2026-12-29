@@ -724,7 +724,7 @@
         },
         "args": [],
         "hint": {
-          "en": "Fires when PELS expects a peak demand target breach and has no more devices to limit, so manual action is needed. The [[home]] tag names the affected area."
+          "en": "Fires when PELS has no more devices to limit, so manual action is needed. The [[home]] tag names the affected area."
         },
         "tokens": [
           {
@@ -760,7 +760,7 @@
           }
         ],
         "hint": {
-          "en": "Fires when PELS expects a peak demand target breach for the chosen time and has no more devices to limit, so manual action is needed. If power comes from a Flow, report it every 30 seconds. A gap longer than a minute restarts the wait. The [[home]] tag names the affected area."
+          "en": "Fires when PELS has had no more devices to limit for the chosen time, so manual action is needed. The [[home]] tag names the affected area."
         },
         "tokens": [
           {
@@ -785,7 +785,7 @@
           "en": "Daily budget adjusted for the weather forecast"
         },
         "hint": {
-          "en": "Fires once a day when PELS sets your daily budget from the weather forecast. Requires the weather insight's automatic apply to be turned on. Manual and Flow budget changes do not fire it."
+          "en": "Fires when PELS sets your daily budget from the weather forecast."
         },
         "tokens": [
           {
@@ -814,7 +814,7 @@
           "en": "Smart task ended for [[device]]"
         },
         "hint": {
-          "en": "Fires once when a smart task ends. The [[outcome]] tag tells you how it ended. The values are succeeded (target reached and held), device_idle (the device stopped taking power while allowed to run), missed (ready-by time passed before reaching the target), and abandoned (cleared by hand or the device dropped out). Filter on these stable lowercase ids downstream. Check [[shortfall_known]] before comparing [[shortfall]], which is 0 when the gap to the target is unknown."
+          "en": "Fires once when a Smart task ends. The [[outcome]] tag is succeeded, device_idle, missed or abandoned. Check [[shortfall_known]] before using [[shortfall]]."
         },
         "args": [
           {
@@ -922,7 +922,7 @@
           "en": "Smart task status changed for [[device]]"
         },
         "hint": {
-          "en": "Fires when PELS saves a new smart task status for the chosen device. Short mid-hour recalculations do not fire it. Filter on the [[status]] tag downstream; values are stable lowercase ids: waiting / on_track / at_risk / unachievable / device_idle / satisfied. The device_idle status is tentative and can change if the device draws power again."
+          "en": "The [[status]] tag is waiting, on_track, at_risk, unachievable, device_idle or satisfied."
         },
         "args": [
           {
@@ -1038,7 +1038,7 @@
           }
         ],
         "hint": {
-          "en": "Fires once when a connected charger has waited this long without a car match. Start with 1 minute for a confirmation notification. Automatic matching continues. A match or unplug ends the wait."
+          "en": "Fires once when a connected charger has waited this long without a car match."
         },
         "tokens": [
           {
@@ -1080,7 +1080,7 @@
           "en": "Mode preparation started"
         },
         "hint": {
-          "en": "Runs when PELS first plans to use the destination mode's temperature early for a heater in Main. It can run again if PELS restarts during preparation."
+          "en": "Fires when PELS starts using the next mode's temperature early."
         },
         "tokens": [
           {
@@ -1131,7 +1131,7 @@
           "en": "PELS limited [[device]]"
         },
         "hint": {
-          "en": "Fires when PELS applies a limit by switching a device off, changing its target temperature, or lowering its step."
+          "en": "Fires when PELS turns a device down or off."
         },
         "args": [
           {
@@ -1395,7 +1395,7 @@
           "en": "[[device]] smart task has [[hours]] hours or fewer remaining"
         },
         "hint": {
-          "en": "Fires once when the hours remaining until the smart task's Ready by drops to the chosen value or fewer. Re-arms when the Ready by is rescheduled. Use it to act a fixed lead-time before a deadline (e.g. 2 hours or fewer). The [[hours_remaining]] tag carries the whole hours remaining at the crossing."
+          "en": "Fires once when the time left before the ready-by time drops to the chosen hours. The [[hours_remaining]] tag holds the hours left."
         },
         "args": [
           {
@@ -1605,7 +1605,7 @@
           }
         ],
         "hint": {
-          "en": "Checks for the requested power. PELS waits about 60 seconds after limiting the device and asks for more room after a failed restart."
+          "en": "Checks whether your home has room for the device to use this much power."
         },
         "id": "has_headroom_for_device"
       },
@@ -1674,7 +1674,7 @@
           }
         ],
         "hint": {
-          "en": "Use this to check whether PELS may limit or resume the selected device: to stay under your grid import limit or peak demand target, to keep to your daily budget, or to follow your solar surplus."
+          "en": "True when PELS may limit or resume the selected device."
         },
         "id": "is_device_capacity_controlled"
       },
@@ -1734,7 +1734,7 @@
           "en": "Price level !{{changes|does not change}} to [[level]] within [[hours]] h"
         },
         "hint": {
-          "en": "True when a coming price period switches to the chosen level within this many hours. If the price is already at that level, it has to leave it and come back to count. The first period after missing prices counts as a change too. Uses the prices PELS has now, so the answer can change when tomorrow's prices arrive or a new day starts. If PELS has no price for the current period, the Flow fails instead of answering."
+          "en": "True when the price switches to the chosen level within this many hours. If it is already at that level, it must change away and back to count."
         },
         "args": [
           {
@@ -1934,7 +1934,7 @@
           "en": "Allow [[device]]'s smart task to [[property]] [[when]]"
         },
         "hint": {
-          "en": "Choose when the task can go over today's budget, limit lower-priority devices, or hold power for an earlier start. Holding power leaves running devices on. The choice applies on the next plan refresh and stays until changed or the task is cleared."
+          "en": "Choose when the task can go over today's budget, limit lower-priority devices, or hold power for an earlier start."
         },
         "args": [
           {
@@ -2052,7 +2052,7 @@
           }
         ],
         "hint": {
-          "en": "Confirms the selected car for the charger’s current connection, using its battery reading even if the car app has not reported it plugged in. Select the charger first. The car must already be selected for this charger in PELS settings. A delayed Flow response applies to the connection active when this action runs."
+          "en": "Confirms which car is connected to the charger now. Select the charger first. The car must already be selected for this charger in PELS."
         },
         "id": "confirm_ev_car_association"
       },
@@ -2064,7 +2064,7 @@
           "en": "Disable power-limit control for [[device]]"
         },
         "hint": {
-          "en": "Keep PELS from limiting or resuming this device while power-limit control is disabled."
+          "en": "Keep PELS from limiting or resuming this device."
         },
         "args": [
           {
@@ -2148,7 +2148,7 @@
           "en": "Enable power-limit control for [[device]]"
         },
         "hint": {
-          "en": "Allow PELS to limit or resume this device: to stay under your grid import limit or peak demand target, to keep to your daily budget, or to follow your solar surplus."
+          "en": "Allow PELS to limit or resume this device."
         },
         "args": [
           {
@@ -2232,7 +2232,7 @@
           "en": "End the temperature override for [[device]]"
         },
         "hint": {
-          "en": "Ends the override now and returns the device to its mode target, with price and solar adjustments."
+          "en": "Ends the override now and returns the device to its mode target."
         },
         "args": [
           {
@@ -2256,7 +2256,7 @@
           "en": "Have [[mode]] ready by [[ready_by]]"
         },
         "hint": {
-          "en": "PELS heats eligible devices early and switches mode at the selected time. If today's time has passed, it uses tomorrow. Each run replaces the previous Flow request. Pausing mode schedules pauses this request too."
+          "en": "PELS heats devices early and switches mode at the selected time."
         },
         "args": [
           {
@@ -2311,7 +2311,7 @@
           "en": "Report battery level for [[device]] as [[battery_percent]] %"
         },
         "hint": {
-          "en": "Report the car's battery percentage for this charger when it has no cars selected in PELS. If cars are selected, PELS uses the matched car's battery level and ignores this report."
+          "en": "Report the car's battery percentage. For chargers with no car selected in PELS."
         },
         "args": [
           {
@@ -2345,7 +2345,7 @@
           "en": "Report car charge limit for [[device]] as [[charge_limit_percent]] %"
         },
         "hint": {
-          "en": "Report the connected car's charge limit after plugging in, when the limit changes, and after PELS restarts. Leave the charger's car selection empty to use this action. A charging Smart task plans to the reported limit if it is lower than the requested target."
+          "en": "Report the connected car's charge limit after plugging in and when it changes. For chargers with no car selected in PELS."
         },
         "args": [
           {
@@ -2379,7 +2379,7 @@
           "en": "Report power [[power]] W"
         },
         "hint": {
-          "en": "Send the current whole-house power reading (W) from your meter so PELS can track energy use and manage devices against any enabled power limits. If your meter reports a signed value, send it as-is: a negative reading means you are exporting to the grid."
+          "en": "Send the current whole-home power reading in watts. Use a negative value when exporting to the grid."
         },
         "args": [
           {
@@ -2543,7 +2543,7 @@
           "en": "Set the temperature for [[device]] in [[mode]] to [[temperature]] °C"
         },
         "hint": {
-          "en": "Saves the device's target temperature for a mode, the same setting as the device's Temperature per mode section. Choose Active mode to change whichever mode is in force when the Flow runs. With \"Return to mode target\" selected for the device, PELS applies it with price and solar adjustments and power limiting on top. With \"Save as current mode target\", PELS applies it without price or solar adjustments; power limiting still applies. With \"Keep the new temperature\", PELS saves it but does not apply it."
+          "en": "Saves the device's target temperature for a mode. Choose Active mode to change the mode in use when the Flow runs."
         },
         "args": [
           {
@@ -2590,7 +2590,7 @@
           "en": "Set the [[adjustment]] for [[device]] to [[amount]] °C"
         },
         "hint": {
-          "en": "Saves how far PELS moves this device's temperature in cheap or expensive hours, the same setting as the device's Price response section. Use 0 to stop that adjustment. Needs Price-based control turned on for the device. Applied only while \"Respond to prices\" is on under Price-aware devices, and not while the device is set to \"Keep the new temperature\" or \"Save as current mode target\"."
+          "en": "Saves how much PELS changes this device's temperature in cheap or expensive hours. Use 0 to stop the adjustment."
         },
         "args": [
           {
@@ -2648,7 +2648,7 @@
           "en": "Set what happens when the temperature of [[device]] changes outside PELS: [[choice]]"
         },
         "hint": {
-          "en": "The same setting as \"When the temperature changes outside PELS\" in the device's Setup section. With \"Keep the new temperature\", PELS stops setting this device's temperature: mode targets and price and solar adjustments stop, and PELS cannot limit its power by lowering the temperature. With \"Save as current mode target\", price and solar adjustments stop and power limiting continues. With \"Keep until the next change\", PELS holds an outside temperature change until the price level or mode changes, or a Smart task is set. Power limiting still applies. While the device has an active Smart task, only \"Return to mode target\" is accepted. Switching back to \"Return to mode target\" lets PELS set the temperature again: the mode target, with price and solar adjustments and power limiting on top."
+          "en": "Choose whether PELS replaces, keeps or saves a temperature set by you or another app."
         },
         "args": [
           {
@@ -2705,7 +2705,7 @@
           "en": "Start a temperature override on [[device]] at [[temperature]] °C for [[minutes]] minutes"
         },
         "hint": {
-          "en": "Overrides the device’s mode target for up to seven days. The device returns to its mode target when the override ends. Price and solar adjustments pause meanwhile, and so does a Smart task on the device; power limiting still applies. Running the card again replaces the override and starts the duration again. Not available while the device is set to Keep the new temperature."
+          "en": "Overrides the device's mode target for the chosen time. Running the card again replaces the override."
         },
         "args": [
           {
@@ -2755,7 +2755,7 @@
           "en": "Deliver [[target_kwh]] kWh to [[device]] by [[ready_by]]"
         },
         "hint": {
-          "en": "PELS runs the device in the cheapest hours before the ready-by time, within any enabled power limits and, unless you allow more, any enabled daily budget, until it has taken this much energy, counted from its power readings. For on/off devices like a water heater on a relay, or EV chargers, including chargers with current control. The device needs a live power reading. For EV chargers, you can choose an energy target with or without a linked car or battery reading; the energy includes charging losses. A water heater that is already hot or a car that stops accepting charge can leave the task short of its energy target. The task auto-disables once the deadline passes; run this card from a recurring Flow (for example every evening at 22:00) to set it up for the next night."
+          "en": "Runs the device until it has used the chosen energy. The device needs a live power reading. Each run adds one task, so use a recurring Flow to repeat it."
         },
         "args": [
           {
@@ -2796,7 +2796,7 @@
           "en": "Charge [[device]] to [[target_percent]] % by [[ready_by]]"
         },
         "hint": {
-          "en": "PELS plans charging from the device settings and prices, within any enabled power limits and, unless you allow more, any enabled daily budget. The smart task auto-disables once the deadline passes; run this card from a recurring Flow (e.g. when the EV is plugged in) to re-arm it for the next session."
+          "en": "Charges the car to the chosen level. Each run adds one task, so use a recurring Flow to repeat it."
         },
         "args": [
           {
@@ -2883,7 +2883,7 @@
           "en": "Set expected power for [[device]] to [[power_w]] W"
         },
         "hint": {
-          "en": "Legacy card, kept for Flows that already use it. Sets the device's Power when running figure in watts. Fails for a stepped-load device, which is sized per configured step."
+          "en": "Legacy card, kept for Flows that already use it. Sets the device's expected power in watts."
         },
         "args": [
           {
@@ -2964,7 +2964,7 @@
           "en": "Heat [[device]] to [[target_c]] °C by [[ready_by]]"
         },
         "hint": {
-          "en": "PELS plans heating from the device settings and prices, within any enabled power limits and, unless you allow more, any enabled daily budget. The smart task auto-disables once the deadline passes; run this card from a recurring Flow (e.g. on a daily schedule) to re-arm it for the next run."
+          "en": "Heats the device to the chosen temperature. Each run adds one task, so use a recurring Flow to repeat it."
         },
         "args": [
           {
