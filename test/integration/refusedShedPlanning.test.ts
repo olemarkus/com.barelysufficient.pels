@@ -4,7 +4,7 @@ import { capacityGuardSpy, sheddingWiring } from '../helpers/sheddingWiring';
 import { buildPlanCycle } from '../utils/planContextPowerFixture';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import {
-  applyRestorePlanForSpec, buildPlanDevice, buildPlanInputDevice, steppedPlanDevice,
+  applyRestorePlanForSpec, buildPlanDevice, buildPlanInputDevice, steppedInputDevice, steppedPlanDevice,
 } from '../utils/planTestUtils';
 import { partialDouble } from '../helpers/partialDouble';
 import type { PowerTrackerState } from '../../lib/power/tracker';
@@ -42,6 +42,52 @@ function setup() {
   }
   return { guard, decide };
 }
+
+// The device draws its top step and has a lower one that alone covers the 1 kW deficit.
+const stepped = (overrides: Parameters<typeof steppedInputDevice>[0] = {}) => steppedInputDevice({
+  id: 'charger', priority: 3, selectedStepId: 'max', reportedStepId: 'max', currentDrawKw: 3, expectedPowerKw: 3,
+  binaryControl: { on: true }, ...overrides,
+});
+
+describe('a stepped device that refused a step down', () => {
+  it('is asked again, but the next ranked load takes the cut', async () => {
+    const { decide } = setup();
+    const obeying = await decide(start, [stepped(), load('backup', 1)], 1);
+    expect(obeying.shedSet).toEqual(new Set(['charger']));
+    const { decide: decideRefused } = setup();
+    const plan = await decideRefused(start, [stepped({ refusedStepId: 'low' }), load('backup', 1)], 1);
+    expect(plan.shedSet).toEqual(new Set(['charger', 'backup']));
+  });
+
+  it('lets the shortfall open once nothing else can be limited', async () => {
+    const { guard, decide } = setup();
+    await decide(start, [stepped({ refusedStepId: 'low' })], 1);
+    expect(guard.recordPlanVerdict).toHaveBeenLastCalledWith(6, 5, expect.objectContaining({
+      remainingActionableControlledLoadW: 0, shedReliefInFlight: false,
+    }));
+  });
+
+  it('counts as usual when the refused step is not below the one it runs at', async () => {
+    const { decide } = setup();
+    const plan = await decide(start, [stepped({ refusedStepId: 'max' }), load('backup', 1)], 1);
+    expect(plan.shedSet).toEqual(new Set(['charger']));
+  });
+});
+
+describe('a stepped device that refused its stop', () => {
+  it('is offered only its lower steps, and none at its lowest', async () => {
+    const waiting = { commandableNow: false, commandabilityReason: 'binary_command_refused' as const };
+    const { decide } = setup();
+    const running = await decide(start, [stepped(waiting), load('backup', 1)], 3);
+    expect(running.shedStepTargets.get('charger')).toBe('low');
+    expect(running.shedSet).toEqual(new Set(['charger', 'backup']));
+    const { decide: decideLowest } = setup();
+    const lowest = await decideLowest(start, [
+      stepped({ ...waiting, selectedStepId: 'low', reportedStepId: 'low', currentDrawKw: 1.25 }), load('backup', 1),
+    ], 1);
+    expect(lowest.shedSet).toEqual(new Set(['backup']));
+  });
+});
 
 describe('a device that refused its stop', () => {
   it('is not offered again, so the next ranked load takes the cut', async () => {

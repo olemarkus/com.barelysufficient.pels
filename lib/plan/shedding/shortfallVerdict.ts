@@ -14,7 +14,9 @@ import type { PlanEngineState } from '../planState';
 import { toMeteredUsageDevices } from '../planUsage';
 import { isMeteredPlanDevice } from '../planMeteredDevice';
 import { buildShedCandidateParams, buildSheddingCandidates } from './candidates';
-import { NO_STORAGE_SHED_TERM, type PlanSheddingResult, type ShedCandidate, type SheddingDeps } from './types';
+import {
+  isReliefRefused, NO_STORAGE_SHED_TERM, type PlanSheddingResult, type ShedCandidate, type SheddingDeps,
+} from './types';
 import type { StorageRelief } from '../battery/storageRelief';
 
 /**
@@ -122,7 +124,7 @@ function buildShortfallCapacityStateSummary(
 function hasElectricalReliefInFlight(selection: PlanSheddingResult, candidates: readonly ShedCandidate[]): boolean {
   if (selection.pendingReliefKw > 0) return true;
   const electrical = candidates.filter((candidate) => candidate.kind !== 'temperature'
-    && !(candidate.kind === 'binary' && candidate.relayShedNoAck));
+    && !isReliefRefused(candidate));
   return electrical.some((candidate) => candidate.unconfirmedRelief)
     || (selection.outcome.kind === 'shed' && (selection.storageSetpoints.size > 0
       || electrical.some((candidate) => selection.shedSet.has(candidate.id))));
@@ -173,7 +175,7 @@ function sumActionableReliefKw(
 function resolveLoadReliefLeftKw(
   candidate: Exclude<ShedCandidate, { kind: 'storage' }>, selection: PlanSheddingResult,
 ): number {
-  if (candidate.kind === 'temperature' || (candidate.kind === 'binary' && candidate.relayShedNoAck)) return 0;
+  if (candidate.kind === 'temperature' || isReliefRefused(candidate)) return 0;
   if (!selection.shedSet.has(candidate.id)) return candidate.effectivePower;
   if (candidate.kind !== 'stepped') return 0;
   const parkedAt = selection.shedStepTargets.get(candidate.id);

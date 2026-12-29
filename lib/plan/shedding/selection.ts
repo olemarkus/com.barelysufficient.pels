@@ -4,7 +4,9 @@ import { PLAN_REASON_CODES, type DeviceReason } from '../../../packages/shared-d
 import { getDebugEmitter } from '../../logging/logger';
 import { chooseShedRung } from './steppedCandidates';
 import { resolveStorageSpend, storageCandidateBelow, type StorageSpend } from './storageCandidate';
-import type { LoadShedCandidate, ShedCandidate, StorageSetpoint, StorageShedCandidate } from './types';
+import {
+  isReliefRefused, type LoadShedCandidate, type ShedCandidate, type StorageSetpoint, type StorageShedCandidate,
+} from './types';
 import type { ShedRelief } from '../planState';
 import { permitsDemandRelief, type ShedPressure } from './pressure';
 
@@ -84,8 +86,7 @@ export function selectShedDevices(
     logSelectedCandidate(nextCandidate, spend);
     const relief: ShedRelief = {
       kind: nextCandidate.kind === 'temperature' ? 'demand' : 'electrical',
-      creditedKw: nextCandidate.unconfirmedRelief || (nextCandidate.kind === 'binary' && nextCandidate.relayShedNoAck)
-        ? 0 : spend.reliefKw,
+      creditedKw: nextCandidate.unconfirmedRelief || isReliefRefused(nextCandidate) ? 0 : spend.reliefKw,
     };
     selection.reliefByDevice.set(nextCandidate.id, relief);
     remaining -= relief.creditedKw;

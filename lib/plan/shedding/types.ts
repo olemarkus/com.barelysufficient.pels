@@ -253,6 +253,8 @@ export type SteppedShedCandidate = BaseShedCandidate & {
    */
   rungs: PricedShedRung[];
   preemptiveStepDown: boolean;
+  /** The device refused the last step down: it is asked again, and nothing is banked on it. */
+  stepDownRefused: boolean;
 };
 
 export type TemperatureShedCandidate = BaseShedCandidate & {
@@ -263,6 +265,16 @@ export type TemperatureShedCandidate = BaseShedCandidate & {
 
 /** A load candidate: a device the generic shed lanes command. */
 export type LoadShedCandidate = BinaryShedCandidate | SteppedShedCandidate | TemperatureShedCandidate;
+
+/**
+ * The device did not take PELS's last command for this relief: a relay that sent
+ * no acknowledgement, or a refused step down. It is commanded again, but its
+ * relief is neither banked nor on its way.
+ */
+export const isReliefRefused = (candidate: ShedCandidate): boolean => (
+  (candidate.kind === 'binary' && candidate.relayShedNoAck !== undefined)
+  || (candidate.kind === 'stepped' && candidate.stepDownRefused)
+);
 
 /**
  * A home battery's signed relief ladder, from its charge through 0 W to its
