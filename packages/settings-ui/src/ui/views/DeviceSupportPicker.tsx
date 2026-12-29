@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { NO_VALUE_YET } from '../waitingForValueCopy.ts';
 import { AppBar } from './AppBar.tsx';
+import { Group } from './components/Group.tsx';
 import { MdFilledTextField, MdList, MdListItem, MdOutlinedButton, MdTextButton } from './materialWebJSX.tsx';
 
 /**
@@ -111,8 +112,7 @@ const Chevron = () => (
 );
 
 const PickerSection = ({ section, onSelect }: { section: DevicePickerSection; onSelect(row: DevicePickerRow): void }) => (
-  <section class="device-picker__zone" aria-label={section.title}>
-    <h3 class="pels-text-title device-picker__zone-title">{section.title}</h3>
+  <Group title={section.title} level={3}>
     <MdList class="device-picker__list">
       {section.rows.map((row) => {
         const detail = rowDetail(row);
@@ -128,7 +128,7 @@ const PickerSection = ({ section, onSelect }: { section: DevicePickerSection; on
         );
       })}
     </MdList>
-  </section>
+  </Group>
 );
 
 const ClearSearch = ({ onClearSearch }: { onClearSearch(): void }) => (
