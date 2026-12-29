@@ -152,7 +152,10 @@ test.describe('A device that does not keep what PELS sets', () => {
     await card.locator('.plan-card__control-warning-icon').click();
     const dialog = page.locator('.plan-card__control-warning-dialog');
     await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(dialog.locator('[slot="actions"]').getByRole('button')).toHaveText(['Hide warning', 'Open device']);
+    const actions = dialog.locator('[slot="actions"]').getByRole('button');
+    await expect(actions).toHaveCount(2);
+    await expect(actions.nth(0)).toHaveAccessibleName('Hide warning');
+    await expect(actions.nth(1)).toHaveAccessibleName('Open device');
     await expect(dialog.locator('[slot="headline"]').getByRole('button', { name: 'Close', exact: true }))
       .toBeVisible();
     await expect(dialog).toContainText('Hide warning removes this icon until it happens again.');
