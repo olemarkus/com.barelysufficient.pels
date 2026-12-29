@@ -318,8 +318,6 @@
 .device-log__time
 .device-picker
 .device-picker__empty
-.device-picker__list
-.device-picker__row
 .device-price-only-note
 .device-row
 .device-row__name

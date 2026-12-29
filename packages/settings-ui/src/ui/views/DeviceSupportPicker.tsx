@@ -2,7 +2,8 @@ import { render } from 'preact';
 import { NO_VALUE_YET } from '../waitingForValueCopy.ts';
 import { AppBar } from './AppBar.tsx';
 import { Group } from './components/Group.tsx';
-import { MdFilledTextField, MdList, MdListItem, MdOutlinedButton, MdTextButton } from './materialWebJSX.tsx';
+import { ListRow } from './components/ListRow.tsx';
+import { MdFilledTextField, MdList, MdOutlinedButton, MdTextButton } from './materialWebJSX.tsx';
 
 /**
  * Where a Homey device stands with PELS: on Devices, the whole-home meter PELS
@@ -105,26 +106,19 @@ const rowDetail = (row: DevicePickerRow): string | null => {
 
 const fieldValue = (event: Event): string => (event.currentTarget as HTMLElement & { value: string }).value;
 
-const Chevron = () => (
-  <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor" />
-  </svg>
-);
-
 const PickerSection = ({ section, onSelect }: { section: DevicePickerSection; onSelect(row: DevicePickerRow): void }) => (
   <Group title={section.title} level={3}>
-    <MdList class="device-picker__list">
+    <MdList class="settings-nav-list">
       {section.rows.map((row) => {
         const detail = rowDetail(row);
         return (
-          <MdListItem key={row.id} type="button" class="device-picker__row"
+          <ListRow key={row.id}
             data-device-picker-id={row.id} data-device-picker-status={row.status}
             {...(row.status === 'power_source' ? POWER_SOURCE_LINK : {})}
             onClick={() => onSelect(row)}>
             <span slot="headline">{row.name}</span>
             {detail && <span slot="supporting-text">{detail}</span>}
-            <Chevron />
-          </MdListItem>
+          </ListRow>
         );
       })}
     </MdList>
