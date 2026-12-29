@@ -1018,7 +1018,8 @@ md-primary-tab.tab[active] {
 }
 
 .settings-nav-card,
-.setup-path__step {
+.setup-path__step,
+.pels-list-row {
   position: relative;
   display: flex;
   width: 100%;
@@ -1043,19 +1044,23 @@ md-primary-tab.tab[active] {
 
 /* Internal dividers between rows; the first row has none. */
 .settings-nav-card + .settings-nav-card,
-.setup-path__step + .setup-path__step {
+.setup-path__step + .setup-path__step,
+.pels-list-row + .pels-list-row {
   border-top: 1px solid var(--panel-border);
 }
 
 .settings-nav-card:hover,
 .settings-nav-card:focus-visible,
 .setup-path__step:hover,
-.setup-path__step:focus-visible {
+.setup-path__step:focus-visible,
+.pels-list-row:hover,
+.pels-list-row:focus-visible {
   background: var(--pels-surface-container) !important;
 }
 
 .settings-nav-card:focus-visible,
-.setup-path__step:focus-visible {
+.setup-path__step:focus-visible,
+.pels-list-row:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: calc(-1 * var(--spacing-1));
 }
@@ -9351,15 +9356,6 @@ md-dialog md-switch {
 
 .device-picker p {
   margin: 0;
-}
-
-.device-picker__list {
-  padding: 0;
-  background: transparent;
-}
-
-.device-picker__row {
-  min-width: 0;
 }
 
 .device-picker__empty {
