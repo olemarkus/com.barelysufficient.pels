@@ -35,7 +35,7 @@ test('shows tomorrow-price waiting neutrally and opens the affected task', async
   await expect(row).toHaveAttribute('data-tone', 'muted');
   await expect(row).toContainText('Waiting for tomorrow’s prices');
   await expect(row).not.toContainText('Check electricity prices');
-  await row.getByRole('button', { name: 'View task', exact: true }).click();
+  await row.getByRole('button', { name: 'View task', exact: true }).press('Enter');
   await expect(page.locator('#deadline-plan-panel')).toBeVisible();
   await expect(page).toHaveURL(/page=deadline-plan&deviceId=dev_connected300/);
 });
