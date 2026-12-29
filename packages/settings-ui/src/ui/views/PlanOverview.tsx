@@ -4,9 +4,8 @@ import type { NorwayMonthlyCapacityRead } from '../../../../contracts/src/norway
 import { PhaseLoadRow } from './PhaseLoadRow.tsx';
 import type { SettingsUiPhaseLoad } from '../../../../contracts/src/settingsUi/power.ts';
 import { render, type VNode } from 'preact';
-import { AwcButton } from './components/AwcButton.tsx';
 import { Card } from './components/Card.tsx';
-import { MdElevation, MdRipple } from './materialWebJSX.tsx';
+import { MdOutlinedButton, MdRipple, MdTextButton } from './materialWebJSX.tsx';
 import { PlanHero, type HeroContext } from './PlanHero.tsx';
 import {
   HOME_SCOPE_OVERVIEW_UNAVAILABLE_BODY,
@@ -92,7 +91,6 @@ const SmartTaskRow = ({ row }: { row: OverviewSmartTaskRow }) => (
     data-interactive
     aria-label={`${formatOverviewSmartTaskRowLine(row)} — open Smart tasks`}
   >
-    <MdElevation aria-hidden="true" />
     <MdRipple aria-hidden="true" />
     <span class="plan-smart-task-row__dot" aria-hidden="true" />
     <span class="plan-smart-task-row__text">
@@ -144,14 +142,14 @@ const SmartTaskStatuses = ({ rows, onAction }: {
               />
             </div>
             <div class="form__actions">
-              <AwcButton
-                variant="outlined"
+              <MdOutlinedButton
+                type="button"
                 {...('targetTab' in row.action && !row.action.deviceId
                   ? { 'data-settings-target': row.action.targetTab } : {})}
                 onClick={() => onAction(row.action)}
               >
                 {row.action.label}
-              </AwcButton>
+              </MdOutlinedButton>
             </div>
           </li>
         ))}
@@ -274,7 +272,7 @@ const PriceOnlyOverview = ({ prices, nowMs }: { prices: SettingsUiPricesPayload 
     <h3 class="plan-card__title">Electricity prices</h3>
     <p class="pels-card-supporting">{period && price
       ? `Electricity is ${period.level} now · ${price}` : 'Waiting for a price for the current period.'}</p>
-    <AwcButton variant="outlined" data-settings-target="electricity-prices">View prices</AwcButton>
+    <MdOutlinedButton type="button" data-settings-target="electricity-prices">View prices</MdOutlinedButton>
   </section>;
 };
 
@@ -291,9 +289,9 @@ const ActivityLink = ({ offered, devices }: { offered: boolean; devices: Overvie
   if (!offered || devices.state !== 'resolved' || devices.rows.length === 0) return null;
   return (
     <div class="plan-activity-link">
-      <AwcButton variant="text" id="plan-activity-link" data-settings-target="activity">
+      <MdTextButton type="button" id="plan-activity-link" data-settings-target="activity">
         View device activity
-      </AwcButton>
+      </MdTextButton>
     </div>
   );
 };
@@ -370,9 +368,9 @@ const PlanOverviewRoot = ({
         <div class="settings-form-card">
           <p id="plan-empty">{emptyMessage}</p>
           <div class="form__actions">
-            <AwcButton variant="outlined" id="plan-empty-manage-devices" data-settings-target="devices">
+            <MdOutlinedButton type="button" id="plan-empty-manage-devices" data-settings-target="devices">
               Choose devices
-            </AwcButton>
+            </MdOutlinedButton>
           </div>
         </div>
       )}

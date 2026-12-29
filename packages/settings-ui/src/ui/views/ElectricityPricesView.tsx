@@ -1,3 +1,5 @@
+import { SettingsSwitchRow } from './components/SettingsSwitchRow.tsx';
+import { DisclosureSummary } from './components/DisclosureSummary.tsx';
 import { render, type ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { NORGESPRIS_METER_REQUIRED, priceRequiresMonthlyUsage } from '../priceSetupStatus.ts';
@@ -29,7 +31,6 @@ import {
   MdFilledTextField,
   MdOutlinedButton,
   MdSelectOption,
-  MdSwitch,
 } from './materialWebJSX.tsx';
 import { InverterCurtailmentSettings, type InverterCurtailmentSettingsProps } from './InverterCurtailmentSettings.tsx';
 import { SOURCE_NAMES, orderedPriceSources } from '../priceSourcePresentation.ts';
@@ -40,7 +41,6 @@ import type { SwedenPriceSectionProps } from '../swedenPriceSettings.ts';
 import { hasNativeSpot } from '../../../../shared-domain/src/settings/exportPriceSchemeChange.ts';
 import { AppBar } from './AppBar.tsx';
 import { PriceSetupOfferBlock, StatusRow } from './PriceSetupOfferBlock.tsx';
-import { ExpandMoreIcon } from './icons.tsx';
 import {
   NORWAY_PRICE_MODEL_NAMES, norgesprisTargetText,
   type NorwayChoices,
@@ -66,8 +66,6 @@ import type {
 } from '../../../../contracts/src/settingsUi/prices.ts';
 
 type ValueElement = HTMLElement & { value: string };
-type SwitchElement = HTMLElement & { selected: boolean };
-
 const readValue = (event: Event): string => (event.currentTarget as ValueElement).value;
 
 // md-select treats an empty `value` as "no selection" and renders nothing in the
@@ -722,13 +720,12 @@ const NorwaySection = (props: ElectricityPricesViewProps) => {
         if (open !== locationOpen) setLocationOpenChoice(open);
       }}
       onChange={() => setLocationOpenChoice(true)}>
-      <summary class="smart-task-edit__permissions-summary">
+      <DisclosureSummary>
         <div>
           <span class="plan-card__title">Location and grid tariff</span>
           <p class="pels-card-supporting">{areaConflictText ?? locationSummary}</p>
         </div>
-        <ExpandMoreIcon class="disclosure-chevron" />
-      </summary>
+      </DisclosureSummary>
       <div class="collapse-content form-grid">
         {gridFields}
         {areaFields}
@@ -1118,17 +1115,12 @@ const ExportPriceForm = ({ config, handlers, inverterControl }: ElectricityPrice
           </div>
         </>
       )}
-      <label class="md-switch-row">
-        <MdSwitch
-          id="electricity-prices-export-enabled"
-          aria-label="Use an export price"
-          {...(exportPriceEnabled ? { selected: true } : {})}
-          onChange={(e) => handlers.onExportEnabledChange((e.currentTarget as SwitchElement).selected)}
-        />
-        <span class="md-switch-row__content">
-          <span class="md-switch-row__label pels-text-settings-label">Use an export price</span>
-        </span>
-      </label>
+      <SettingsSwitchRow
+        id="electricity-prices-export-enabled"
+        label="Use an export price"
+        selected={exportPriceEnabled}
+        onChange={handlers.onExportEnabledChange}
+      />
       {exportPriceEnabled && sourceOption !== null && (
         <div class="field">
           <span class="field__label pels-text-settings-label" id="electricity-prices-export-source-label">

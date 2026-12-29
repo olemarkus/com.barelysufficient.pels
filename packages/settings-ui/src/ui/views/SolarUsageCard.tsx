@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { MdElevation } from './materialWebJSX.tsx';
+import { Card } from './components/Card.tsx';
 import type { SolarDayRow } from '../solarStats.ts';
 
 // Usage-tab Solar card (PR-5 solar visibility). All data is producer-resolved
@@ -162,8 +162,7 @@ const HistoryRows = ({ layout, history }: { layout: 'full' | 'export-only'; hist
 export const SolarUsageCard = ({
   layout, today, history, money, showBatteryExportNote, showNoExportMeasuredNote,
 }: SolarUsageCardProps) => (
-  <section class="pels-surface-card usage-card" id="solar-usage-card" aria-labelledby="solar-usage-title">
-    <MdElevation aria-hidden="true" />
+  <Card class="usage-card" id="solar-usage-card" aria-labelledby="solar-usage-title">
     <div class="usage-card__header">
       <div class="usage-card__heading">
         <h3 class="plan-card__title" id="solar-usage-title">{CARD_TITLE}</h3>
@@ -193,7 +192,7 @@ export const SolarUsageCard = ({
         {showBatteryExportNote && <p class="pels-card-supporting">{BATTERY_EXPORT_NOTE}</p>}
       </>
     )}
-  </section>
+  </Card>
 );
 
 /** Thin mount wrapper for the non-Preact orchestrator; `null` clears the mount. */

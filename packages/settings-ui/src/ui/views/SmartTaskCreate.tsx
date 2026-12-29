@@ -1,3 +1,4 @@
+import { DisclosureSummary } from './components/DisclosureSummary.tsx';
 import type { EverydayTarget } from '../../../../shared-domain/src/everydayTarget.ts';
 import { render } from 'preact';
 import type { EvDepartureMode } from '../../../../contracts/src/deferredObjectiveSettings.ts';
@@ -21,8 +22,7 @@ import {
   type SmartTaskCreateStep,
 } from '../smartTaskCreate.ts';
 import type { SmartTaskEditPermissionKey } from '../smartTaskEdit.ts';
-import { SmartTaskPermissionRow } from './DeadlinePlan.tsx';
-import { ExpandMoreIcon } from './icons.tsx';
+import { SmartTaskPermissionRow } from './components/SmartTaskPermissionRow.tsx';
 import { MdDecimalField, MdFilledButton, MdTextButton } from './materialWebJSX.tsx';
 
 /** What the New smart task flow can ask its controller to do. */
@@ -138,10 +138,9 @@ const ComposeFields = ({ step, view }: {
         />
       )}
       <details class="smart-task-edit__permissions">
-        <summary class="smart-task-edit__permissions-summary">
+        <DisclosureSummary>
           <span class="plan-card__title">{SMART_TASK_EXTRA_PERMISSIONS_TITLE}</span>
-          <ExpandMoreIcon class="disclosure-chevron" />
-        </summary>
+        </DisclosureSummary>
         <small class="section-hint">{CREATE_SMART_TASK_WIDGET_COPY.extraPermissionsHint}</small>
         {PERMISSION_KEYS
           .filter((key) => key !== 'limitLowerPriorityDevices' || device.supportsLimitLowerPriority)

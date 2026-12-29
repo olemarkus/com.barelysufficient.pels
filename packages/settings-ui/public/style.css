@@ -351,19 +351,6 @@ md-text-button {
   font-weight: var(--font-weight-bold);
 }
 
-awc-button {
-  --md-button-min-height: var(--pels-touch-target-min);
-  --md-sys-typescale-label-large-font-family: var(--font-sans);
-  --md-sys-typescale-label-large-font-weight: var(--font-weight-bold);
-}
-
-/* Homey's host reset clears the focus outline on AWC's custom elements. */
-awc-button:focus-visible,
-awc-icon-button:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
 /* Homey's universal padding reset overrides Material's shadow-host padding.
    Restore the shared control defaults once, honoring the public component
    tokens used by compact variants such as the schedule-day buttons. */
@@ -377,14 +364,12 @@ md-filled-tonal-button {
     var(--md-filled-tonal-button-trailing-space, var(--spacing-6));
 }
 
-md-outlined-button,
-awc-button[data-variant="outlined"] {
+md-outlined-button {
   padding-inline: var(--md-outlined-button-leading-space, var(--spacing-6))
     var(--md-outlined-button-trailing-space, var(--spacing-6));
 }
 
-md-text-button,
-awc-button[data-variant="text"] {
+md-text-button {
   padding-inline: var(--md-text-button-leading-space, var(--spacing-3))
     var(--md-text-button-trailing-space, var(--spacing-3));
 }
@@ -431,7 +416,7 @@ md-text-button:where([has-icon][trailing-icon]) {
     var(--md-text-button-with-trailing-icon-trailing-space, var(--spacing-3));
 }
 
-:where(md-dialog > [slot="actions"]) :is(md-text-button, awc-button[data-variant="text"]) {
+:where(md-dialog > [slot="actions"]) md-text-button {
   --md-sys-color-primary: var(--pels-text-primary);
 }
 
@@ -848,13 +833,16 @@ md-primary-tab.tab[active] {
   min-width: 0;
 }
 
-.pels-device-card__power-warning {
+.pels-device-card__power-warning,
+.plan-card__control-warning-icon {
   --md-icon-button-icon-color: var(--color-state-warning-text);
   --md-icon-button-hover-icon-color: var(--color-state-warning-text);
   --md-icon-button-focus-icon-color: var(--color-state-warning-text);
   --md-icon-button-pressed-icon-color: var(--color-state-warning-text);
   --md-icon-button-state-layer-color: var(--color-state-warning-text);
+}
 
+.pels-device-card__power-warning {
   flex: 0 0 auto;
   width: var(--pels-touch-target-min);
   height: var(--pels-touch-target-min);
@@ -2423,28 +2411,6 @@ md-filled-tonal-button.is-busy {
   gap: var(--spacing-2);
 }
 
-.plan-revision-panel__summary {
-  /* Grid keeps the chevron right-anchored on the title row even when the
-   * hint text wraps to a second line at 320 px (`Schedule revised — daily
-   * budget shifted · 15:42 · (+1h)` is wider than the card). Two-column
-   * grid with the title spanning column 1, the chevron pinned to the right
-   * of column 2, and the hint dropping to a full-width second row. */
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: var(--spacing-1) var(--spacing-2);
-  /* M3 touch-target floor — binds to the canonical token so any future
-   * adjustment lands consistently with the other disclosure summaries. */
-  min-height: var(--pels-touch-target-min);
-  padding: var(--spacing-1) 0;
-  cursor: pointer;
-  list-style: none;
-}
-
-.plan-revision-panel__summary::-webkit-details-marker {
-  display: none;
-}
-
 /* Producer-resolved subline that narrates the latest *system* revision
  * (`Schedule revised — daily budget shifted · 15:42 · +1h`). Lives OUTSIDE
  * the `<details>` so it stays visible while the panel is collapsed — HTML
@@ -3310,23 +3276,6 @@ md-filled-tonal-button.is-busy {
   gap: var(--spacing-1);
 }
 
-.smart-task-edit__permissions-summary {
-  /* Chevron stays right-anchored while the title takes the remaining width —
-   * matches `.plan-revision-panel__summary`. */
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: var(--spacing-1) var(--spacing-2);
-  min-height: var(--pels-touch-target-min);
-  padding: var(--spacing-1) 0;
-  cursor: pointer;
-  list-style: none;
-}
-
-.smart-task-edit__permissions-summary::-webkit-details-marker {
-  display: none;
-}
-
 /* At-rest readout of what the draft currently grants, in the canonical
  * budget → limit → pause order the read-only row and the rescue sheet use.
  * Exists only for the CLOSED state — with the rows on screen it would restate
@@ -3799,7 +3748,7 @@ md-filled-tonal-button.is-busy {
   flex: none;
 }
 
-.overview-card-dialog > awc-icon-button,
+.overview-card-dialog > md-icon-button,
 .plan-card__control-warning-close {
   inline-size: var(--pels-touch-target-min);
   block-size: var(--pels-touch-target-min);
@@ -3984,7 +3933,7 @@ label.pels-text-settings-label {
    surface across the settings UI (device cards, smart-task list cards, past-
    plan history cards, device-detail diagnostics cards, budget redesign cards,
    usage cards) walks this shell — padding, gap, radius, border, surface
-   tier, isolation, and the default `--md-elevation-level: 1` are owned here.
+   tier, and isolation are owned here.
    Per-page decorators (`.plan-card`, `.deadline-list-card`, `.plan-history-
    card`, `.usage-card`, `.budget-redesign-card`, `.budget-chart-card`,
    `.budget-confidence-card`, `.deadline-horizon-card`, `.pels-device-card`,
@@ -3992,7 +3941,6 @@ label.pels-text-settings-label {
    this surface — see the canonical-primitives preamble above for the
    primitive / decorator rule of thumb. */
 .pels-surface-card {
-  --md-elevation-level: 1;
   --md-ripple-hover-color: var(--pels-status-good);
   --md-ripple-pressed-color: var(--pels-status-good);
   --md-ripple-hover-opacity: 0.06;
@@ -4006,32 +3954,10 @@ label.pels-text-settings-label {
   border: 1px solid var(--pels-surface-outline);
   border-radius: var(--pels-card-radius);
   background: var(--pels-surface-container-lowest);
-  transition: --md-elevation-level var(--transition-emphasized);
 }
 
-.pels-surface-card > md-elevation,
 .pels-surface-card > md-ripple {
   border-radius: inherit;
-}
-
-/* The card-level `md-elevation` never renders a visible shadow: the shadow
- * pseudos paint OUTSIDE their `inset: 0` box, and the primitive's
- * `overflow: hidden` clips that region entirely (verified empirically —
- * even a forced `--md-elevation-level: 5` paints nothing outside or inside
- * the card). Its only observable output is a compositing leak: Chromium
- * rasterizes the clipped shadow layer at fractional device-pixel offsets
- * and tints card interiors ~2/255 darker in invalidation-dependent bands,
- * which reads as faint empty rectangles inside card headers (Usage "Today
- * so far" at 480 px). Suppress the paint; the element stays in the
- * templates so a future non-clipped elevation treatment can re-enable it.
- * The `--md-elevation-level` hover/active chain further down (the
- * `data-interactive` / `.plan-card` lift rules) is likewise intentionally
- * retained-but-inert behind this `display: none` for the same reason. */
-.pels-surface-card > md-elevation {
-  display: none;
-}
-
-.pels-surface-card > md-ripple {
   z-index: 0;
 }
 
@@ -4070,28 +3996,10 @@ label.pels-text-settings-label {
   min-height: calc(var(--spacing-8) * 4);
 }
 
-/* Hover / focus / active elevation lift opts in via `data-interactive` on
-   the canonical primitive (matches the M3 "clickable card" affordance).
-   `.plan-card` carries it implicitly through its consumer's `role="button"`
-   + `tabindex="0"` markup; new clickable cards (deadline list links, past-
-   plan history links) set `data-interactive` on the host so they inherit
-   the same hover / focus elevation contract from one source. */
-.pels-surface-card[data-interactive]:hover,
-.pels-surface-card[data-interactive]:focus-visible,
-.plan-card:hover,
-.plan-card:focus-visible {
-  --md-elevation-level: 3;
-}
-
 .pels-surface-card[data-interactive]:focus-visible,
 .plan-card:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
-}
-
-.pels-surface-card[data-interactive]:active,
-.plan-card:active {
-  --md-elevation-level: 2;
 }
 
 /* Device-row card state (`.plan-card[data-state-kind="…"]`). M3 status
@@ -4171,11 +4079,6 @@ label.pels-text-settings-label {
 .plan-card__title-wrap {
   min-width: 0;
   flex: 1 1 auto;
-}
-
-.plan-card__control-warning-icon {
-  --md-icon-button-icon-color: var(--color-state-warning-text);
-  --md-icon-button-state-layer-color: var(--color-state-warning-text);
 }
 
 .plan-card__control-warning-dialog {
@@ -4944,6 +4847,10 @@ label.pels-text-settings-label {
   min-width: 18ch;
 }
 
+#setup-recommendations-root {
+  min-inline-size: 0;
+}
+
 #setup-recommendations-banner-root:empty {
   display: none;
 }
@@ -5032,6 +4939,21 @@ label.pels-text-settings-label {
 }
 
 .settings-collapse summary::-webkit-details-marker {
+  display: none;
+}
+
+.pels-disclosure-summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--spacing-1) var(--spacing-2);
+  min-height: var(--pels-touch-target-min);
+  padding: var(--spacing-1) 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.pels-disclosure-summary::-webkit-details-marker {
   display: none;
 }
 
@@ -7984,10 +7906,6 @@ body:has(#budget-redesign-adjust-view .budget-redesign-actions) .toast {
   gap: 0;
 }
 
-.usage-card--collapsible > md-elevation {
-  border-radius: inherit;
-}
-
 .usage-card__summary {
   display: flex;
   align-items: flex-start;
@@ -8233,8 +8151,7 @@ body:has(#budget-redesign-adjust-view .budget-redesign-actions) .toast {
  * unselected track/outline/handle to tokens with real contrast against the
  * card so the off state is discoverable. Token-only per
  * `feedback_design_tokens`. */
-md-switch,
-awc-switch {
+md-switch {
   --md-switch-track-height: var(--pels-switch-track-height);
   --md-switch-track-color: var(--pels-surface-container-high);
   --md-switch-track-outline-color: var(--pels-md-outline);
@@ -8278,7 +8195,7 @@ md-dialog md-switch {
   padding: var(--pels-form-card-padding);
 }
 
-.md-switch-row :is(md-switch, awc-switch) {
+.md-switch-row md-switch {
   order: 2;
   flex-shrink: 0;
   margin-left: auto;

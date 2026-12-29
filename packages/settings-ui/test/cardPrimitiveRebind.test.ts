@@ -8,15 +8,13 @@ import { uiDeviceFixture } from './helpers/deviceStatusFixture.ts';
 import { planHistoryEntry } from './helpers/planHistoryEntry.ts';
 import { STYLE_CSS, styleRule } from './helpers/primitiveStyles.ts';
 
-const expectDecorativeEffects = (card: Element | null): void => {
+const expectDecorativeRipple = (card: Element | null): void => {
   expect(card).not.toBeNull();
-  for (const tag of ['md-ripple', 'md-elevation']) {
-    expect(card?.querySelector(`:scope > ${tag}`)?.getAttribute('aria-hidden')).toBe('true');
-  }
+  expect(card?.querySelector(':scope > md-ripple')?.getAttribute('aria-hidden')).toBe('true');
 };
 
 describe('card primitive', () => {
-  it('owns the reusable surface geometry, elevation, and ripple tint', () => {
+  it('owns the reusable surface geometry and ripple tint', () => {
     const surface = styleRule('.pels-surface-card');
     for (const declaration of [
       'padding: var(--pels-card-padding)',
@@ -24,7 +22,6 @@ describe('card primitive', () => {
       'border: 1px solid var(--pels-surface-outline)',
       'border-radius: var(--pels-card-radius)',
       'background: var(--pels-surface-container-lowest)',
-      '--md-elevation-level: 1',
       '--md-ripple-hover-color:',
       '--md-ripple-pressed-color:',
     ]) expect(surface).toContain(declaration);
@@ -51,16 +48,14 @@ describe('card primitive', () => {
     },
   );
 
-  it('lets shared elevation own the interactive task-card surface', () => {
+  it('keeps the task-card surface token when hovered or focused', () => {
     expect(styleRule('.deadline-list-card:hover')).not.toMatch(/background\s*:/);
     expect(styleRule('.deadline-list-card:focus-visible')).not.toMatch(/background\s*:/);
   });
 
   it.each(['.pels-surface-card[data-interactive]', '.plan-card'])(
-    '%s shares interactive elevation and keyboard focus',
+    '%s shares the keyboard focus outline',
     (selector) => {
-      expect(styleRule(`${selector}:hover`)).toContain('--md-elevation-level: 3');
-      expect(styleRule(`${selector}:active`)).toContain('--md-elevation-level: 2');
       expect(styleRule(`${selector}:focus-visible`)).toContain('outline: 2px solid var(--color-focus-ring)');
     },
   );
@@ -74,7 +69,7 @@ describe('card primitive', () => {
         dryRun: false, nowMs: 1_000, kind, leadingChip: null, children: null,
       }), mount);
       const card = mount.querySelector('.pels-surface-card.plan-card');
-      expectDecorativeEffects(card);
+      expectDecorativeRipple(card);
       expect(card?.getAttribute('role')).toBe('button');
       expect(card?.getAttribute('tabindex')).toBe('0');
     },
@@ -84,7 +79,7 @@ describe('card primitive', () => {
     const mount = document.createElement('div');
     render(h(PlanHistoryCard, { entry: planHistoryEntry(), timeZone: 'UTC' }), mount);
     const card = mount.querySelector('a.pels-surface-card.plan-history-card[data-interactive]');
-    expectDecorativeEffects(card);
+    expectDecorativeRipple(card);
   });
 
   it.each(['usage-card', 'budget-redesign-card'])('%s markup uses the shared surface', (decorator) => {

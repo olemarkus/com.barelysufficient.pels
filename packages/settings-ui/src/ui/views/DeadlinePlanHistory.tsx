@@ -1,7 +1,7 @@
 import { Chip } from './components/Chip.tsx';
 import { chipToneForOutcome } from './components/chipTone.ts';
 import type { ResolvedDeferredObjectivePlanHistoryEntry } from '../../../../contracts/src/deferredObjectivePlanHistory.ts';
-import { MdElevation, MdRipple } from './materialWebJSX.tsx';
+import { MdRipple } from './materialWebJSX.tsx';
 import {
   formatPlanHistoryDeadlineLine,
   formatPlanHistoryDeliveryReason,
@@ -66,14 +66,6 @@ export const PlanHistoryCard = ({ entry, timeZone }: {
       href={buildDeadlineHistoryHref(entry.deviceId, entry.id)}
       data-interactive
     >
-      {/* Canonical M3 hover-elevation + press-ripple, matching the active-list
-          card (DeadlinesList.tsx). Each row now carries an outcome tonal
-          container (`data-tone`), so the old `--link:hover` background swap was
-          dropped (it would flatten the tone); the elevation lift + ripple are
-          the interactivity affordance that keeps the tone intact. Without the
-          `md-elevation` element the `--md-elevation-level: 3` hover rule has
-          nothing to render. */}
-      <MdElevation aria-hidden="true" />
       <MdRipple aria-hidden="true" />
       <header class="plan-history-card__header">
         <span class="plan-history-card__deadline">{deadlineLine}</span>

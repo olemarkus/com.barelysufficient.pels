@@ -1,4 +1,5 @@
-import { MdElevation, MdList, MdListItem, MdOutlinedButton } from './materialWebJSX.tsx';
+import { Chip } from './components/Chip.tsx';
+import { MdList, MdListItem, MdOutlinedButton } from './materialWebJSX.tsx';
 import { MAIN_HOME_ID } from '../../../../shared-domain/src/settings/settingsKeys.ts';
 import { formatSetupProgress, type SetupPath, type SetupStep } from '../setupPathModel.ts';
 
@@ -77,10 +78,9 @@ export const SetupPathCard = ({ path, surface }: SetupPathCardProps) => (
     id={`${surface}-setup-path`}
     aria-labelledby={`${surface}-setup-path-title`}
   >
-    <MdElevation aria-hidden="true" />
     <div class="setup-recommendation-card__header">
       <h3 class="plan-card__title" id={`${surface}-setup-path-title`}>Set up PELS</h3>
-      <span class="plan-chip plan-chip--muted">{`${formatSetupProgress(path)} done`}</span>
+      <Chip tone="muted">{`${formatSetupProgress(path)} done`}</Chip>
     </div>
     {path.offersPriceOnly ? <>
       <p class="pels-card-supporting">Schedule devices for cheaper electricity, or connect a meter to manage power limits.</p>

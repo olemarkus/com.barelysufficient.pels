@@ -2,7 +2,8 @@ import { render } from 'preact';
 import type {
   NorwayMonthlyCapacityRead, NorwayCapacityDailyPeak, NorwayCapacityChoiceState,
 } from '../../../../contracts/src/norwayMonthlyCapacity.ts';
-import { MdElevation, MdFilledTonalButton, MdOutlinedButton, MdTextButton } from './materialWebJSX.tsx';
+import { Card } from './components/Card.tsx';
+import { MdFilledTonalButton, MdOutlinedButton, MdTextButton } from './materialWebJSX.tsx';
 import { ExpandMoreIcon } from './icons.tsx';
 
 const TIME_ZONE = 'Europe/Oslo';
@@ -63,13 +64,12 @@ const capReason = (read: ReadyRead): string => {
 export const MonthlyCapacityOverview = ({ read }: { read?: NorwayMonthlyCapacityRead }) => {
   if (!read || read.state !== 'ready' || read.targetBoundaryKw === null
     || read.advice.state !== 'suggestion' || !read.advice.actionable) return null;
-  return <section class="pels-surface-card monthly-capacity-overview">
-    <MdElevation aria-hidden="true" />
+  return <Card class="monthly-capacity-overview">
     <h3 class="plan-card__title">{read.advice.direction === 'lower' ? 'Lower' : 'Raise'} this month’s peak demand target to {kw(read.advice.limitKw)}?</h3>
     <p class="monthly-capacity-copy">{read.targetLost ? capReason(read)
       : `Based on your recorded daily peaks, this target helps keep the monthly average below ${kw(read.targetBoundaryKw)}.`}</p>
     <MdTextButton class="monthly-capacity-nav" type="button" data-settings-target="usage">Review monthly target</MdTextButton>
-  </section>;
+  </Card>;
 };
 
 const RemainingMonthCap = ({ limitKw }: { limitKw: number }) => (
@@ -142,17 +142,15 @@ const CapacitySummary = ({ read, choice }: { read: ReadyRead; choice?: NorwayCap
 export const MonthlyCapacityCard = ({ read, nowMs, ...actions }:
   MonthlyCapacityActionView & { read: NorwayMonthlyCapacityRead; nowMs: number }) => {
   if (read.state === 'hidden') return null;
-  if (read.state === 'unavailable') return <section class="pels-surface-card usage-card" id="monthly-capacity-card">
-    <MdElevation aria-hidden="true" />
+  if (read.state === 'unavailable') return <Card class="usage-card" id="monthly-capacity-card">
     <h3 class="plan-card__title">Monthly capacity</h3>
     <p class="pels-card-supporting">{read.reason === 'grid_company'
       ? 'Choose your grid company to see its capacity tiers.'
       : read.reason === 'timezone' ? 'Monthly capacity uses Norwegian calendar days. Set Homey’s timezone to Europe/Oslo.'
         : 'Capacity tier information is unavailable for your selected grid tariff.'}</p>
     {read.reason === 'grid_company' && <MdOutlinedButton type="button" data-settings-target="electricity-prices">Choose grid company</MdOutlinedButton>}
-  </section>;
-  return <section class="pels-surface-card usage-card monthly-capacity-card" id="monthly-capacity-card">
-    <MdElevation aria-hidden="true" />
+  </Card>;
+  return <Card class="usage-card monthly-capacity-card" id="monthly-capacity-card">
     <header class="monthly-capacity-heading">
       <h3 class="plan-card__title">Monthly capacity</h3>
       <span class="pels-card-supporting">{monthLabel(read.monthKey)}</span>
@@ -171,7 +169,7 @@ export const MonthlyCapacityCard = ({ read, nowMs, ...actions }:
       {read.coverage === 'partial' && <MdTextButton class="monthly-capacity-nav" type="button"
         data-settings-target="advanced" data-settings-anchor="#power-history-recovery">Recover missing hours</MdTextButton>}
     </details>
-  </section>;
+  </Card>;
 };
 
 export const renderMonthlyCapacityUsage = (

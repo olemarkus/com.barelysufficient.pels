@@ -167,9 +167,7 @@ describe('DeadlinesList header consumes the shared hero primitive', () => {
     expectCanonicalHeroShape(hero);
     const card = mount.querySelector('a.pels-surface-card.deadline-list-card[data-interactive]');
     expect(card).not.toBeNull();
-    for (const tag of ['md-ripple', 'md-elevation']) {
-      expect(card?.querySelector(`:scope > ${tag}`)?.getAttribute('aria-hidden')).toBe('true');
-    }
+    expect(card?.querySelector(':scope > md-ripple')?.getAttribute('aria-hidden')).toBe('true');
   });
 });
 

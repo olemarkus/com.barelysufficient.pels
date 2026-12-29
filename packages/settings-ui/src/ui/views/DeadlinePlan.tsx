@@ -1,3 +1,5 @@
+import { DisclosureSummary } from './components/DisclosureSummary.tsx';
+import { SmartTaskPermissionRow } from './components/SmartTaskPermissionRow.tsx';
 import type { EverydayTarget } from '../../../../shared-domain/src/everydayTarget.ts';
 import type { EvDepartureMode } from '../../../../contracts/src/deferredObjectiveSettings.ts';
 import { EvDepartureEditField } from './EvDepartureModeField.tsx';
@@ -65,12 +67,10 @@ import {
   MdDialog,
   MdFilledButton,
   MdFilledTonalButton,
-  MdSwitch,
   MdTextButton,
-  readSwitchSelected,
 } from './materialWebJSX.tsx';
 import type { SmartTaskEditPermissionKey, SmartTaskEditSnapshot } from '../smartTaskEdit.ts';
-import { CheckCircleIcon, ExpandMoreIcon } from './icons.tsx';
+import { CheckCircleIcon } from './icons.tsx';
 import { logSettingsWarn } from '../logging.ts';
 
 // Matches the `.plan-chip--*` CSS variants in
@@ -1137,10 +1137,9 @@ export const PlanInputsCard = ({ payload, editorOpen = false }: {
         <p class="pels-card-supporting">{perUnitRateNote ?? SMART_TASK_GUARANTEE_COPY.learnedRate}</p>
       </div>}
       {provenanceRows.length > 0 && <details class="plan-inputs__learning">
-        <summary class="smart-task-edit__permissions-summary">
+        <DisclosureSummary>
           <span class="plan-card__title">{payload.labels.planInputsDetailsTitle}</span>
-          <ExpandMoreIcon class="disclosure-chevron" />
-        </summary>
+        </DisclosureSummary>
         <p class="pels-card-supporting">{payload.labels.planInputsDetailsNote}</p>
         <dl class="plan-inputs__list">
           {provenanceRows.map((row) => {
@@ -1276,33 +1275,6 @@ const SmartTaskClearControl = ({
   );
 };
 
-// One permission row, on the canonical `.md-switch-row` grammar every other
-// enable-toggle in PELS uses (label + hint leading, switch trailing) — no
-// page-local toggle primitive, per `views/AGENTS.md`. The `--disabled` modifier
-// dims the LABEL only: a disabled row whose label reads at full strength looks
-// like a live control that silently ignores taps, and the hint is the one line
-// that explains why it's off, so it must stay the more legible of the two.
-export const SmartTaskPermissionRow = ({ label, hint, selected, disabled, onToggle }: {
-  label: string;
-  hint: string;
-  selected: boolean;
-  disabled: boolean;
-  onToggle: (value: boolean) => void;
-}) => (
-  <label class={disabled ? 'md-switch-row md-switch-row--disabled' : 'md-switch-row'}>
-    <MdSwitch
-      aria-label={label}
-      {...(selected ? { selected: true } : {})}
-      {...(disabled ? { disabled: true } : {})}
-      onChange={(event: Event) => onToggle(readSwitchSelected(event))}
-    />
-    <span class="md-switch-row__content">
-      <span class="md-switch-row__label pels-text-settings-label">{label}</span>
-      <small class="field__hint">{hint}</small>
-    </span>
-  </label>
-);
-
 // The editor's "Extra permissions" disclosure. Collapsed by default so the
 // common goal/ready-by edit stays a two-field form. Guarantee review opens it
 // immediately; it also opens when the task
@@ -1342,10 +1314,9 @@ const SmartTaskPermissionsSection = ({ snapshot, disabled, onToggle, review = fa
   return (
     <div class="smart-task-edit__permissions-block">
       <details class="smart-task-edit__permissions" {...(anyGranted || review ? { open: true } : {})}>
-        <summary class="smart-task-edit__permissions-summary">
+        <DisclosureSummary>
           <span class="plan-card__title">{SMART_TASK_EXTRA_PERMISSIONS_TITLE}</span>
-          <ExpandMoreIcon class="disclosure-chevron" />
-        </summary>
+        </DisclosureSummary>
         <small class="section-hint">{SMART_TASK_EDIT_COPY.permissionsHint}</small>
         <SmartTaskPermissionRow
           label={SMART_TASK_EXTRA_PERMISSION_LABELS.exemptFromBudget}
@@ -1695,10 +1666,9 @@ const RevisionHistoryPanel = ({ payload }: { payload: DeadlinePlanPayload }) => 
         <p class="plan-revision-panel__summary-subline">{revisionSummary.text}</p>
       )}
       <details class="plan-revision-panel">
-        <summary class="plan-revision-panel__summary">
+        <DisclosureSummary>
           <span class="plan-card__title">{REVISION_PANEL_TITLE}</span>
-          <ExpandMoreIcon class="disclosure-chevron" />
-        </summary>
+        </DisclosureSummary>
         <ol class="plan-revision-log">
           {payload.revisionLog.map((row) => (
             <PlanRevisionRow key={`${row.revision}-${row.timeLabel}`} row={row} />

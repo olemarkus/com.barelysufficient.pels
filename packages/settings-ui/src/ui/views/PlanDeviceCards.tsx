@@ -1,6 +1,6 @@
 import { h, type ComponentChildren } from 'preact';
 import { useRef, useLayoutEffect, useState } from 'preact/hooks';
-import { MdElevation, MdRipple } from './materialWebJSX.tsx';
+import { MdRipple } from './materialWebJSX.tsx';
 import { Chip } from './components/Chip.tsx';
 import { chipToneForState, chipToneForOutcome } from './components/chipTone.ts';
 import {
@@ -91,8 +91,8 @@ export const DeadlineChip = (
 // The chips that mark how PELS treats the device, after its state.
 const CardMarkChips = ({ dev }: { dev: PlanDeviceSnapshot }) => (
   <>
-    {dev.status.override === true && <span class="plan-chip plan-chip--info" data-override-chip>Override</span>}
-    {dev.status.lastResort === true && <span class="plan-chip plan-chip--info" data-last-resort-chip>Last resort</span>}
+    {dev.status.override === true && <Chip tone="info" data-override-chip>Override</Chip>}
+    {dev.status.lastResort === true && <Chip tone="info" data-last-resort-chip>Last resort</Chip>}
   </>
 );
 
@@ -376,7 +376,6 @@ export const PlanCardShell = ({ dev, dryRun, nowMs, kind, leadingChip, warning, 
       data-state-kind={stateKind}
       {...title.activation}
     >
-      <MdElevation aria-hidden="true" />
       <MdRipple aria-hidden="true" />
 
       <div class="plan-card__header">

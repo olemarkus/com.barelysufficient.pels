@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import type { WebPushAlertType } from '../../../../shared-domain/src/settings/webPushSubscriptions.ts';
-import { AwcSwitch } from './components/AwcSwitch.tsx';
+import { SettingsSwitchRow } from './components/SettingsSwitchRow.tsx';
 import { MdOutlinedButton } from './materialWebJSX.tsx';
 
 // The web app's Notifications page under Settings: which alerts this Homey
@@ -45,31 +45,6 @@ export type WebAppNotificationsViewProps =
     onRetry: () => void;
   };
 
-type SwitchRowProps = {
-  alert: WebPushAlertType;
-  label: string;
-  hint: string;
-  selected: boolean;
-  disabled: boolean;
-  onChange: (alert: WebPushAlertType, selected: boolean) => void;
-};
-
-const AlertSwitchRow = ({ alert, label, hint, selected, disabled, onChange }: SwitchRowProps) => (
-  <label class="md-switch-row">
-    <AwcSwitch
-      id={`webapp-notifications-${alert}`}
-      aria-label={label}
-      selected={selected}
-      disabled={disabled}
-      onSelectionChange={(next) => onChange(alert, next)}
-    />
-    <span class="md-switch-row__content">
-      <span class="md-switch-row__label pels-text-settings-label">{label}</span>
-      <small class="field__hint">{hint}</small>
-    </span>
-  </label>
-);
-
 type SwitchesProps = Extract<WebAppNotificationsViewProps, { kind: 'switches' }>;
 
 const Problem = ({ text }: { text: string }) => (
@@ -98,14 +73,14 @@ const AlertSwitches = ({ props }: { props: SwitchesProps }) => {
       {chosen === null && <UnreadChoices props={props} />}
       {chosen !== null && props.problem !== null && <Problem text={props.problem} />}
       {chosen !== null && ALERT_SWITCHES.map(({ alert, label, hint }) => (
-        <AlertSwitchRow
+        <SettingsSwitchRow
           key={alert}
-          alert={alert}
+          id={`webapp-notifications-${alert}`}
           label={label}
           hint={hint}
           selected={chosen.includes(alert)}
           disabled={props.busy}
-          onChange={props.onChange}
+          onChange={(selected) => props.onChange(alert, selected)}
         />
       ))}
     </div>

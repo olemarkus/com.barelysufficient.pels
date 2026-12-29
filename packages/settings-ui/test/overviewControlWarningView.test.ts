@@ -40,10 +40,10 @@ describe('Overview warning icon', () => {
   });
 
   const dialogButton = (label: string) => (
-    [...document.querySelectorAll('md-dialog awc-button')].find((button) => button.textContent === label)
+    [...document.querySelectorAll('md-dialog md-text-button')].find((button) => button.textContent === label)
   );
   const openDialog = (): void => {
-    act(() => { mount.querySelector('awc-icon-button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    act(() => { mount.querySelector('md-icon-button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
   };
 
   it('opens its explanation and hides the warning without activating the device card', async () => {
@@ -51,7 +51,7 @@ describe('Overview warning icon', () => {
     const dismiss = vi.fn().mockResolvedValue(undefined);
     act(() => render(h('div', { onClick: activate, onKeyDown: activate, onKeyUp: activate },
       h(OverviewControlWarningIcon, { warning: { recommendation, onDismiss: dismiss } })), mount));
-    const icon = mount.querySelector('awc-icon-button')!;
+    const icon = mount.querySelector('md-icon-button')!;
     expect(icon.querySelector('svg')).not.toBeNull();
     expect(mount.querySelector('.plan-chip')).toBeNull();
     openDialog();
@@ -67,7 +67,7 @@ describe('Overview warning icon', () => {
     expect(dismiss).toHaveBeenCalledOnce();
     expect(activate).not.toHaveBeenCalled();
     // The owner, not a resolved callback, removes a successfully acknowledged icon.
-    expect(mount.querySelector('awc-icon-button')).not.toBeNull();
+    expect(mount.querySelector('md-icon-button')).not.toBeNull();
   });
 
   it('mounts the dialog under the body with two actions and a close icon', () => {
@@ -77,9 +77,9 @@ describe('Overview warning icon', () => {
     // Outside the card, so its scrim dims every card and not only the ones before it.
     expect(dialog.parentElement).toBe(document.body);
     expect(mount.contains(dialog)).toBe(false);
-    expect([...dialog.querySelectorAll('awc-button')].map((button) => button.textContent))
+    expect([...dialog.querySelectorAll('md-text-button')].map((button) => button.textContent))
       .toEqual(['Hide warning', 'Open device']);
-    const close = dialog.querySelector('[slot="headline"] awc-icon-button[aria-label="Close"]')!;
+    const close = dialog.querySelector('[slot="headline"] md-icon-button[aria-label="Close"]')!;
     act(() => { close.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(document.querySelector('md-dialog')).toBeNull();
   });
@@ -116,7 +116,7 @@ describe('Overview warning icon', () => {
       act(() => render(h(PlanGenericCard, { ...props, dev: { ...dev, status: { ...dev.status,
         powerVariant: 'before_switch_off', powerText: 'Last reported 2.8 kW',
       } } }), mount));
-      const readWarning = mount.querySelector(`awc-icon-button[aria-label="${warningTitle}"]`)!;
+      const readWarning = mount.querySelector(`md-icon-button[aria-label="${warningTitle}"]`)!;
       expect(mount.querySelectorAll('.plan-card__control-warning-icon')).toHaveLength(2);
       act(() => { readWarning.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
       expect(document.querySelector('md-dialog')?.textContent).toContain(warningTitle);
@@ -141,12 +141,12 @@ describe('Overview warning icon', () => {
     act(() => render(h(PlanGenericCard, { ...props, dev: { ...dev, status: { ...dev.status,
       needsChargerAppUpdate: true,
     } } }), mount));
-    const icon = mount.querySelector(`awc-icon-button[aria-label="${warningTitle}"]`)!;
+    const icon = mount.querySelector(`md-icon-button[aria-label="${warningTitle}"]`)!;
     act(() => { icon.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(document.querySelector('md-dialog')?.textContent).toContain('pausing and resuming charging');
     expect(dialogButton('Hide warning')).toBeUndefined();
     expect(dialogButton('Open device')).toBeDefined();
     act(() => render(h(PlanGenericCard, { ...props, dev }), mount));
-    expect(mount.querySelector(`awc-icon-button[aria-label="${warningTitle}"]`)).toBeNull();
+    expect(mount.querySelector(`md-icon-button[aria-label="${warningTitle}"]`)).toBeNull();
   });
 });

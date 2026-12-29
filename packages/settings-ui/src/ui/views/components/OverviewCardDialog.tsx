@@ -1,7 +1,6 @@
 import { createPortal, type ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
-import { MdDialog } from '../materialWebJSX.tsx';
-import { AwcIconButton } from './AwcButton.tsx';
+import { MdDialog, MdIconButton } from '../materialWebJSX.tsx';
 
 const stopCardActivation = (event: Event): void => event.stopPropagation();
 
@@ -29,10 +28,10 @@ export const OverviewCardDialog = ({
   return (
     <span class="overview-card-dialog" onClick={stopCardActivation}
       onKeyDown={stopCardActivation} onKeyUp={stopCardActivation} onPointerDown={stopCardActivation}>
-      <AwcIconButton buttonRef={trigger} class={triggerClass} aria-label={triggerLabel}
+      <MdIconButton type="button" ref={trigger} class={triggerClass} aria-label={triggerLabel}
         aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
         {icon}
-      </AwcIconButton>
+      </MdIconButton>
       {/* A body-level portal keeps the scrim above every card. */}
       {open && createPortal(
         <MdDialog open class={dialogClass} aria-label={title} onClose={() => close()}>

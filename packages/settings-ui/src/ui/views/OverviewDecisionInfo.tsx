@@ -1,6 +1,6 @@
 import type { OverviewDecisionItem } from '../overviewDecision.ts';
 import { InformationIcon } from './icons.tsx';
-import { AwcButton } from './components/AwcButton.tsx';
+import { MdTextButton } from './materialWebJSX.tsx';
 import { OverviewCardDialog } from './components/OverviewCardDialog.tsx';
 
 const STATE_LABELS: Record<OverviewDecisionItem['state'], string> = {
@@ -36,7 +36,7 @@ export const OverviewDecisionInfo = ({ title, subject, items }: OverviewDecision
           </ul>
         </div>
         <div slot="actions">
-          <AwcButton variant="text" onClick={() => close()}>Close</AwcButton>
+          <MdTextButton type="button" onClick={() => close()}>Close</MdTextButton>
         </div>
       </>
     )}

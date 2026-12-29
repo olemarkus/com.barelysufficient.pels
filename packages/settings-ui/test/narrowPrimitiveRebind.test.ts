@@ -41,16 +41,7 @@ describe('segmented control primitive', () => {
   });
 });
 
-describe('decorative Material effects', () => {
-  it('keeps static elevation hidden from assistive technology', () => {
-    const effects = indexDocument().querySelectorAll('md-elevation');
-    expect(effects.length).toBeGreaterThan(0);
-    for (const effect of effects) {
-      expect(effect.getAttribute('aria-hidden')).toBe('true');
-      expect(effect.getAttributeNames()).toEqual(['aria-hidden']);
-    }
-  });
-
+describe('surface shadows', () => {
   it('uses shadow tokens for elevation, allowing small element contrast outlines', () => {
     const allowed = [
       /^none(?: !important)?$/,

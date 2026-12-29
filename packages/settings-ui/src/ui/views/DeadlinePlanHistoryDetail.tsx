@@ -633,9 +633,9 @@ const HistoryDetailHero = ({
       * `notes/v2-7-2/postmortem-chart-policy.md` v2.7.3 update. */}
     {hero.costNarrative !== null && (
       <p class="plan-history-detail__cost-narrative">
-        <span class="plan-chip plan-chip--muted plan-history-detail__cost-narrative-chip">
+        <Chip tone="muted" class="plan-history-detail__cost-narrative-chip">
           {hero.costNarrative}
-        </span>
+        </Chip>
       </p>
     )}
     {hero.overshootLine !== null && (
@@ -649,9 +649,9 @@ const HistoryDetailHero = ({
       * v2.7.3 history-loveable spec. */}
     {hero.shortfallChip !== null && (
       <p class="plan-history-detail__shortfall">
-        <span class="plan-chip plan-chip--muted plan-history-detail__shortfall-chip">
+        <Chip tone="muted" class="plan-history-detail__shortfall-chip">
           {hero.shortfallChip}
-        </span>
+        </Chip>
       </p>
     )}
     {/* Abandoned <details> — collapsed by default, Material disclosure idiom
@@ -835,22 +835,22 @@ const HourlyStripLegend = () => (
     <span class="visually-hidden">
       Bars are shaded by price level: low, normal, or high.
     </span>
-    <span class="plan-chip plan-chip--muted hourly-strip__legend-item">
+    <Chip tone="muted" class="hourly-strip__legend-item">
       <span class="hourly-strip__legend-bar" data-tone="cheap" aria-hidden="true" />
       <span class="hourly-strip__legend-label">{HISTORY_STRIP_LEGEND_PRICE_LOW}</span>
-    </span>
-    <span class="plan-chip plan-chip--muted hourly-strip__legend-item">
+    </Chip>
+    <Chip tone="muted" class="hourly-strip__legend-item">
       <span class="hourly-strip__legend-bar" data-tone="normal" aria-hidden="true" />
       <span class="hourly-strip__legend-label">{HISTORY_STRIP_LEGEND_PRICE_NORMAL}</span>
-    </span>
-    <span class="plan-chip plan-chip--muted hourly-strip__legend-item">
+    </Chip>
+    <Chip tone="muted" class="hourly-strip__legend-item">
       <span class="hourly-strip__legend-bar" data-tone="expensive" aria-hidden="true" />
       <span class="hourly-strip__legend-label">{HISTORY_STRIP_LEGEND_PRICE_HIGH}</span>
-    </span>
-    <span class="plan-chip plan-chip--muted hourly-strip__legend-item">
+    </Chip>
+    <Chip tone="muted" class="hourly-strip__legend-item">
       <span class="hourly-strip__legend-bar" data-tone="skipped" aria-hidden="true" />
       <span class="hourly-strip__legend-label">{HISTORY_STRIP_LEGEND_SKIPPED}</span>
-    </span>
+    </Chip>
   </div>
 );
 
