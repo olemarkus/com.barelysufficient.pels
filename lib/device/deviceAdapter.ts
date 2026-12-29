@@ -368,6 +368,12 @@ export type DeviceAdapter = {
     values: DeviceCapabilityMap,
   ): DeviceCapabilityMap;
   readRules(device: HomeyDeviceLike): DeviceReadRules;
+  /**
+   * Capabilities the app empties to say the value does not apply now, such as
+   * the target of a thermostat that is off. An empty one is no reading: the last
+   * accepted value stays, as `resolveDeviceRead` and `isWithheldCapabilityReport` hold it.
+   */
+  clearedReadings: readonly string[];
   retainsPlugObservation(device: HomeyDeviceLike): boolean;
   phaseReport(device: HomeyDeviceLike): ChargerPhaseReport;
   currentBindings(device: HomeyDeviceLike): ChargingCurrentBinding[];

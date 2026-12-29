@@ -28,7 +28,7 @@ export const standardDeviceAdapter: DeviceAdapter = {
     )),
   ),
   finalizeObservation: (_control, _capabilities, values) => values,
-  readRules: () => ({}), retainsPlugObservation: () => false,
+  readRules: () => ({}), clearedReadings: [], retainsPlugObservation: () => false,
   phaseReport: () => ({ kind: 'not_reported' }), currentBindings: () => [], phaseBindings: () => [],
   installationLevelW: () => undefined, installationWattsPerAmp: () => undefined,
   nativeCurrentControls: [], nativeLevelControls: [], homeBatteryBinding: () => STANDARD_HOME_BATTERY_BINDING,

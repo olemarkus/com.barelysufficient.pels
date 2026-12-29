@@ -2,8 +2,10 @@ import type { DeviceAdapter } from '../deviceAdapter';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { readDeviceReportSettings } from '../deviceReportSettings';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
+import { HEATIT_CLEARED_READINGS } from './clearedReadings';
 
 const TRM3 = 'homey:app:no.thermofloor:z-trm3';
+const TEMP2 = 'homey:app:no.thermofloor:z-temp2';
 const TRM6_DC = 'homey:app:no.thermofloor:z-trm6-dc';
 const DRIVER_IDS = new Set([TRM3, TRM6_DC, 'homey:app:no.thermofloor:z-trm6', 'homey:app:no.thermofloor:z-trm7']);
 const SENSOR_MODES = new Map([['0', 'F'], ['1', 'A'], ['2', 'AF'], ['3', 'A2'], ['4', 'A2F'], ['5', 'PWER']]);
@@ -58,7 +60,16 @@ export const heatitFloorThermostatAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: (device) => device.driverId.toLowerCase() === TRM3,
   matchesCapabilities: () => false,
+  clearedReadings: HEATIT_CLEARED_READINGS,
   projectRead: (device) => [projectFloorMinimum(device)],
+};
+
+/** Z-TEMP2: a standard thermostat, but for the target it clears while off. */
+export const heatitRoomThermostatAdapter: DeviceAdapter = {
+  ...standardDeviceAdapter,
+  matches: (device) => device.driverId.toLowerCase() === TEMP2,
+  matchesCapabilities: () => false,
+  clearedReadings: HEATIT_CLEARED_READINGS,
 };
 
 export { heatitTfThermostatAdapter } from './tfThermostat';

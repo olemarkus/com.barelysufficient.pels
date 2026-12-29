@@ -60,7 +60,9 @@ import { volvoCarAdapter } from './volvo';
 import { stellantisCarAdapter } from './stellantis';
 import { nissanCarAdapter } from './nissan';
 import { mercedesCarAdapter } from './mercedes';
-import { heatitFloorThermostatAdapter, heatitSettingsAdapter, heatitTfThermostatAdapter } from './heatit';
+import {
+  heatitFloorThermostatAdapter, heatitRoomThermostatAdapter, heatitSettingsAdapter, heatitTfThermostatAdapter,
+} from './heatit';
 import { namronThermostatAdapter } from './namron';
 import { homeConnectDishwasherAdapter } from './homeConnect';
 import { electroluxAegDishwasherAdapter } from './electroluxAeg';
@@ -86,7 +88,8 @@ const adapters: readonly DeviceAdapter[] = [
   chargeAmpsAdapter,
   smappeeAdapter, ocppServerAdapter, ocppBridgeAdapter, osoAdapter, adaxAdapter, smaAdapter, knxAdapter,
   philipsAirHeaterAdapter,
-  sensiboAdapter, heatitTfThermostatAdapter, heatitFloorThermostatAdapter, namronThermostatAdapter,
+  sensiboAdapter, heatitTfThermostatAdapter, heatitFloorThermostatAdapter, heatitRoomThermostatAdapter,
+  namronThermostatAdapter,
   nibeMyUplinkAdapter,
   thermiaHeatPumpAdapter,
   stiebelHeatPumpAdapter, sessyAdapter, ankerSolixAdapter, zinvoltAdapter, marstekConnectorAdapter, sigenergyAdapter,
