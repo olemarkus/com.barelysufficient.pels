@@ -79,6 +79,7 @@ export const sidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Configure a Futurehome EV Charger', link: '/futurehome-ev-charger' },
       { text: 'Tesla vehicle charging', link: '/tesla-charging' },
       { text: 'Configure an OSO Water Heater', link: '/oso-water-heater' },
+      { text: 'Start a Dishwasher', link: '/appliances' },
       {
         text: 'Wire a Flow-Based Load Device',
         link: '/how-to-headroom-expected-power-flow-control',
