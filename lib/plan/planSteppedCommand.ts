@@ -19,7 +19,6 @@ type PlanDevice = DevicePlan['devices'][number];
 type PlanningSteppedState = {
   stepId?: string;
   stepForShed?: { stepId: string; planningPowerW: number };
-  stepIsOffStep: boolean;
 };
 const resolvePlanDeviceObservedOn = (device: PlanDevice): boolean | null => {
   if (isPlanDeviceObservedOn(device)) return true;
@@ -41,7 +40,6 @@ export function buildPlannedSteppedCommand(
   const planningCurrent: PlanningSteppedState = {
     stepId: dev.selectedStepId,
     stepForShed: resolveCurrentStepForShed(dev),
-    stepIsOffStep: isSteppedLoadOffStep(dev.steppedLoadProfile, dev.selectedStepId),
   };
   const unknownLimitPreparation = resolveUnknownLimitPreparation(dev, ordinaryStartsHeld);
   const plannedStepId = unknownLimitPreparation?.commandStepId ?? resolveSteppedKeepDesiredStepId(dev);
@@ -57,7 +55,7 @@ export function buildPlannedSteppedCommand(
   // hold still blocks the binary axis, so a device read off at dispatch is not
   // turned on.
   const desiredOn = held ? null
-    : withholdRefusedStop(dev, resolveDesiredOn(dev, planningCurrent, plannedTransition, desiredStepId));
+    : withholdRefusedStop(dev, resolveDesiredOn(dev, plannedTransition, desiredStepId));
   if (isUnderspecifiedSetStepShedIntent(dev, desired)) return undefined;
   const transition = plannedTransition && desiredMatchesTransition(desired, desiredOn, plannedTransition)
     ? toPlannedStepTransition(plannedTransition)
@@ -211,14 +209,16 @@ const withholdRefusedStop = (dev: SteppedPlanDevice, desiredOn: boolean | null):
 
 const resolveDesiredOn = (
   dev: SteppedPlanDevice,
-  current: PlanningSteppedState,
   plannedTransition: ReturnType<typeof resolveSteppedLoadTransition>,
   desiredStepId: string | undefined,
 ): boolean | null => {
   if (plannedTransition?.binaryTarget !== null && plannedTransition?.binaryTarget !== undefined) {
     return plannedTransition.binaryTarget;
   }
-  if (dev.plannedState === 'shed' && current.stepIsOffStep) return false;
+  // A shed to the off step decides OFF, whatever level the device reports: one
+  // that keeps its level across a stop never reads the off step.
+  if (dev.plannedState === 'shed' && desiredStepId !== undefined
+    && isSteppedLoadOffStep(dev.steppedLoadProfile, desiredStepId)) return false;
   // A KEEP is a decision that the device should be running, so the binary axis
   // is driven ON by that decision — exactly as `buildPlannedBinaryCommand`
   // answers for a kept binary device. It must NOT be read off `current.on`: a

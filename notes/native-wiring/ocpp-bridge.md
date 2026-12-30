@@ -69,4 +69,5 @@ app's state, switch, card and settings range:
 - a session a full car holds open, which reads on and is not started again;
 - a ceiling at `maxCurrent`;
 - a floor at `minCurrent`, also under a charging range that starts lower;
-- a start at `minCurrent`, only once there is room for it.
+- a start at `minCurrent`, only once there is room for it;
+- a stopped charger without room, which gets no further stop.
