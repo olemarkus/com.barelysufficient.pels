@@ -915,8 +915,8 @@ export type PlanInputDeviceBase = {
  *   charger is held OFF, not at its lowest step, which would keep charging.
  *   `targetPercent` is the owner's setting, carried so the reason can name it;
  *   it is config-stable, so the reason stays byte-stable across plan cycles.
- * - `car_limit_reached`: the car is at the charge limit it reports, which is at
- *   or below the target, or no target below 100% is set
+ * - `car_limit_reached`: the car is at the charge limit it reports, which is
+ *   below the target, or no target below 100% is set
  *   (`resolveReachedCarLimitPercent`). Held OFF as a reached target is: the car
  *   takes no power there, and only a higher limit in the car changes that.
  *   `limitPercent` is that limit. `targetPercent` is the owner's setting (or the

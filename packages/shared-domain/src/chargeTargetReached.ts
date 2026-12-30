@@ -43,8 +43,8 @@ export const isChargeTargetReached = (
 /**
  * Where a car on a charger stops toward a target: the lower of the target and
  * the car's own charge limit. `atCarLimit` when the car reports a limit at or
- * below the target, so the car is what stops it: raising the target alone would
- * change nothing. The limit is the one the car's Homey app, the charger or a
+ * below the target, so raising the target alone would change nothing. The limit
+ * is the one the car's Homey app, the charger or a
  * Flow reports with the level (`carChargeLimitPercent`); a limit inferred from
  * the car's own stops never caps a charge.
  */

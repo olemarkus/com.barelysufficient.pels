@@ -239,7 +239,7 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
     };
     const atLimit = {
       label: 'Idle', limited: false, fact: 'Not charging · 80 %',
-      reason: 'At the car’s own charge limit (80%). Raise it in the car to charge more.',
+      reason: 'At the car’s own charge limit (80%)',
     };
     const cards = [await card()];
     while (Date.now() < DEADLINE_MS + 75 * 60_000) {

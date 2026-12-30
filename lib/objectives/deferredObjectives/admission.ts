@@ -497,17 +497,11 @@ const decoratePlanningWait = (device: PlanInputDevice, override: boolean): PlanI
     ? { startPolicyHoldLifted: true as const } : {}),
 });
 
-// A car already held at its own limit keeps that hold: at a goal equal to the
-// limit both are true, and the card says the same before and after the task ends.
 const decorateChargeTargetHold = (
   device: PlanInputDevice, hold: HeldChargeTarget, override: boolean,
 ): PlanInputDevice => (
   device.control.commandAuthority || override
-    ? {
-      ...device,
-      ...overrideCommandAuthority(device, override),
-      chargeTargetHold: device.chargeTargetHold.kind === 'car_limit_reached' ? device.chargeTargetHold : hold,
-    }
+    ? { ...device, ...overrideCommandAuthority(device, override), chargeTargetHold: hold }
     : device
 );
 
