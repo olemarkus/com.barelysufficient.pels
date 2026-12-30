@@ -58,7 +58,8 @@ A device that declares both booleans is read as class `car` with `ev_charging_st
 in their place. Charging reads `plugged_in_charging`; otherwise an unplugged cable reads
 `plugged_out` and a plugged one `plugged_in`. Without a readable cable (a `null` or
 non-boolean reading) and without charging, the state has no value, and the read contract
-withholds the field alone; the car is then not offered until a full read reports it. The
+withholds the field alone; the car stays in the charger's Car section, listed as not
+available, until a read or live report gives the state a value. The
 state is dated by the newest reading it rests on: charging alone, or the cable and a
 readable charging reading. A live
 report carries one boolean, so the adapter derives the state from that boolean and the
