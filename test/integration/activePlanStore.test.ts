@@ -308,7 +308,7 @@ describe('activePlanStore', () => {
       return {
         task: partialDouble<GroupedPlanningGoal['task']>({
           deviceId: 'heater', priority: 1, chargingContinuity: { kind: 'off' }, continuousHeating: 'off',
-          higherRankedLoadAccountedFor: true, lowerRankedPowerKw: 0, rescuePermissions: user ? exempt : noGrants,
+          higherRankedLoadAccountedFor: true, lowerRankedPower: () => 0, rescuePermissions: user ? exempt : noGrants,
           objective: {
             kind: 'temperature', enabled: true, enforcement: 'soft', targetTemperatureC, deadlineAtMs: 2 * HOUR_MS,
             goalIdentity: { version: 1, id, revision: 3, startsAtMs: HOUR_MS },

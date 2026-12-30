@@ -59,7 +59,7 @@ const scenario = (
       deadlineAtMs: START_MS + prices.length * durationMs,
       deadlineMarginMs: options.deadlineMarginMs ?? 0,
       fullyReserved: options.fullyReserved ?? false,
-      continuousHeating: 'off', lowerRankedReserveKw: 0,
+      continuousHeating: 'off', lowerRankedReserve: () => 0,
     },
     steps,
     buckets: priceHorizon.map(({ startMs, endMs, price }, index) => {

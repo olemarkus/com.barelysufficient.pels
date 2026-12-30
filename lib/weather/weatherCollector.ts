@@ -233,6 +233,11 @@ export class WeatherCollector {
     return this.state;
   }
 
+  /** Whether temperatures are being collected now. */
+  isRunning(): boolean {
+    return this.running;
+  }
+
   /**
    * The UI shows backfilling until both temperature and whole-home meter
    * history settle, unless an existing fit is already available.

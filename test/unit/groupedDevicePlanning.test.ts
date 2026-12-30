@@ -35,7 +35,7 @@ function goal(
     task: partialDouble<GroupedPlanningGoal['task']>({
       deviceId: 'device', priority: 1, chargingContinuity: { kind: 'off' }, continuousHeating: 'off',
       objective: { ...base, kind: 'temperature', targetTemperatureC: targetC },
-      higherRankedLoadAccountedFor: true, lowerRankedPowerKw: 0,
+      higherRankedLoadAccountedFor: true, lowerRankedPower: () => 0,
       rescuePermissions: user ? exempt : NO_TASK_PERMISSIONS,
     }),
     profileEnergy: partialDouble<GroupedPlanningGoal['profileEnergy']>({
@@ -112,9 +112,9 @@ describe('fresh grouped planning', () => {
     const budget = goal('user', 8);
     const boost = goal('boost', 8);
     const input = portfolio([
-      { ...budget, task: { ...budget.task, lowerRankedPowerKw: null } },
+      { ...budget, task: { ...budget.task, lowerRankedPower: () => null } },
       { ...boost, task: {
-        ...boost.task, lowerRankedPowerKw: null,
+        ...boost.task, lowerRankedPower: () => null,
         objective: { ...boost.task.objective, rescue: { limitLowerPriorityDevices: 'always' } },
         rescuePermissions: { ...NO_TASK_PERMISSIONS, limitLowerPriority: true },
       } },

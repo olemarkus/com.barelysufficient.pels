@@ -143,7 +143,7 @@ function holdBetweenBookings(
 
 type OrdinaryHorizon = Omit<DeferredObjectiveHorizonInput, 'objective'> & {
   objective: Pick<DeferredObjectiveHorizonInput['objective'],
-    'deadlineAtMs' | 'fullyReserved' | 'lowerRankedReserveKw'>;
+    'deadlineAtMs' | 'fullyReserved' | 'lowerRankedReserve'>;
 };
 
 /** Resolve one physical horizon. Ordinary room and each standalone witness use the existing ladder. */
@@ -161,7 +161,7 @@ export function allocateGoalsOnDeviceHorizon(
   const horizonEndMs = Math.max(objective.deadlineAtMs, ...goalDeadlines);
   const slices = normalizeHorizonBuckets(ordinary.nowMs, horizonEndMs, 0, ordinary.buckets)
     .flatMap((bucket) => divideBucket(bucket, resolveStepForBucket(
-      bucket.room, active, objective, powerLimit,
+      bucket, active, objective, powerLimit,
     ), witnesses, held));
   const result = allocateJointDeviceGoals(standalones.map(({ goal }) => goal), slices);
   return {

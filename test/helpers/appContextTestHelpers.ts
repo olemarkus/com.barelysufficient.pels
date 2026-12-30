@@ -127,7 +127,9 @@ export function getHomeModeCatalogForTest(context: AppContext): HomeModeCatalog 
 
 /** Main's smart-task evaluation source over the test context's mode catalog, as the app builds it. */
 export function buildTaskEvaluationSourceForTest(context: SmartTaskAppContext): ReturnType<typeof buildTaskEvaluationSource> {
-  return buildTaskEvaluationSource(context, getHomeModeCatalogForTest(context), {});
+  return buildTaskEvaluationSource(context, getHomeModeCatalogForTest(context), {}, {
+    read: () => ({ kind: 'insufficient_history' }), dayStartAt: () => 0, dateKeyAt: () => '1970-01-01',
+  });
 }
 
 export function buildMainHomeScopeForTest(

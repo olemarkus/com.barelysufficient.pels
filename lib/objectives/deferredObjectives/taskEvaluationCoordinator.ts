@@ -10,11 +10,12 @@ import type { ObjectiveDeviceInput, TaskAddsModeDemand } from '../../objectives/
 import type { ThermalDirection } from '../../../packages/contracts/src/types';
 import type { DeferredObjectivePriorityReservation } from './types';
 import {
-  withTaskAllocationContexts, HigherRankedLoad, resolveLowerRankedPowerKw, withReservationTopology,
+  withTaskAllocationContexts, HigherRankedLoad, withReservationTopology,
   orderDeferredObjectives,
   type ContextualDeferredObjective, type CoordinatedDeferredObjective,
   type OrderedDeferredObjective,
 } from './priorityAllocation';
+import { resolveLowerRankedPower } from './lowerRankedPower';
 import {
   buildObjectiveDeviceExclusionPredicate,
   OBJECTIVE_EXCLUSION_REASON_CODES,
@@ -169,7 +170,7 @@ export function buildDeferredObjectiveTaskResults(
   const coordinate = (orderedTask: ContextualDeferredObjective) => ({
     ...orderedTask,
     ...higherLoad.advance(orderedTask, knownLoadHigherDeviceIds),
-    lowerRankedPowerKw: resolveLowerRankedPowerKw(orderedTask, deviceById),
+    lowerRankedPower: resolveLowerRankedPower(orderedTask, deviceById, readers.deviceHourlyEnergy, nowMs),
     rescuePermissions: taskPermissionsForObjective(orderedTask.objective),
     continuousHeating: resolveContinuousHeating(orderedTask, orderedTask.objective, readers),
   });

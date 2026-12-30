@@ -21,9 +21,11 @@ export const SERVING_LANE = { kind: 'serving' } as const;
 export type TaskEvaluationFixture = Omit<TaskEvaluationSnapshot,
   'allocationRoster' | 'devices' | 'priceBasis' | 'drawsBetweenBookings' | 'budgetOverlays' | 'profiles'>
 & Omit<TaskEvaluationReaders, 'prefersContinuousCharging'
-  | 'getPlanPriceCostDisplay' | 'getEnergyIdleState' | 'hasClaimedPeriod' | 'getDeviceConstraint'> & {
+  | 'getPlanPriceCostDisplay' | 'deviceHourlyEnergy' | 'getEnergyIdleState' | 'hasClaimedPeriod' | 'getDeviceConstraint'> & {
   // Omitted: the device sets no constraint of its own.
   getDeviceConstraint?: TaskEvaluationReaders['getDeviceConstraint'];
+  // Omitted: no history, so a lower-ranked device keeps its maximum step.
+  deviceHourlyEnergy?: TaskEvaluationReaders['deviceHourlyEnergy'];
   // Omitted: no goal has started heating.
   hasClaimedPeriod?: TaskEvaluationReaders['hasClaimedPeriod'];
   getEnergyIdleState?: TaskEvaluationReaders['getEnergyIdleState'];
@@ -58,6 +60,7 @@ export const buildFixtureDiagnostics = (
     isReservationSuppressed,
     getEnergyIdleState = taskReaderDefaults.getEnergyIdleState,
     getDeviceConstraint = taskReaderDefaults.getDeviceConstraint,
+    deviceHourlyEnergy = taskReaderDefaults.deviceHourlyEnergy,
     allocationRosterOwner,
     currentPeriodNeedChecks = new CurrentPeriodNeedChecks(),
     devices,
@@ -92,6 +95,7 @@ export const buildFixtureDiagnostics = (
       isReservationSuppressed,
       getEnergyIdleState,
       getDeviceConstraint,
+      deviceHourlyEnergy,
     },
     lane.kind === 'preview' ? lane : { ...lane, needChecks: currentPeriodNeedChecks },
   );

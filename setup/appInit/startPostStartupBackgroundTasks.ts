@@ -70,7 +70,7 @@ export const startPostStartupBackgroundTasks = (
     createTaskReservationSource(ctx, taskEvaluationSource),
     getSelectedPvForecast,
     taskEvaluationSource.getPrioritiesForDevices,
-    powerTracker.createDeviceHourlyEnergy(() => ctx.getTimeZone()),
+    taskEvaluationSource.deviceHourlyEnergy,
     createChargerTargetEvCharge(taskEvaluationSource),
   );
   // Provenance for the settings UI's Solar forecast section — read from the

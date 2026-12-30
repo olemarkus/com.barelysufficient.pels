@@ -1,5 +1,9 @@
-import { getStartOfDayInTimeZone, getZonedParts, type Hour } from '../../packages/shared-domain/src/utils/dateUtils';
-import type { DeviceHourlyEnergyRead, DeviceHourlyEnergySource, LearnedHourEnergy } from '../ports/deviceHourlyEnergy';
+import {
+  getDateKeyInTimeZone, getDateKeyStartMs, getZonedParts, type Hour,
+} from '../../packages/shared-domain/src/utils/dateUtils';
+import type {
+  DeviceHourlyEnergyRead, DeviceHourlyEnergySource, LearnedHourEnergy, MeteredDayEnergy,
+} from '../ports/deviceHourlyEnergy';
 import type { HomeTrackerPersistence } from './homeTrackerPersistence';
 import { HOURLY_RETENTION_DAYS } from './tracker';
 
@@ -21,12 +25,34 @@ export type LocalCalendar = {
   hourOf(hourStartMs: number): Hour;
   /** The start of the local day an instant falls in, ms. */
   dayStartAt(atMs: number): number;
+  /** That day's `YYYY-MM-DD` key. */
+  dateKeyAt(atMs: number): string;
 };
+
+/** Past the next local midnight from a day's start, also on a day of 23 hours. */
+const NEXT_DAY_PROBE_MS = 25 * HOUR_MS;
+
+/** The local days whose every hour has a reading, in time order. The day still running is never one. */
+const meteredDaysOf = (
+  days: ReadonlyMap<number, { kWh: number; hours: number }>, calendar: LocalCalendar,
+): MeteredDayEnergy[] => [...days]
+  .filter(([dayStartMs, { hours }]) => (
+    hours * HOUR_MS >= calendar.dayStartAt(dayStartMs + NEXT_DAY_PROBE_MS) - dayStartMs
+  ))
+  .sort(([left], [right]) => left - right)
+  .map(([dayStartMs, { kWh }]) => ({ dateKey: calendar.dateKeyAt(dayStartMs), kWh }));
 
 /** Local hours and days in `timeZone`, each instant resolved once. */
 export function memoizedLocalCalendar(timeZone: string): LocalCalendar {
   const hours = new Map<number, Hour>();
-  const dayStarts = new Map<number, number>();
+  const dateKeys = new Map<number, string>();
+  const dateKeyAt = (atMs: number): string => {
+    const known = dateKeys.get(atMs);
+    if (known !== undefined) return known;
+    const dateKey = getDateKeyInTimeZone(new Date(atMs), timeZone);
+    dateKeys.set(atMs, dateKey);
+    return dateKey;
+  };
   return {
     hourOf: (hourStartMs) => {
       const known = hours.get(hourStartMs);
@@ -35,15 +61,16 @@ export function memoizedLocalCalendar(timeZone: string): LocalCalendar {
       hours.set(hourStartMs, hour);
       return hour;
     },
-    dayStartAt: (atMs) => {
-      const known = dayStarts.get(atMs);
-      if (known !== undefined) return known;
-      const dayStartMs = getStartOfDayInTimeZone(new Date(atMs), timeZone);
-      dayStarts.set(atMs, dayStartMs);
-      return dayStartMs;
-    },
+    // The date owner keeps each day's start.
+    dayStartAt: (atMs) => getDateKeyStartMs(dateKeyAt(atMs), timeZone),
+    dateKeyAt,
   };
 }
+
+const addHour = <Key>(sums: Map<Key, { kWh: number; hours: number }>, key: Key, kWh: number): void => {
+  const sum = sums.get(key);
+  sums.set(key, { kWh: (sum?.kWh ?? 0) + Math.max(0, kWh), hours: (sum?.hours ?? 0) + 1 });
+};
 
 /**
  * One device's mean energy per local hour of the day, from its hourly history
@@ -66,14 +93,12 @@ export function resolveDeviceHourlyEnergy(
   const windowStartMs = currentHourStartMs - HOURLY_RETENTION_DAYS * 24 * HOUR_MS;
   const todayStartMs = calendar.dayStartAt(currentHourStartMs);
   const sums = new Map<Hour, { kWh: number; hours: number }>();
-  let todayKWh = 0;
+  const days = new Map<number, { kWh: number; hours: number }>();
   for (const [key, kWh] of Object.entries(hours ?? {})) {
     const startMs = Date.parse(key);
     if (!(startMs >= windowStartMs && startMs < currentHourStartMs)) continue;
-    const hour = calendar.hourOf(startMs);
-    const sum = sums.get(hour);
-    sums.set(hour, { kWh: (sum?.kWh ?? 0) + Math.max(0, kWh), hours: (sum?.hours ?? 0) + 1 });
-    if (startMs >= todayStartMs) todayKWh += Math.max(0, kWh);
+    addHour(sums, calendar.hourOf(startMs), kWh);
+    addHour(days, calendar.dayStartAt(startMs), kWh);
   }
   const learned = new Map<Hour, LearnedHourEnergy>();
   for (const [hour, sum] of sums) {
@@ -84,11 +109,14 @@ export function resolveDeviceHourlyEnergy(
   // The UTC hour an instant falls in is named by the local hour it starts in,
   // as its history was, which matters only where the offset is not whole hours.
   const hourAt = (atMs: number) => learned.get(calendar.hourOf(Math.floor(atMs / HOUR_MS) * HOUR_MS));
-  if (learned.size < HOURS_PER_DAY) return { kind: 'learned_hours', hourAt };
+  const meteredDays = meteredDaysOf(days, calendar);
+  if (learned.size < HOURS_PER_DAY) return { kind: 'learned_hours', hourAt, meteredDays };
+  const meanDayKWh = [...learned.values()].reduce((total, { meanKWh }) => total + meanKWh, 0);
   return {
     kind: 'learned_day',
     hourAt,
-    day: { meanKWh: [...learned.values()].reduce((total, { meanKWh }) => total + meanKWh, 0), todayKWh },
+    meteredDays,
+    day: { expectedKWh: () => meanDayKWh, todayKWh: days.get(todayStartMs)?.kWh ?? 0 },
   };
 }
 
@@ -129,6 +157,10 @@ export class DeviceHourlyEnergyHistory implements DeviceHourlyEnergySource {
 
   dayStartAt(atMs: number): number {
     return this.calendarIn(this.getTimeZone()).dayStartAt(atMs);
+  }
+
+  dateKeyAt(atMs: number): string {
+    return this.calendarIn(this.getTimeZone()).dateKeyAt(atMs);
   }
 
   private calendarIn(timeZone: string): LocalCalendar {

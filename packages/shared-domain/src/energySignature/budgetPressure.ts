@@ -1,5 +1,7 @@
 import type { BudgetPressureState, WeatherDailyRecord } from '../../../contracts/src/weatherAdvisorTypes';
 
+type BudgetDay = Pick<WeatherDailyRecord, 'quality' | 'appliedBudgetKwh' | 'kwhBudgetCounted' | 'suppression'>;
+
 const MAX_STEP_KWH = 10;
 const QUIET_DAY_DECAY = 0.75;
 const NEGLIGIBLE_KWH = 0.25;
@@ -19,7 +21,7 @@ const positive = (value: number | undefined): number => (
  * has no measurable balance: absent is not zero, and its whole-home total
  * cannot stand in for it.
  */
-function measuredBalanceKwh(record: WeatherDailyRecord): number | undefined {
+function measuredBalanceKwh(record: BudgetDay): number | undefined {
   if (record.quality.unreliablePower || record.quality.missingKwh) return undefined;
   if (positive(record.appliedBudgetKwh) === 0) return undefined;
   const counted = record.kwhBudgetCounted;
@@ -36,7 +38,7 @@ function measuredBalanceKwh(record: WeatherDailyRecord): number | undefined {
  * Legacy cumulative denial/hold counters cannot establish recovery or cause and
  * deliberately do not drive either this correction or q90 headroom.
  */
-export function unresolvedBudgetShortfallKwh(record: WeatherDailyRecord): number {
+export function unresolvedBudgetShortfallKwh(record: BudgetDay): number {
   const balance = measuredBalanceKwh(record);
   const heaterDenial = positive(record.suppression?.budgetUnservedKwh);
   const heaterShortfall = heaterDenial > 0 && balance !== undefined
@@ -47,7 +49,7 @@ export function unresolvedBudgetShortfallKwh(record: WeatherDailyRecord): number
   return Math.max(heaterShortfall, taskShortfall);
 }
 
-export function dayWasBudgetDamaged(record: WeatherDailyRecord): boolean {
+export function dayWasBudgetDamaged(record: BudgetDay): boolean {
   return unresolvedBudgetShortfallKwh(record) >= NEGLIGIBLE_KWH;
 }
 

@@ -4,6 +4,7 @@ import type {
   DeferredObjectiveChargingContinuity, DeferredObjectivePartialPriceSchedule, DeferredObjectivePlanInterval,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { ObjectiveProgressDirection } from '../types';
+import type { LowerRankedPower } from './lowerRankedPower';
 
 export type DeferredObjectiveEnforcement = 'soft' | 'hard';
 
@@ -106,18 +107,18 @@ export type DeferredObjective = {
   // collapse the margin to zero so the new branch never fires.
   energyExpectedKWh?: number;
   // Producer-resolved flat boolean (`rescueReplan.ts`): `true` iff every
-  // higher-ranked load has a booking or a known maximum-step reserve, and the
-  // lower-ranked devices' draw is known or the task may limit them. The
+  // higher-ranked load has a booking or a known maximum-step reserve. The
   // per-bucket room forecast then makes the higher steps as
   // reliable as the min step for that hour. When `true`, `resolveStepForBucket`
   // (`horizonPlanner.ts`) promotes the committed floor from `activeSteps[0]` to
-  // the highest step the forecast supports after `lowerRankedReserveKw`. The
+  // the highest step the forecast supports after `lowerRankedReserve`. The
   // persisted commitment is still physical — only the step it commits to changes.
   fullyReserved: boolean;
-  // Power the lower-ranked devices keep while this task may not limit them. A
-  // promoted step must leave it; the min step never yields to lower ranks, and
-  // the bucket's energy cap stays the full forecast room.
-  lowerRankedReserveKw: number;
+  // Power the lower-ranked devices keep in each hour while this task may not
+  // limit them. A promoted step must leave it, and an hour where it is unknown
+  // stays at the min step. The min step never yields to lower ranks, and the
+  // bucket's energy cap stays the full forecast room.
+  lowerRankedReserve: LowerRankedPower;
   deadlineAtMs: number;
   deadlineMarginMs: number;
   /** Book the latest feasible primary intervals before using the safety reserve. */

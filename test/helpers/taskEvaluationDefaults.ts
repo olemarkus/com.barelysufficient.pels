@@ -5,6 +5,8 @@ export const taskReaderDefaults = {
   getEnergyIdleState: () => undefined,
   hasClaimedPeriod: () => false,
   getDeviceConstraint: () => ({ kind: 'none' as const }),
+  // No history: a lower-ranked device keeps its maximum step.
+  deviceHourlyEnergy: { read: () => ({ kind: 'insufficient_history' as const }) },
 };
 
 export const taskSourceDefaults = {

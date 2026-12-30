@@ -8,15 +8,26 @@ export type LearnedHourEnergy = {
 
 /** A device's energy over a local day of the home (`DeviceHourlyEnergySource.dayStartAt`). */
 export type LearnedDayEnergy = {
-  /** Mean energy over a local day, kWh: the sum of every local hour's mean. */
-  meanKWh: number;
+  /** Expected energy over the local day that starts at `dayStartMs`, kWh: the sum of its hours' means. */
+  expectedKWh(dayStartMs: number): number;
   /** Energy over the complete hours of the local day the hour containing now starts in, kWh. */
   todayKWh: number;
+};
+
+/** A complete local day the device was metered in every hour of. */
+export type MeteredDayEnergy = { dateKey: string; kWh: number };
+
+export type LearnedHours = {
+  hourAt(atMs: number): LearnedHourEnergy | undefined;
+  /** The complete local days behind the means, in time order. */
+  meteredDays: readonly MeteredDayEnergy[];
 };
 
 /**
  * A device's measured energy by local hour of the day, resolved by the power
  * owner from its per-device hourly history (`lib/power/deviceHourlyEnergy.ts`).
+ * Forecasts read it adjusted for outdoor temperature
+ * (`lib/loadForecast/temperatureAdjustedEnergy.ts`).
  * - `learned_hours`: some local hours have enough history. `hourAt` answers for
  *   the hour an instant falls in, and `undefined` for a local hour that has too
  *   little history of its own.
@@ -27,8 +38,8 @@ export type LearnedDayEnergy = {
  *   holds is not the device's history.
  */
 export type DeviceHourlyEnergyRead =
-  | { kind: 'learned_hours'; hourAt(atMs: number): LearnedHourEnergy | undefined }
-  | { kind: 'learned_day'; hourAt(atMs: number): LearnedHourEnergy | undefined; day: LearnedDayEnergy }
+  | LearnedHours & { kind: 'learned_hours' }
+  | LearnedHours & { kind: 'learned_day'; day: LearnedDayEnergy }
   | { kind: 'insufficient_history' }
   | { kind: 'unavailable' };
 
@@ -37,4 +48,6 @@ export type DeviceHourlyEnergySource = {
   read(deviceId: string, nowMs: number): DeviceHourlyEnergyRead;
   /** The start of the home's local day an instant falls in, ms: the days a learned day is counted in. */
   dayStartAt(atMs: number): number;
+  /** That local day's `YYYY-MM-DD` key. */
+  dateKeyAt(atMs: number): string;
 };

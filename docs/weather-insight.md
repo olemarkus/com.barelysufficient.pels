@@ -12,15 +12,16 @@ It does this in two parts:
 - **It learns your home.** PELS matches your past daily energy use against the outdoor temperature on each of those days, building a plain-language picture of your home — roughly how much it uses on a mild day, and how much more it uses for each degree colder.
 - **It looks at tomorrow.** PELS fetches tomorrow's forecast for your location from [MET Norway](https://www.met.no/) and combines it with what it learned to predict tomorrow's total energy use, and to suggest a daily budget that should cover it.
 
-The whole feature is **optional and off by default.** It only earns its place if you run a [daily budget](daily-budget.md) — its job is to help you choose and trust that number.
+The whole feature is **optional and off by default.** Its main job is to help you choose and trust a [daily budget](daily-budget.md). It also makes [Smart tasks](smart-tasks.md) and battery planning expect the right heating for the weather.
 
 ## Why turn it on?
 
 - **Stop guessing the daily budget number.** Picking a daily kWh target is the hardest part of setting up a budget. Weather insight turns "is 50 kWh about right?" into "tomorrow will likely use 38–50 kWh, so 50 covers it." You can read the suggestion and set the budget yourself, or let PELS apply it for you.
 - **Get a heads-up the night before.** On a cold snap, weather insight warns you that tomorrow may use the whole budget — *before* the day starts, not after the 24-hour usage data finally catches up. That early warning is the difference between adjusting a setting and reading a post-mortem.
+- **Plan around your heating.** PELS learns how each heater's own use follows the outdoor temperature. Smart tasks and battery planning then expect more from it on a cold day and less on a mild one.
 - **See that it actually learned your home.** The detail view shows the numbers and the chart behind every prediction, so you can check what PELS learned against your own intuition rather than trusting a black box.
 
-**You may not need it.** If you don't run a daily budget, there is nothing for the suggestion to feed. And if your home's energy use barely changes with the weather — common for homes without electric heating — weather insight will tell you so rather than invent a pattern.
+**You may not need it.** Without a daily budget, Smart tasks or a planned battery, there is nothing for it to feed. And if your home's energy use barely changes with the weather — common for homes without electric heating — weather insight will tell you so rather than invent a pattern.
 
 ## Turning it on
 

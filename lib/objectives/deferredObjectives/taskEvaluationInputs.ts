@@ -7,6 +7,7 @@ import type {
 import type { DeliveredEnergyReader } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { EnergyTaskIdleState } from '../../../packages/contracts/src/taskDelivery';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
+import type { DeviceHourlyEnergySource } from '../../ports/deviceHourlyEnergy';
 import type { ObjectiveProfiles } from '../profileLadder';
 import type { ObjectiveDeviceInput } from '../types';
 import type { DrawsBetweenBookings } from './admission';
@@ -92,6 +93,9 @@ export type TaskEvaluationReaders = {
   // short-circuits the diagnostic to `unknown` with that exclusion's dedicated
   // code (see `deviceExclusion.ts`); answering `null` everywhere changes nothing.
   resolveDeviceExclusion: ResolveObjectiveDeviceExclusion;
+  // What each device normally uses by local hour, adjusted for outdoor
+  // temperature: a task's step leaves this to the devices ranked below it.
+  deviceHourlyEnergy: Pick<DeviceHourlyEnergySource, 'read'>;
   getDeliveredEnergyKWh: DeliveredEnergyReader;
   isReservationSuppressed: TaskReservationReader;
   getEnergyIdleState: EnergyTaskIdleReader;

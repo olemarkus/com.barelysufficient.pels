@@ -16,6 +16,7 @@ import {
 import { createModeDemandRead } from './temperatureSetpointsSeam';
 import { resolveSmartTaskDeviceExclusion } from './smartTaskHomeScope';
 import type { AppRuntimeHandles } from '../appRuntimeHandles';
+import type { DeviceHourlyEnergySource } from '../../lib/ports/deviceHourlyEnergy';
 
 /**
  * The one binding of what the main home's smart-task evaluations read. The
@@ -27,6 +28,8 @@ import type { AppRuntimeHandles } from '../appRuntimeHandles';
  * held once for the home.
  */
 export type MainTaskEvaluationSource = TaskEvaluationSource & {
+  /** Shared with the battery plan's managed-load forecast. */
+  deviceHourlyEnergy: DeviceHourlyEnergySource;
   readTrustedObjectiveSettings: TrustedObjectiveSettingsReader;
   readPreparationContinuation(deviceId: string, nowMs: number): 'continues' | 'none' | 'unavailable';
 };
@@ -35,6 +38,7 @@ export const buildTaskEvaluationSource = (
   ctx: SmartTaskAppContext,
   modes: HomeModeRead,
   handles: Pick<AppRuntimeHandles, 'userGoals'>,
+  deviceHourlyEnergy: DeviceHourlyEnergySource,
 ): MainTaskEvaluationSource => {
   const getThermalDirection = (deviceId: string) => ctx.observer.getThermalDirection(deviceId);
   const preparationGoals = () => handles.userGoals?.readPreparationGoals();
@@ -72,6 +76,7 @@ export const buildTaskEvaluationSource = (
       requirePriceCoordinator(ctx).buildPriceHorizon(nowMs, deadlineAtMs, basis)
     ),
     getPrioritiesForDevices: modes.getPrioritiesForDevices,
+    deviceHourlyEnergy,
     // A device out of the main planning lane resolves to its own dedicated
     // unknown diagnostic (never planned) instead of masquerading as a missing
     // device: `objective_device_in_sub_home` for multi-home v1 scope,
