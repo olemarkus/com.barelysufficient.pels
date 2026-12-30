@@ -25,6 +25,10 @@ import { isHomeBatterySnapshot, toBatteryControlRead } from './homeBatteryObserv
 import type { BatteryControlRead } from '../../ports/batteryControlOwner';
 import { DeviceManagement, type DeviceRoleMembership } from '../deviceRoleReads';
 import type { DeviceTransportOptions } from './transportTypes';
+import type { MainFusePhaseCapabilities } from '../../../packages/shared-domain/src/settings/mainFusePhaseSource';
+import type { MeterMonthlyPeakRead, MeterPhasesRead } from '../../ports/homeMeterReadings';
+import { readMeterMonthlyPeak } from './meterMonthlyPeakRead';
+import { readMeterPhases } from './meterPhasesRead';
 import { KeptCapabilityValues } from './keptCapabilityValues';
 import type { DeviceWriteService } from './deviceWrites';
 
@@ -85,6 +89,24 @@ export class DeviceSnapshotReader {
     return toBatteryControlRead(
       this.snapshotStore.getSnapshotByDeviceId(deviceId),
       (id) => this.batteryAppActions.readControl(id),
+    );
+  }
+
+  /** The whole-home meter's per-phase capabilities; a failed read is `unavailable`, never no phases. */
+  async readMeterPhases(
+    meterDeviceId: string,
+    ownerChoice: MainFusePhaseCapabilities | null,
+  ): Promise<MeterPhasesRead> {
+    const polledRead = this.snapshotStore.polledMeters.take('phases', meterDeviceId, Date.now());
+    return readMeterPhases(
+      meterDeviceId, ownerChoice, (device) => this.applyDeviceDriverOverride(device), polledRead,
+    );
+  }
+
+  /** The month peak a home's meter reports itself (`readMeterMonthlyPeak`). */
+  async readMeterMonthlyPeak(meterDeviceId: string): Promise<MeterMonthlyPeakRead> {
+    return readMeterMonthlyPeak(
+      meterDeviceId, (device) => this.applyDeviceDriverOverride(device), this.snapshotStore.polledMeters,
     );
   }
 

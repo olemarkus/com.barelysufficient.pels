@@ -1,6 +1,6 @@
 import { inertPlanHistoryDeps } from '../helpers/deferredObjectiveWiringFixtures';
+import { applyDeferredObjectiveChange } from '../../lib/objectives/deferredObjectives/objectiveChange';
 import {
-  applyDeferredObjectiveChange,
   DeferredObjectiveActivePlanRecorder,
   DeferredObjectivePlanHistoryRecorder,
   type DeferredObjectiveSettingsEntry,

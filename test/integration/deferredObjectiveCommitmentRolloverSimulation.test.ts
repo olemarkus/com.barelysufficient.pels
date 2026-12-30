@@ -30,9 +30,7 @@ import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferr
 import type { ActivePlanFlowCardSeed } from '../../lib/objectives/deferredObjectives/activePlanRevisionBuild';
 import type { ActivePlanPersistDeps } from '../../lib/objectives/deferredObjectives/activePlanStore';
 import { readMatchingBooking } from '../../lib/objectives/deferredObjectives/resolveCommittedHours';
-import {
-  planDeferredObjectiveHorizon,
-} from '../../lib/objectives/deferredObjectives';
+import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives/horizonPlanner';
 import type {
   DeferredObjective,
   DeferredObjectiveDiagnostic,
