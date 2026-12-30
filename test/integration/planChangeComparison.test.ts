@@ -11,7 +11,6 @@ import { buildPlanDevice, buildPlanMeta, steppedPlanDevice } from '../utils/plan
 // The JSON signatures the comparison replaced, kept as the oracle: for every
 // variant below, the comparison must answer what string equality of these did.
 const oracleActionSignature = (plan: DevicePlan): string => JSON.stringify([
-  ...(plan.activeEvTask ? [{ activeEvTask: true }] : []),
   ...plan.devices.map((device) => ({
     id: device.id,
     controlKind: isSteppedLoadDevice(device) ? 'stepped_load' : undefined,
@@ -119,7 +118,6 @@ const variants: [string, DevicePlan][] = [
   ['the target command', withDevice(0, { targetCommand: undefined })],
   ['the device order', { ...basePlan, devices: [waterHeater, heater, relay] }],
   ['a removed device', { ...basePlan, devices: [heater, waterHeater] }],
-  ['an active EV task', { ...basePlan, activeEvTask: true } as DevicePlan],
   ['the inverter limit', { ...basePlan, inverterDecisions: [inverterLimit(2500)] }],
   ['an inverter release', { ...basePlan, inverterDecisions: [{ kind: 'release', deviceId: 'pv' }] }],
   ['a battery release', { ...basePlan, storageReleases: [{ deviceId: 'battery', reason: 'not_admissible' }] }],

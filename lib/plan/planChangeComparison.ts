@@ -128,8 +128,7 @@ function listsEqual<T>(left: readonly T[], right: readonly T[], itemsEqual: (lef
  * so comparing section by section answers what one flat list would.
  */
 export function planActionsEqual(left: DevicePlan, right: DevicePlan): boolean {
-  return Boolean(left.activeEvTask) === Boolean(right.activeEvTask)
-    && listsEqual(left.devices, right.devices, deviceActionsEqual)
+  return listsEqual(left.devices, right.devices, deviceActionsEqual)
     && listsEqual(left.inverterDecisions, right.inverterDecisions, inverterActionsEqual)
     && listsEqual(left.storageReleases, right.storageReleases, storageReleaseActionsEqual);
 }

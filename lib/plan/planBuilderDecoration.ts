@@ -25,7 +25,7 @@ import type {
 // decoration controller is wired (e.g. unit tests), keeping the planner free of
 // any lib/objectives dependency.
 export function buildIdentityDecorationBundle(devices: PlanInputDevice[]): DeferredDecorationBundle {
-  return { admittedDevices: devices, decisionsByDeviceId: new Map(), evTaskBooking: 'not_booked' };
+  return { admittedDevices: devices, decisionsByDeviceId: new Map() };
 }
 
 /**

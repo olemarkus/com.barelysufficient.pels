@@ -7,7 +7,6 @@ import type { SilentMeterDirective } from '../../packages/contracts/src/meterOut
 import type { DailyBudgetUiPayload } from '../../packages/contracts/src/dailyBudgetTypes';
 import { hasMeterDependentLimit } from './meterDependentLimit';
 import type { HomeCapacity } from './homeCapacity';
-import type { PowerTrackerState } from './trackerTypes';
 
 export type MeterSilenceLogger = Pick<PinoLogger, 'info' | 'warn'>;
 
@@ -56,12 +55,6 @@ export type MeterSilencePass = MeterSilence & { directive: SilentMeterDirective 
 export const isSamePass = (a: MeterSilencePass | null, b: MeterSilencePass): boolean => (
   isSameSilence(a, b) && a?.directive === b.directive
 );
-
-/** Whether an already active control mode can wait for the next meter-driven decision. */
-export const hasRecentMeterEvidence = (tracker: PowerTrackerState, nowMs: number): boolean => {
-  const lastTs = resolveMeterEvidenceAtMs(tracker);
-  return lastTs !== undefined && nowMs - lastTs < POWER_SAMPLE_STALE_SHED_TIMEOUT_MS;
-};
 
 /**
  * The 12-minute meter-silence policy, one instance per home, for BOTH power

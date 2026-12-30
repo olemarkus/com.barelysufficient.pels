@@ -14,7 +14,6 @@ import { PlanBuilder } from '../../lib/plan/planBuilder';
 import { PlanExecutor } from '../../lib/executor/planExecutor';
 import type { StorageLaneBinding } from '../../lib/ports/batteryControlOwner';
 import type { InverterCurtailmentLane } from '../../lib/ports/inverterControl';
-import type { EvDischargeHoldLane } from '../../lib/ports/evDischargeHold';
 import { createPlanEngineState } from '../../lib/plan/planState';
 import { createPendingBinaryCommandStore } from '../../lib/observer/pendingBinaryCommands';
 import type { Actuator } from '../../lib/actuator/deviceActuator';
@@ -58,7 +57,6 @@ export type CreatePlanEngineOptions = {
    * for a meter area, which is capacity-only.
    */
   inverters: InverterCurtailmentLane;
-  evDischargeHold?: EvDischargeHoldLane;
   /** The app's one record of drift corrections; this home's commands feed it (`lib/executor/controlContest.ts`). */
   controlContests: ControlContestRecording;
   getChargingPhasePauseTarget: (deviceId: string) => ChargingPhasePauseTarget | undefined;
@@ -229,7 +227,6 @@ export function createPlanEngineComposition(
     deviceDiagnostics,
     pendingBinaryCommandStore,
     storageLane: options.storageLane,
-    evDischargeHold: options.evDischargeHold,
     inverterLane: options.inverters.executor,
   }, execution, new PlanExecutionFeedback(state, deviceDiagnostics));
   return {

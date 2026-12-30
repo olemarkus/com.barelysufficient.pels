@@ -27,7 +27,7 @@ import {
   createDeferredObjectiveEnergyDelivery,
   createDeferredObjectivePlanHistoryRecorder,
   flushDeferredObjectiveRecorders,
-  bindMainDischargeHold, createDeyeDischargeHold, type MainDischargeHold, createDailyBudgetService,
+  createDailyBudgetService,
   createDeviceDiagnosticsService, createSupportReports,
   BATTERY_CONTROL_TEARDOWN_KEY,
   initMainBatteryControl,
@@ -104,7 +104,7 @@ export { buildHomeRuntimeReadPort };
 export type { HomeRuntimeRegistry };
 // Re-exported for the same reason: `app.ts` opens the one store every home's
 // plan runtime hydrates from beside the other userdata stores.
-export { createDeyeDischargeHold, createLastControlledStoreForApp };
+export { createLastControlledStoreForApp };
 export { createAlertsTimeline } from './appInit/createAlertsTimeline';
 
 /** Detaches the membership recompute triggers: refresh subscription + zone-tree-commit callback. */
@@ -133,7 +133,6 @@ export type AppServiceWiringDeps = {
   teardown: TeardownRegistry;
   /** Main's sample pipeline: its stable revision and the prepared-reconcile fence over it. */
   mainPowerSamplePipeline: PowerSamplePipeline;
-  evDischargeHold: MainDischargeHold;
   homeyApp: Homey.App;
   backgroundTasks: BackgroundTasksController;
   timers: TimerRegistry;
@@ -475,8 +474,6 @@ export class AppServiceWiring {
       capacityGuard: ctx.capacityGuard, isActuationFenced: () => this.isMainActuationFenced(),
       storageLane: mainStorageLane(ctx), controlContests: this.deps.controlContests,
       inverters: createMainInverterCurtailment(ctx, this.mainHomeScope, () => this.isMainActuationFenced()),
-      evDischargeHold: bindMainDischargeHold(this.deps.evDischargeHold, () => this.isMainActuationFenced(),
-        () => !this.isMainHomeWideFenced() && this.deps.powerTrackerHelpers.hasRecentMeterEvidence()),
       getPreparedModeTargets: bindCurrentPreparedModeTargets(this.deps),
       reportActivePreparation: this.deps.reportActivePreparation,
       getChargingPhasePauseTarget: (deviceId) => {
@@ -572,7 +569,6 @@ export class AppServiceWiring {
   initBatteryControl(): void {
     initMainBatteryControl(this.deps.ctx, this.deps.teardown, this.deps.observedStateEmitter,
       () => this.isMainActuationFenced());
-    this.deps.evDischargeHold.start();
   }
 
   /**
@@ -696,7 +692,6 @@ export class AppServiceWiring {
     // flow read, and blocking teardown on that read would stall shutdown.
     // Suppressing its continuation is enough.
     this.deps.shutdown.stop();
-    this.deps.evDischargeHold.stop();
     this.mainHomeScope.commandReachability.dispose();
     // Tear down the per-home bundles BEFORE the global timer sweep so each
     // bundle can flush a pending suffixed tracker persist while its debounce

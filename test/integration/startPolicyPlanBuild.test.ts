@@ -54,7 +54,7 @@ const decorateWithDecision = (
   const decisions = new Map([[deviceId, decision]]);
   const admission = applyDeferredAdmissionToInput(input.devices, decisions);
   return {
-    ...admission, evTaskBooking: 'not_booked' as const,
+    ...admission,
   };
 };
 

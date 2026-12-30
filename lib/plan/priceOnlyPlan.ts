@@ -164,6 +164,5 @@ function decidePricePlan(
     ...(decoration.authorityValidUntilMs !== undefined
       ? { authorityValidUntilMs: decoration.authorityValidUntilMs } : {}),
     chargingPhaseDecisions: state.chargingPhaseCycle.decisions().filter(decision => decision.kind === 'release'),
-    ...(decoration.evTaskBooking === 'booked' ? { activeEvTask: true } : {}),
   };
 }

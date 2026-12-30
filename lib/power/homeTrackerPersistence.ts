@@ -36,7 +36,6 @@ import { addPerfDuration, incPerfCounter } from '../utils/perfCounters';
 import type { HomeId } from '../utils/settingsKeys';
 import { VOLATILE_WRITE_THROTTLE_MS } from '../utils/timingConstants';
 import type { TrackerStore } from './trackerStore';
-import { hasRecentMeterEvidence } from './meterSilence';
 import { hasPowerMeasurement } from './lastTotalPower';
 import { BackdatedRun, isBehindRestored } from './backdatedRun';
 import { CLOCK_STEP_MIN_MS, readWallOffsetMs, withClockStep, type SampleAdmission } from './clockStep';
@@ -153,7 +152,6 @@ export type TrackerMeterBinding =
 
 export type HomeTrackerPersistence = {
   getState: () => PowerTrackerState;
-  hasRecentMeterEvidence: () => boolean;
   hasRestoredMeterReading: () => boolean;
   readMeterSetup: () => 'unknown' | 'never' | 'received';
   getHistoryForRecovery: () => PowerTrackerState;
@@ -283,7 +281,6 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
     this.followClockStep();
     return this.state;
   };
-  hasRecentMeterEvidence = (): boolean => hasRecentMeterEvidence(this.getState(), this.params.deps.nowMs());
   // The latched reading survives a silent meter and a restart. Missing evidence
   // only means "never" once the stored tracker has actually been read.
   readMeterSetup = (): 'unknown' | 'never' | 'received' => {

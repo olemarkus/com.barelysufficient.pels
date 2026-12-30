@@ -83,7 +83,7 @@ import {
 import type { FlowCapabilityWrites } from './lib/flowApi/userFlows';
 import type { LastControlledStore } from './lib/plan/lastControlledStore';
 import {
-  AppServiceWiring, createAlertsTimeline, createDeyeDischargeHold, createHomeRuntimeRegistryForApp,
+  AppServiceWiring, createAlertsTimeline, createHomeRuntimeRegistryForApp,
   createLastControlledStoreForApp, buildHomeRuntimeReadPort,
 } from './setup/appServiceWiring';
 import {
@@ -561,8 +561,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     return this.runtime.homeRuntimeRegistry;
   }
 
-  public readonly deyeDischargeHold = createDeyeDischargeHold(this.homey.settings);
-
   // Boot/teardown orchestration + per-service construction.
   protected readonly serviceWiring: AppServiceWiring = new AppServiceWiring({
     ctx: this.context,
@@ -577,7 +575,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     handles: this.runtime, shutdown: this.shutdown,
     teardown: this.backgroundTaskBundle.teardown,
     mainPowerSamplePipeline: this.powerSamplePipeline,
-    evDischargeHold: this.deyeDischargeHold,
     homeyApp: this,
     backgroundTasks: this.backgroundTasks,
     timers: this.timers,

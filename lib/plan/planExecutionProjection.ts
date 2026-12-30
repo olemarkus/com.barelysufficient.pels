@@ -332,7 +332,6 @@ export function buildExecutionPlan(plan: DevicePlan): ExecutionPlan {
     ...(plan.authorityValidUntilMs !== undefined ? { authorityValidUntilMs: plan.authorityValidUntilMs } : {}),
     ...(plan.meta.operatingMode !== 'price_only' && !plan.meta.powerIsMeasured
       ? { meterSilenceStamp: plan.meta.lastPowerUpdateMs } : {}),
-    ...(plan.activeEvTask ? { activeEvTask: plan.activeEvTask } : {}),
     devices: plan.devices.map((device, index) => {
       const intent = commands.devices[index]!;
       const stepDownToRetire = device.stepDownToRetire;

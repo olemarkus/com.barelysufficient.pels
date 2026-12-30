@@ -1,8 +1,7 @@
 # Deye Inverter (Local)
 
 `lib/device/deye/` owns the grid meter of the Deye Inverter (Local) app
-(`gpm.deye.solarpanel.tcp`, driver `deye`). This is a different app from the
-Deye cloud battery integration in `lib/battery/`.
+(`gpm.deye.solarpanel.tcp`, driver `deye`).
 
 The grid meter is a Homey Energy cumulative meter with the grid total in
 `measure_power.grid` and `meter_power` / `meter_power.exported`. It publishes

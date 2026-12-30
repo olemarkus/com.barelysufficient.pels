@@ -78,7 +78,6 @@ import {
   type DeadlinesHistoryListState,
 } from './views/DeadlinesHistoryList.tsx';
 import { renderModePreparationPanel } from './views/ModePreparationPanel.tsx';
-import { mountDeyeDischargeHold } from './deyeDischargeHold.tsx';
 
 // The card's line below the target. A live cause the widget and the detail
 // hero name (stopped taking power, the car stopped at an unknown limit or
@@ -329,7 +328,6 @@ let schedulesNotRunning = 0;
 export const refreshDeadlinesList = async (): Promise<void> => {
   const surface = getSurface();
   if (!surface) return;
-  mountDeyeDischargeHold();
   void refreshModePreparation();
   const generation = ++refreshGeneration;
   listReadRetry.cancel();
@@ -455,9 +453,7 @@ const smartTaskCreateActions: SmartTaskCreateActions = {
 const setListVisible = (visible: boolean): void => {
   const list = document.getElementById('deadlines-list-root');
   const surface = document.getElementById('smart-task-create-root');
-  const deye = document.getElementById('deye-discharge-hold-root');
   if (list) list.hidden = !visible;
-  if (deye) deye.hidden = !visible;
   const modePreparation = getModePreparationSurface();
   if (modePreparation) modePreparation.hidden = !visible;
   if (surface) surface.hidden = visible;

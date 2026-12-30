@@ -98,7 +98,7 @@ const smartTaskGoverns = (decision: DeferredAdmissionDecision) => (devices: Plan
   const decisions = new Map([[HEATER, decision]]);
   const admission = applyDeferredAdmissionToInput(devices, decisions);
   return {
-    ...admission, evTaskBooking: 'not_booked' as const,
+    ...admission,
   };
 };
 

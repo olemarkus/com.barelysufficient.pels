@@ -86,6 +86,4 @@ export type DeferredDecorationBundle = {
   authorityValidUntilMs?: number;
   admittedDevices: PlanInputDevice[];
   decisionsByDeviceId: ReadonlyMap<string, DeferredDeviceDecision>;
-  /** The booking signal for the battery strategy, captured before charger pauses. */
-  evTaskBooking: EvTaskBooking;
 };

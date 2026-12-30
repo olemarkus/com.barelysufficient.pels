@@ -153,7 +153,6 @@ export type ExecutionPlan = {
   authorityValidUntilMs?: number;
   /** Evidence stamp that still authorizes the shared fail-closed pauses. */
   meterSilenceStamp?: number;
-  activeEvTask?: true;
   chargingPhaseDecisions: import('./chargingPhaseDecision').ChargingPhaseDecision[];
   devices: PlannedDeviceExecution[];
   hasShedDevices: boolean;
