@@ -201,6 +201,24 @@ describe('Homey resource warning perf logging', () => {
     }
   });
 
+  it('names the jobs that ran on every CPU warning, also when full context is skipped', () => {
+    const capture = captureLogger('info', []);
+    const stop = startListeners();
+    const endJob = startRuntimeSpan('running_job');
+    try {
+      const jobs = { running: expect.arrayContaining([expect.objectContaining({ name: 'running_job' })]) };
+      mockHomeyInstance.emit('cpuwarn', { count: 1, limit: 12 });
+      expect(capture.findEvent('homey_resource_warning_first')).toMatchObject({ jobs });
+      mockHomeyInstance.emit('cpuwarn', { count: 2, limit: 12 });
+      mockHomeyInstance.emit('cpuwarn', { count: 3, limit: 12 });
+      expect(capture.findEvents('homey_cpuwarn')[1]).toMatchObject({ perfContextSuppressed: true, jobs });
+    } finally {
+      endJob();
+      stop?.();
+      capture.restore();
+    }
+  });
+
   it('includes recent battery solves on first and throttled CPU warnings only while in the CPU window', () => {
     vi.useFakeTimers();
     const capture = captureLogger('info', []);

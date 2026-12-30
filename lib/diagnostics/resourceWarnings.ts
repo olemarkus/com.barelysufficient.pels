@@ -3,12 +3,13 @@ import { resolveSmapsSummary } from '../diagnostics/smapsRollup';
 import { recentBatterySolves } from '../utils/batteryPlanTrace';
 import { getPerfSnapshot } from '../utils/perfCounters';
 import { getRecentPlanRebuildTraces, summarizeRecentPlanRebuildTraces } from '../utils/planRebuildTrace';
-import { listRecentRuntimeSpans, listRuntimeSpans } from '../utils/runtimeTrace';
+import { listRecentRuntimeSpans, listRuntimeSpans, traceRuntimeWork } from '../utils/runtimeTrace';
 import { getLogger } from '../logging/logger';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { reclaimHeapPages } from './heapReclaim';
 import { type AppMemoryUsageSampler, captureAppMemorySnapshot } from './appMemoryFootprint';
 import { createCallRateLog } from './callRateLog';
+import { readCpuWarningJobs } from './cpuWarningJobs';
 import { readSettingsApiSpans } from './settingsApiTrace';
 import {
   CPU_USAGE_SAMPLE_INTERVAL_MS, CpuUsageHistory, readProcessCpuUsage,
@@ -283,8 +284,8 @@ const readWarningCount = (payload: unknown): number | null => (
 // info under its own event, without the context: it still shows when a run
 // began and, for CPU, how busy PELS was when it did.
 //
-// Every CPU warning carries the CPU samples, recent Settings requests and battery solves
-// even when the full context budget is unavailable.
+// Every CPU warning carries the CPU samples, the jobs that ran, recent Settings requests and
+// battery solves even when the full context budget is unavailable.
 const createWarnLogger = (
   kind: 'cpuwarn' | 'memwarn',
   budget: WarningContextBudget,
@@ -298,6 +299,7 @@ const createWarnLogger = (
     const nowMs = Date.now();
     const cpu = kind === 'cpuwarn' ? {
       cpu: cpuHistory.summarize(readProcessCpuUsage()),
+      jobs: readCpuWarningJobs(nowMs),
       settingsApi: readSettingsApiSpans(nowMs),
       batterySolves: recentBatterySolves(nowMs),
     } : {};
@@ -341,7 +343,7 @@ type FootprintTrigger = 'memwarn' | 'interval';
 const createFootprintRecorder = (memoryUsage: AppMemoryUsageSampler) => {
   let lastWarningReadAtMs: number | null = null;
   const record = (trigger: FootprintTrigger, warningCount: number | null): void => {
-    captureAppMemorySnapshot(memoryUsage).then((snapshot) => {
+    traceRuntimeWork('memory_footprint', () => captureAppMemorySnapshot(memoryUsage)).then((snapshot) => {
       resourceWarningLogger.info({
         event: 'app_memory_footprint',
         trigger,

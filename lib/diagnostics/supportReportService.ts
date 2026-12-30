@@ -5,6 +5,7 @@ import type {
 } from '../../packages/contracts/src/supportReport';
 import { MAIN_HOME_ID } from '../home/homeConfig';
 import { getLogger } from '../logging/logger';
+import { traceRuntimeWork } from '../utils/runtimeTrace';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import type { SupportReportTransport } from './homeyReportTransport';
 import { gzipSupportReportJson } from './supportReportEncoding';
@@ -184,7 +185,8 @@ export class SupportReportService {
 
   async prepare(raw: unknown): Promise<SupportReportResponse> {
     try {
-      return await this.prepareRequest(readSupportReportRequest(raw, Date.now()), 'owner');
+      const request = readSupportReportRequest(raw, Date.now());
+      return await traceRuntimeWork('support_report(owner)', () => this.prepareRequest(request, 'owner'));
     } catch (error) {
       if (error instanceof SupportReportInputError) return { ok: false, code: error.code };
       throw error;
@@ -228,7 +230,7 @@ export class SupportReportService {
     if (availability !== 'available') {
       return { ok: false, code: availability === 'app_store_required' ? 'app_store_required' : 'sender_unavailable' };
     }
-    const prepared = await this.prepareRequest(request, trigger);
+    const prepared = await traceRuntimeWork(`support_report(${trigger})`, () => this.prepareRequest(request, trigger));
     if (!prepared.ok) return prepared;
     if (!stillWanted()) return { ok: false, code: 'consent_required' };
     return this.send(prepared.report.document.id, { consent: true });

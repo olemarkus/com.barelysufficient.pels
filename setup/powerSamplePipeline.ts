@@ -16,6 +16,7 @@ import { buildPublishedPlanCapacityStateSummary } from '../lib/plan/planLogging'
 import { resolvePlanRebuildPosture } from '../lib/plan/planRebuildPosture';
 import { feedPhaseLearning, feedPhasePeaks } from '../lib/power/phaseFeeds';
 import { addPerfDuration, incPerfCounter } from '../lib/utils/perfCounters';
+import { traceRuntimeWork } from '../lib/utils/runtimeTrace';
 import type { PreparedReconcileFence } from '../lib/power/preparedReconcileFence';
 import type { SampleIngestQueue, StableSampleRevision } from '../lib/power/sampleIngestQueue';
 import type { PowerTrackerState } from '../packages/contracts/src/powerTrackerTypes';
@@ -269,7 +270,7 @@ export class PowerSamplePipeline {
       revision,
       this.deps.getCoSampledGenerationW(nowMs),
       this.deps.getObservedGenerationSegments(nowMs),
-    ), (request) => this.runPowerSample(request));
+    ), (request) => traceRuntimeWork('power_sample', () => this.runPowerSample(request)));
   }
 
   getStableSampleRevision(): StableSampleRevision {

@@ -42,6 +42,7 @@ import type { HomeyDeviceLike, Logger } from '../utils/types';
 import { compactDeviceForTransport, parseHomeyDevicePayload } from './transport/homeyDevicePayload';
 import { resolveHomeyInstance } from './transport/managerHomeyApi';
 import { normalizeError } from '../utils/errorUtils';
+import { traceRuntimeWork } from '../utils/runtimeTrace';
 import { getDebugEmitter } from '../logging/logger';
 
 const DEVICES_URI = 'homey:manager:devices';
@@ -506,7 +507,7 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
     this.inventoryEvents = 0;
     this.inventoryRefreshRunning = true;
     try {
-      await this.callbacks.onDeviceInventoryChanged();
+      await traceRuntimeWork('device_inventory_refresh', () => this.callbacks.onDeviceInventoryChanged());
     } catch (error) {
       this.logger.structuredLog.error({
         component: 'devices', source: 'web_api_subscription',

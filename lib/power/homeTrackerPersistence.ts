@@ -32,6 +32,7 @@ import {
 } from './sampleIngest';
 import { getHourBucketKey } from '../utils/hourBuckets';
 import { normalizeError } from '../utils/errorUtils';
+import { traceRuntimeWork } from '../utils/runtimeTrace';
 import { addPerfDuration, incPerfCounter } from '../utils/perfCounters';
 import type { HomeId } from '../utils/settingsKeys';
 import { VOLATILE_WRITE_THROTTLE_MS } from '../utils/timingConstants';
@@ -483,7 +484,7 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
       if (deps.isTornDown()) return;
       deps.timers.registerInterval(
         timerKey('trackerPruneInterval'),
-        setInterval(() => this.prune(), TRACKER_PRUNE_INTERVAL_MS),
+        setInterval(() => traceRuntimeWork('power_tracker_prune', () => this.prune()), TRACKER_PRUNE_INTERVAL_MS),
       );
       this.prune();
     }, TRACKER_PRUNE_INITIAL_DELAY_MS));
@@ -548,7 +549,7 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
 
   private persist(reason: PowerTrackerPersistReason): boolean {
     this.params.deps.timers.clear(this.params.timerKey('powerTrackerSave'));
-    return this.writeStore(reason, false);
+    return traceRuntimeWork(`power_tracker_persist(${reason})`, () => this.writeStore(reason, false));
   }
 
   /**

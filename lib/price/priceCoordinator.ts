@@ -60,7 +60,7 @@ import type {
 import { readPriceSourcePayloads, type PriceDataStore } from './priceDataStore';
 import type { ReadSwedishGridCharges } from './swedenGridCharges';
 import { createCombinedPricesReader, type CombinedPricesReader } from './combinedPricesReader';
-import { startRuntimeSpan } from '../utils/runtimeTrace';
+import { startRuntimeSpan, traceRuntimeWork } from '../utils/runtimeTrace';
 import { getNextLocalDayStartUtcMs } from '../../packages/shared-domain/src/utils/dateUtils';
 import { normalizeError } from '../utils/errorUtils';
 import { getDebugEmitter, getLogger, type Logger as PinoLogger } from '../logging/logger';
@@ -434,7 +434,7 @@ export class PriceCoordinator {
   }
 
   updateCombinedPrices(): void {
-    this.priceService.updateCombinedPrices();
+    traceRuntimeWork('combined_prices_update', () => this.priceService.updateCombinedPrices());
   }
 
   /**

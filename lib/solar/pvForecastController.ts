@@ -16,6 +16,7 @@ import { emptyPvForecastServiceState, PvForecastService } from './pvForecastServ
 import type { HubCoordinatesResult, PvForecastStore } from './pvForecastStore';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import { normalizeError } from '../utils/errorUtils';
+import { traceRuntimeWork } from '../utils/runtimeTrace';
 
 export const PV_FORECAST_USER_AGENT = 'com.barelysufficient.pels (PELS PV forecast)';
 
@@ -169,8 +170,12 @@ export class PvForecastController {
 
   start(): void {
     void this.refresh();
-    this.timers.push(setInterval(() => { void this.refresh(); }, REFRESH_INTERVAL_MS));
-    this.timers.push(setInterval(() => this.persistIfDirty(), PERSIST_INTERVAL_MS));
+    this.timers.push(setInterval(() => {
+      void traceRuntimeWork('pv_forecast_refresh', () => this.refresh());
+    }, REFRESH_INTERVAL_MS));
+    this.timers.push(setInterval(() => {
+      traceRuntimeWork('pv_forecast_persist', () => this.persistIfDirty());
+    }, PERSIST_INTERVAL_MS));
     this.timers.push(setInterval(() => this.pruneSafely(), PRUNE_INTERVAL_MS));
   }
 

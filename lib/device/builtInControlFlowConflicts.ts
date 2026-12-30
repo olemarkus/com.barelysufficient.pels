@@ -52,6 +52,7 @@ import type { FlowReadResult } from '../flowApi/readUserFlows';
 import type { SteppedLoadFlowCards, UserFlowFacts } from '../flowApi/userFlows';
 import { getLogger } from '../logging/logger';
 import { normalizeError } from '../utils/errorUtils';
+import { traceRuntimeWork } from '../utils/runtimeTrace';
 import type { ShutdownLatch } from '../utils/shutdownLatch';
 import { resolveNativeWiringEnabled } from './builtInControlFlowGate';
 import type { ChargingCurrentControl } from './chargingCurrentControl';
@@ -252,18 +253,18 @@ export class BuiltInControlFlowConflicts {
     // The warm-up gate releases on its own timeout bound, so this never hangs
     // startup; detection then runs against a populated snapshot.
     await this.planRuntime.awaitSnapshotWarmup();
-    const flows = await this.readFlowsOnceListed(source);
+    const flows = await traceRuntimeWork(`flow_scan_read(${source})`, () => this.readFlowsOnceListed(source));
     // The read can resolve after teardown began; never refresh the snapshot or
     // rebuild the plan against a half-torn-down app.
     if (this.shutdown.isStopped() || flows.status !== 'ok') return { state: 'unavailable' };
-    await this.acceptAndClassify(flows.facts, source);
+    await traceRuntimeWork(`flow_scan_apply(${source})`, () => this.acceptAndClassify(flows.facts, source));
     return { state: 'resolved', flowFacts: flows.facts };
   }
 
   private async reclassifyRetainedFacts(): Promise<FlowConflictRefreshResult> {
     const flowFacts = this.retainedFlowFacts;
     if (this.shutdown.isStopped() || flowFacts === undefined) return { state: 'unavailable' };
-    await this.acceptAndClassify(flowFacts, 'device_list');
+    await traceRuntimeWork('flow_scan_apply(device_list)', () => this.acceptAndClassify(flowFacts, 'device_list'));
     return { state: 'resolved', flowFacts };
   }
 

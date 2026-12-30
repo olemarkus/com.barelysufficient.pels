@@ -5,6 +5,7 @@ import { APPLIANCE_TICK_INTERVAL_MS, type ApplianceAdmission, type ApplianceProg
 import type { TimerRegistry } from '../../lib/utils/timerRegistry';
 import { emitSettingsUiDevicesUpdatedForApp } from '../settingsUiAppRuntime';
 import { buildApplianceCommandSink } from './buildDeviceActuator';
+import { traceRuntimeWork } from '../../lib/utils/runtimeTrace';
 
 /**
  * Construct the appliance owner over the live context and tick it on a clock
@@ -34,7 +35,7 @@ export function wireAppliancePrograms(ctx: InitializedAppContext, timers: TimerR
     () => emitSettingsUiDevicesUpdatedForApp(ctx.homey, ctx.error.bind(ctx)),
   );
   timers.registerInterval('applianceProgramTick', setInterval(() => {
-    void controller.tick(Date.now());
+    void traceRuntimeWork('appliance_tick', () => controller.tick(Date.now()));
   }, APPLIANCE_TICK_INTERVAL_MS));
   return controller;
 }

@@ -32,6 +32,7 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { getLogger } from '../logging/logger';
 import { normalizeError } from '../utils/errorUtils';
+import { traceRuntimeWork } from '../utils/runtimeTrace';
 
 const storeLogger = getLogger('store');
 
@@ -506,7 +507,7 @@ const scheduleBackups = (location: string): (() => void) => {
     if (stopped) return;
     timer = setTimeout(() => {
       try {
-        const skip = backupUserdataIfDue(location);
+        const skip = traceRuntimeWork('userdata_backup', () => backupUserdataIfDue(location));
         if (skip && skip.reason !== lastSkip) {
           storeLogger.warn({ event: 'userdata_backup_skipped', ...skip });
         }

@@ -1,6 +1,5 @@
 import type {
-  ModePreparationPlan,
-  Schedule, ScheduleCommand, ScheduleControls, ScheduleEntry, SchedulesSnapshot,
+  ModePreparationPlan, Schedule, ScheduleCommand, ScheduleControls, ScheduleEntry, SchedulesSnapshot,
 } from '../../packages/contracts/src/schedules';
 import type { SmartTaskCandidateDevice } from '../../packages/contracts/src/smartTaskEdit';
 import {
@@ -13,6 +12,7 @@ import type { SettingsPort } from '../ports/homeyRuntime';
 import { getLogger } from '../logging/logger';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 import type { TimerRegistry } from '../utils/timerRegistry';
+import { traceRuntimeWork } from '../utils/runtimeTrace';
 import {
   preparationPreviewAvailability, preparationPreviewUnavailable, projectModePreparation, projectScheduleEntry,
   scheduleSuccessResult, type ScheduleCatalog,
@@ -320,7 +320,7 @@ export class ScheduleService {
   tick(): Promise<void> {
     if (!this.running || this.ticking) return Promise.resolve();
     this.ticking = true;
-    this.activeTick = this.runTick().finally(() => { this.ticking = false; });
+    this.activeTick = traceRuntimeWork('schedule_tick', () => this.runTick()).finally(() => { this.ticking = false; });
     return this.activeTick;
   }
 

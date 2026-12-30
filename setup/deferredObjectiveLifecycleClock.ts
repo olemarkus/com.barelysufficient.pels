@@ -1,5 +1,6 @@
 import { normalizeError } from '../lib/utils/errorUtils';
 import { getLogger } from '../lib/logging/logger';
+import { traceRuntimeWork } from '../lib/utils/runtimeTrace';
 
 const logger = getLogger('plan/deferred-lifecycle-clock');
 
@@ -33,7 +34,7 @@ export const startDeferredObjectiveLifecycleClock = (
   const intervalMs = deps.intervalMs ?? DEFERRED_OBJECTIVE_CLOCK_INTERVAL_MS;
   const interval = setInterval(() => {
     try {
-      deps.emitter.tick(deps.getNowMs());
+      traceRuntimeWork('smart_task_tick', () => deps.emitter.tick(deps.getNowMs()));
     } catch (error: unknown) {
       logger.error({
         event: 'smart_task_lifecycle_clock_tick_failed',
