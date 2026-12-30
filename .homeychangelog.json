@@ -1114,5 +1114,8 @@
   },
   "3.65.2": {
     "en": "A device without a value in Homey, such as a virtual switch nobody has switched yet, now appears on Devices with \"No value in Homey yet\". Tap the warning beside its name to see what is missing and how to get it working with PELS. Guided setup and \"Browse Homey devices\" say the same.\n\nFlow cards have shorter hints, and three long titles are shorter: \"Peak demand target breach imminent\", \"Peak demand target breach imminent for at least...\" and \"Set response to temperature changes made elsewhere\". Your existing Flows keep working. PELS also has a new icon."
+  },
+  "3.65.3": {
+    "en": "With Power-limit control on, a charger now stops at the car's own charge limit when that is lower than \"Charge to a battery level\", or when that setting is off, instead of trying to start a car that takes no power. Overview shows the charger as Idle and names the car's limit, and it charges again when you raise the limit in the car. A car at its limit gets no charger power for heating or cooling the cabin. When a charger refuses to lower its current or stop, PELS now limits the next device sooner. Where chargers share an installation, a waiting car starts at the lowest current when the car beside it has finished, and a charger added through OCPP Bridge is never set below its own lowest charging current.\n\nA Heatit Z-TRM3, Z-TEMP2 or TF thermostat that is switched off keeps its temperature settings in PELS, on its page and in Modes. Card titles and device names have the same size on every page, and \"Browse Homey devices\" shows each room's devices on a card. Daily diagnostics reports include your country and what a car's app reports about its cable and charging."
   }
 }
