@@ -102,7 +102,10 @@ function planSwitchOnlyInstallation(device: PlanInputDevice, members: readonly P
   const draw = available.filter(isMeteredPlanDevice).map(({ currentDrawKw }) => currentDrawKw);
   const currentDrawKw = draw.reduce((total, kw) => total + kw, 0);
   const retainedW = device.chargingInstallationLoad?.level?.watts;
-  const currentOn = retainedW !== 0 && available.some((member) => isBinaryPlanDevice(member) && member.currentOn);
+  const eligibleIds = device.chargingInstallationLoad?.eligibleMemberIds;
+  const currentOn = retainedW !== 0 && available.some((member) => (
+    isBinaryPlanDevice(member) && member.currentOn && eligibleIds?.includes(member.id)
+  ));
   const maximumW = getSteppedLoadHighestStep(steppedLoadProfile)?.planningPowerW ?? device.expectedPowerKw * 1000;
   const restoreKw = (retainedW ?? maximumW) / 1000;
   const switchOnly = {
@@ -185,7 +188,8 @@ export class ChargingInstallationPlan {
         const member = this.members.get(device.id);
         if (!installation || !member || !isBinaryPlanDevice(member) || !member.control.commandAuthority) return device;
         const groupSwitch = switches.get(installation.mainId) ?? null;
-        const command = this.planMemberSwitch(member, groupSwitch, device);
+        const memberSwitch = this.switchOf(member.id, installation.mainId, groupSwitch, mayStart);
+        const command = this.planMemberSwitch(member, memberSwitch, device);
         if (!command) return device;
         const orderedPause = !mayStart && groupSwitch === false;
         // The charger refused its last stop. The hold stands and keeps its
@@ -205,6 +209,19 @@ export class ChargingInstallationPlan {
         };
       }),
     };
+  }
+
+  /**
+   * The group's switch for one member. A finished car draws nothing: its charger keeps its current on offer, as
+   * a charger with a circuit of its own does, and gets no pause. The silent-meter pass (`mayStart` false) pauses
+   * every member.
+   */
+  private switchOf(
+    memberId: string, mainId: string, groupSwitch: boolean | null, mayStart: boolean,
+  ): boolean | null {
+    const load = this.members.get(mainId)?.chargingInstallationLoad;
+    const isIdle = load?.eligibleMemberIds.includes(memberId) === false;
+    return mayStart && groupSwitch === false && isIdle ? null : groupSwitch;
   }
 
   private planMemberSwitch(

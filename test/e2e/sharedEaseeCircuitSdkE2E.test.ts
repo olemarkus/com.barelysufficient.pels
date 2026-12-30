@@ -49,7 +49,24 @@ async function charger(id: string, master: boolean, grid: Grid, phaseDrawA?: num
   return device;
 }
 
-async function boot(flowCard?: string, grid: Grid = 'TN_3_PHASE', masterDrawA?: number) {
+type ChargerSession = { status: string; state: string; on: boolean };
+const WAITING: ChargerSession = { status: 'Car connected', state: 'plugged_in_awaiting_start', on: false };
+const PAUSED: ChargerSession = { status: 'Paused', state: 'plugged_in_paused', on: false };
+const FINISHED: ChargerSession = { status: 'Completed', state: 'plugged_in_finished', on: false };
+
+/** Puts a charger in a session that draws nothing, holding its own full current. */
+async function setSession(device: MockDevice, session: ChargerSession) {
+  await device.setCapabilityValue(CHARGER, 32);
+  await device.setCapabilityValue('measure_power', 0);
+  await device.setCapabilityValue('charger_status', session.status);
+  await device.setCapabilityValue('evcharger_charging', session.on);
+  await device.setCapabilityValue('evcharger_charging_state', session.state);
+}
+
+async function boot(
+  flowCard?: string, grid: Grid = 'TN_3_PHASE', masterDrawA?: number,
+  arrange?: (master: MockDevice, member: MockDevice) => Promise<void>,
+) {
   const master = await charger(MASTER, true, grid, masterDrawA);
   const member = await charger(MEMBER, false, grid);
   const heater = new MockDevice('heater', 'Heater', ['onoff', 'measure_power'], 'heater');
@@ -68,6 +85,7 @@ async function boot(flowCard?: string, grid: Grid = 'TN_3_PHASE', masterDrawA?: 
   settings.set(MANAGED_DEVICES, { [MASTER]: true, [MEMBER]: true, heater: true });
   settings.set(CONTROLLABLE_DEVICES, { [MASTER]: masterDrawA !== undefined, [MEMBER]: true });
   if (masterDrawA === undefined) settings.set(DEVICE_START_POLICIES, { [MASTER]: 'pels_only' });
+  await arrange?.(master, member);
 
   let backgroundW = 1000;
   let partialInventory = false;
@@ -95,6 +113,8 @@ async function boot(flowCard?: string, grid: Grid = 'TN_3_PHASE', masterDrawA?: 
     const amps = body && typeof body === 'object' && 'value' in body ? body.value : undefined;
     if (!id || !capability || typeof amps !== 'number' || (capability !== CIRCUIT && capability !== CHARGER)) return;
     writes.push({ id, capability, amps });
+    // A finished car takes no current, whatever is offered.
+    if (member.getActualCapabilityValue('evcharger_charging_state') === FINISHED.state) return;
     if (capability === CIRCUIT) {
       const chargerAmps = Number(member.getActualCapabilityValue(CHARGER));
       const drawAmps = Math.min(amps, chargerAmps);
@@ -277,5 +297,40 @@ describe('shared Easee circuit at the Homey boundary', () => {
     await advance(600);
     expect(sim.writes).toEqual([]);
     expect(mockHomeyInstance.settings.get(EV_CAR_OFFER_LIMITS) ?? undefined).toBeUndefined();
+  });
+
+  it('starts a waiting car at the lowest current while the other car has finished', async () => {
+    const sim = await boot(undefined, 'TN_3_PHASE', 0, async (master, member) => {
+      // 7.8 kW of room: enough for 6 A, far from the 20 A the circuit was left at.
+      mockHomeyInstance.settings.set(CAPACITY_LIMIT_KW, 9.8);
+      await setSession(master, FINISHED);
+      await setSession(member, FINISHED);
+    });
+    sim.setBackground(2000);
+    await advance(60);
+    expect(sim.writes).toEqual([]);
+
+    await setSession(sim.master, WAITING);
+    await api.ui_refresh_devices({ homey: homey() });
+    await until(() => sim.master.getActualCapabilityValue('evcharger_charging') === true);
+    expect(sim.writes).toEqual([{ id: MASTER, capability: CIRCUIT, amps: 6 }]);
+  });
+
+  it('raises the shared current only once a car takes it', async () => {
+    const sim = await boot(undefined, 'TN_3_PHASE', 0, async (master, member) => {
+      await master.setCapabilityValue(CIRCUIT, 6);
+      await member.setCapabilityValue(CIRCUIT, 6);
+      await setSession(master, FINISHED);
+      await setSession(member, PAUSED);
+    });
+    await advance(1200);
+    expect(sim.writes.filter((write) => write.capability === CIRCUIT)).toEqual([]);
+
+    await sim.member.setCapabilityValue('measure_power', 6 * gridWattsPerAmp.TN_3_PHASE);
+    await sim.member.setCapabilityValue('charger_status', 'Charging');
+    await sim.member.setCapabilityValue('evcharger_charging', true);
+    await sim.member.setCapabilityValue('evcharger_charging_state', 'plugged_in_charging');
+    await api.ui_refresh_devices({ homey: homey() });
+    await until(() => sim.writes.some((write) => write.capability === CIRCUIT && write.amps > 6));
   });
 });

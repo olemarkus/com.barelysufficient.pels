@@ -19,7 +19,7 @@ import {
 import {
   currentLadderSteps, hasUsableSteppedLoadLadder, isSteppedLoadOffStep, isSteppedLoadStepOff,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
-import { resolveEvChargeAction } from '../../packages/shared-domain/src/evPlugState';
+import { mayTakeSharedCurrent } from './sharedChargingCurrent';
 import { chargingLadderCarriesCurrent } from '../../packages/shared-domain/src/settings/evChargingCurrentLimits';
 
 /** Live identity belongs to the existing car-matching owner, never to a copied snapshot. */
@@ -131,10 +131,7 @@ export class EvChargingCurrentLimitPolicy {
   }
 
   private mayTakeInstallationCurrent(deviceId: string): boolean {
-    const state = this.snapshots.getSnapshotByDeviceId(deviceId)?.evChargingState;
-    if (state === undefined) return true;
-    const action = resolveEvChargeAction(state);
-    return action !== 'blocked' && action !== 'offer' && state !== 'plugged_in_car_stopped';
+    return mayTakeSharedCurrent(this.snapshots.getSnapshotByDeviceId(deviceId)?.evChargingState);
   }
 
   private projectInstallationRange(

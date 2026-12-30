@@ -15,12 +15,16 @@ const adapterOf = (id: string) => ({
 const main = buildPlanInputDevice({
   id: 'main', isEvCharger: true, controllable: true, currentDrawKw: 1.5, budgetExempt: true,
   controlAdapter: adapterOf('main'), chargingInstallationLoad: {
-    level: { stepId: 'steady', watts: 3000 }, control: 'switch_only', currentDrawKw: 3, running: true,
+    level: { stepId: 'steady', watts: 3000 }, control: 'switch_only', currentDrawKw: 3,
+    eligibleMemberIds: ['main', 'second'], running: true, charging: true,
   },
 });
 
 describe('a charger that refused its last stop', () => {
-  const load = { level: { stepId: 'steady', watts: 3000 }, control: 'switch_only' as const, currentDrawKw: 3, running: true };
+  const load = {
+    level: { stepId: 'steady', watts: 3000 }, control: 'switch_only' as const, currentDrawKw: 3,
+    eligibleMemberIds: ['main', 'second'], running: true, charging: true,
+  };
   const member = (id: string, refused: boolean, extra: Partial<PlanInputDevice> = {}) => buildPlanInputDevice({
     id, isEvCharger: true, controllable: true, currentDrawKw: 1.5, binaryControl: { on: true }, controlAdapter: adapterOf(id),
     ...(id === 'main' ? { chargingInstallationLoad: load } : {}),
@@ -43,6 +47,16 @@ describe('a charger that refused its last stop', () => {
     expect(waiting.get('second')?.chargingInstallationSwitch).toBeUndefined();
     const retried = stops([member('main', false), member('second', false)], groupOff);
     expect(retried.get('second')?.chargingInstallationSwitch).toMatchObject({ deviceId: 'second', desiredOn: false });
+  });
+
+  it('gets no group pause while its car has finished, except from the silent-meter pass', () => {
+    const finished = { chargingInstallationLoad: { ...load, eligibleMemberIds: ['main'] } };
+    const devices = [member('main', false, finished), member('second', false)];
+    const paused = stops(devices, groupOff);
+    expect(paused.get('main')?.chargingInstallationSwitch).toMatchObject({ desiredOn: false });
+    expect(paused.get('second')?.chargingInstallationSwitch).toBeUndefined();
+    expect(stops(devices, groupOff, buildUnmeasuredPlanMeta()).get('second')?.chargingInstallationSwitch)
+      .toMatchObject({ desiredOn: false });
   });
 
   it('is still asked to pause by the silent-meter pass', () => {

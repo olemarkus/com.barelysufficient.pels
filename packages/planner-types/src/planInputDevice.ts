@@ -335,7 +335,15 @@ export type ChargingInstallationLoad = {
   control: 'step' | 'switch_only';
   currentDrawKw?: number;
   level?: { stepId: string; watts: number };
+  /**
+   * The chargers whose car may take the shared current or draws power. A finished car leaves its charger on
+   * and takes none.
+   */
+  eligibleMemberIds: readonly string[];
+  /** An eligible charger is on. */
   running: boolean;
+  /** A car takes the shared current. Until one does, a higher current reaches no car. */
+  charging: boolean;
 };
 
 export type ChargerCurrentHandoffEvidence = {
