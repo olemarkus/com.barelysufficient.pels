@@ -454,7 +454,6 @@ export class PlanBuilder {
     return {
       plan: installations.withSwitches({
         meta, devices: decidedDevices, authorityValidUntilMs: decoration.authorityValidUntilMs,
-        ...(decoration.evTaskBooking === 'booked' ? { activeEvTask: true as const } : {}),
         ...(restoreResult.lastResortPriorityHold !== null ? { ordinaryStartsHeld: true as const } : {}),
         ...(sheddingPlan.lastResortExhausted ? { lastResortExhausted: true as const } : {}),
         ...(restoreResult.applianceVerdicts.length > 0 ? { applianceVerdicts: restoreResult.applianceVerdicts } : {}),

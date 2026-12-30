@@ -577,7 +577,6 @@ describe('surplus dump-load standing hold (PlanBuilder integration)', () => {
       decorate: (devices) => ({
         admittedDevices: devices,
         decisionsByDeviceId: new Map([[PUMP, { control: 'planned' }]]),
-        evTaskBooking: 'not_booked',
       }),
     });
     const plan = await h.builder.buildDevicePlanSnapshot([buildPump({ on: true })]);
@@ -596,7 +595,6 @@ describe('surplus dump-load standing hold (PlanBuilder integration)', () => {
       decorate: (devices) => ({
         admittedDevices: devices,
         decisionsByDeviceId: new Map([[PUMP, { control: 'planned' }]]),
-        evTaskBooking: 'not_booked',
       }),
     });
     await h.builder.buildDevicePlanSnapshot([buildPump({ on: false })]);

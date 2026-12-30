@@ -1,8 +1,6 @@
 import { assertDeviceWriteCurrent } from '../../lib/utils/deviceWriteFence';
 import type { BinaryControlCapabilityId } from '../../packages/contracts/src/types';
 import type { AppContext, InitializedAppContext } from '../../lib/app/appContext';
-import { DeyeCloudClient } from '../../lib/actuator/deyeCloudClient';
-import type { DeyeDischargeLimitPort } from '../../lib/ports/deyeDischargeLimit';
 import { createApplianceCommandSink, createDeviceActuator, type Actuator } from '../../lib/actuator/deviceActuator';
 import type { ApplianceCommandSink } from '../../lib/ports/appliance';
 import type { ActuatorTransport } from '../../lib/actuator/deviceCommand';
@@ -76,5 +74,3 @@ export const buildApplianceCommandSink = (ctx: InitializedAppContext): Appliance
   const { applianceAppActions } = ctx.deviceManager;
   return createApplianceCommandSink((command) => applianceAppActions.run(command));
 };
-
-export const buildDeyeDischargeLimitActuator = (): DeyeDischargeLimitPort => new DeyeCloudClient();

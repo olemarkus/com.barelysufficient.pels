@@ -955,8 +955,6 @@ export type DevicePlan = {
    * (`applianceGridRead.ts`). Absent when there was none.
    */
   applianceVerdicts?: readonly import('../ports/appliance').ApplianceAdmissionVerdict[];
-  /** An admitted Smart Task is asking an EV to run this cycle. */
-  activeEvTask?: true;
   /** Production caps and hand-backs, separate from consumption-device decisions. */
   inverterDecisions: import('../planContract/inverterDecision').InverterDecision[];
   chargingPhaseDecisions: import('../planContract/chargingPhaseDecision').ChargingPhaseDecision[];

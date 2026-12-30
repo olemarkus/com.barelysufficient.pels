@@ -1,4 +1,3 @@
-import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { readPelsHost } from '../../lib/app/pelsHost';
 import { InverterClaimStore } from '../../lib/executor/inverterClaimStore';
 import { normalizeError } from '../../lib/utils/errorUtils';
@@ -27,16 +26,6 @@ function chargingAccess(homey: ApiContext['homey']) {
   return transport.chargingAccess;
 }
 
-type AccessContext = ApiContext & { query?: unknown; body?: unknown };
-
-const isDeyeAccess = (query: unknown): boolean => isUnknownRecord(query) && query.provider === 'deye';
-
-function deyeDischargeHold(homey: ApiContext['homey']) {
-  const hold = readPelsHost(homey)?.deyeDischargeHold;
-  if (!hold) throw new Error(API_STARTING_MESSAGE);
-  return hold;
-}
-
 export const chargingControlRoutes = defineRoutes({
   ui_charging_current: ({ homey }: ApiContext) => {
     const host = readPelsHost(homey);
@@ -59,25 +48,13 @@ export const chargingControlRoutes = defineRoutes({
       });
     }
   },
-  ui_charging_access: ({ homey, query }: AccessContext) => (
-    isDeyeAccess(query) ? deyeDischargeHold(homey).status() : chargingAccess(homey).status()
-  ),
-  ui_charging_access_check: ({ homey, body, query }: AccessContext) => {
-    if (!isDeyeAccess(query)) return chargingAccess(homey).check();
-    const hold = deyeDischargeHold(homey);
-    if (!isUnknownRecord(body) || body.provider !== 'deye') return hold.status();
-    if (body.action === 'disable') return hold.disable();
-    if (body.action === 'acknowledge') return hold.acknowledge(body);
-    return hold.status();
-  },
-  ui_charging_access_save: ({ homey, body, query }: AccessContext) => (
-    isDeyeAccess(query) ? deyeDischargeHold(homey).save(body) : chargingAccess(homey).save(body)
-  ),
+  ui_charging_access: ({ homey }: ApiContext) => chargingAccess(homey).status(),
+  ui_charging_access_check: ({ homey }: ApiContext) => chargingAccess(homey).check(),
+  ui_charging_access_save: ({ homey, body }: ApiContext & { body?: unknown }) => chargingAccess(homey).save(body),
   // PELS stops driving every battery that runs on the key before it goes
   // (`stopBeforeHomeyApiKeyRemoval`). An inverter it holds at zero export keeps
   // the key until its earlier setting is back.
-  ui_charging_access_remove: async ({ homey, query }: AccessContext) => {
-    if (isDeyeAccess(query)) return deyeDischargeHold(homey).status();
+  ui_charging_access_remove: async ({ homey }: ApiContext) => {
     const access = chargingAccess(homey);
     const batteryControl = readPelsHost(homey)?.batteryControl;
     if (!batteryControl) throw new Error(API_STARTING_MESSAGE);

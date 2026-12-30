@@ -252,7 +252,6 @@ const buildHarness = (scenario: Scenario) => {
     // The battery-discharge pause takes a booked charger out of the driving set.
     decisionsByDeviceId: new Map(scenario.evTaskIsDriving?.() && !scenario.evTaskPaused
       ? [['ev', { control: 'planned' as const }]] : []),
-    evTaskBooking: booking,
   };
   });
   const builder = new PlanBuilder({

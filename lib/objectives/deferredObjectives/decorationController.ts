@@ -167,7 +167,6 @@ export class DeferredObjectiveDecorationController {
     this.cycles = cycles;
     return {
       ...admission,
-      evTaskBooking,
       ...(Number.isFinite(authorityValidUntilMs) ? { authorityValidUntilMs } : {}),
     };
   }

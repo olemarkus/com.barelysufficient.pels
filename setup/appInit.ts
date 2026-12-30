@@ -34,7 +34,4 @@ export { createPriceCoordinator, createPriceFlowTagPublisher, CurrentPriceLevels
 export { registerAppFlowCards } from './appInit/registerAppFlowCards';
 export { toPlanDevice } from './appInit/toPlanDevice';
 
-export { createDeyeDischargeHold } from './appInit/createDeyeDischargeHold';
-export { bindMainDischargeHold, type MainDischargeHold } from '../lib/executor/mainDischargeHold';
-
 export { UNAVAILABLE_USER_OBJECTIVES } from './appInit/runtimeUserObjectives';

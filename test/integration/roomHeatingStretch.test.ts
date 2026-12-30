@@ -91,7 +91,7 @@ describe('a capacity shortage with one warm and one warming heater', () => {
       getCapacitySettings: () => configuredHardCap(limits),
       getPowerTracker: () => withCapacityPace({ lastTimestamp: Date.now(), lastPowerW: 4000 }, limits, 2.5),
       decorateDeferredObjectives: ({ devices }: { devices: PlanInputDevice[] }) => ({
-        ...applyDeferredAdmissionToInput(devices, decisions), evTaskBooking: 'not_booked' as const,
+        ...applyDeferredAdmissionToInput(devices, decisions),
       }),
     }, createPlanEngineState()).buildDevicePlanSnapshot([heater('warming', 1), heater('warm', 2)]);
     expect(Object.fromEntries(plan.devices.map(({ id, plannedState }) => [id, plannedState])))

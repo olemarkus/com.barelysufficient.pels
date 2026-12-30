@@ -1,4 +1,3 @@
-import type { DeyeDischargeHold } from '../battery/deyeDischargeHold';
 import type { ExportPriceSetupRead } from '../price/exportPriceSetupRead';
 import type { NorwayMonthlyCapacityRead } from '../../packages/contracts/src/norwayMonthlyCapacity';
 import type { NorwayCapacityChoice } from '../power/norwayCapacityChoice';
@@ -97,8 +96,6 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   readonly supportReports: Pick<SupportReportService, 'prepare' | 'get' | 'send'>;
   /** Which devices keep reporting another value after PELS sets them (`lib/executor/controlContest.ts`). */
   readonly controlContests: ControlContestReading;
-  readonly deyeDischargeHold: Pick<DeyeDischargeHold,
-    'status' | 'save' | 'disable' | 'acknowledge'>;
   createModeTargetReadForUi(): (deviceId: string) => number | null;
   getModePrioritiesForUi(deviceIds: readonly string[]): ModePriorityOrder;
   readGoverningModeTargetC(deviceId: string): number | null;

@@ -74,20 +74,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('HomeTrackerPersistence recent meter evidence', () => {
-  it('judges the tracker evidence with the current injected clock', () => {
-    vi.useFakeTimers();
-    const now = Date.parse('2026-11-18T16:30:00Z');
-    vi.setSystemTime(now);
-    const { tracker } = build(UNBOUND);
-    expect(tracker.hasRecentMeterEvidence()).toBe(false);
-    tracker.adopt({ lastTimestamp: now, lastPowerW: 1000 });
-    expect(tracker.hasRecentMeterEvidence()).toBe(true);
-    vi.setSystemTime(now + POWER_SAMPLE_STALE_SHED_TIMEOUT_MS);
-    expect(tracker.hasRecentMeterEvidence()).toBe(false);
-  });
-});
-
 describe('HomeTrackerPersistence across a system clock correction', () => {
   // A Homey that starts on a clock 26 days behind and has it corrected later.
   const BOOT = Date.parse('2026-11-19T08:34:25Z');
@@ -118,7 +104,6 @@ describe('HomeTrackerPersistence across a system clock correction', () => {
 
     expect(monitor.shedPassOwedFor()).toBeNull();
     expect(readCycle(tracker).isMeasured).toBe(true);
-    expect(tracker.hasRecentMeterEvidence()).toBe(true);
     expect(tracker.getState().lastTimestamp).toBe(CORRECTED - 10_000);
     expect(has('power_sample_clock_step_followed')).toBe(true);
   });
@@ -408,7 +393,6 @@ describe('HomeTrackerPersistence boot hydration', () => {
     const { tracker, store } = build(UNBOUND);
     store.save('main', { lastPowerW: 0, lastTimestamp: 1_000 });
     tracker.hydrate();
-    expect(tracker.hasRecentMeterEvidence()).toBe(false);
     expect(tracker.readMeterSetup()).toBe('received');
   });
 

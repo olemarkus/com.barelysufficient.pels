@@ -251,7 +251,6 @@ describe('main fuse phase protection in the planner', () => {
       decorateDeferredObjectives: ({ devices, nowTs }, measured) => ({
         ...buildIdentityDecorationBundle(evHold.resolve(devices, 'booked', measured ? 'quiet' : 'unmeasured', nowTs).devices),
         decisionsByDeviceId: new Map([['ev', { control: 'planned' }]]),
-        evTaskBooking: 'booked',
       }),
     };
 
@@ -275,7 +274,6 @@ describe('main fuse phase protection in the planner', () => {
       ...planBuilderWiring(),
       decorateDeferredObjectives: ({ devices, nowTs }) => ({
         ...buildIdentityDecorationBundle(evHold.resolve(devices, 'booked', 'quiet', nowTs).devices),
-        evTaskBooking: 'booked',
       }),
     };
     const selling = sellingBatteryOn(L1, 0);

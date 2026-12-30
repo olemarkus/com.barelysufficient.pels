@@ -504,7 +504,6 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     const paused = at(startMs + 1);
     expect(paused.admittedDevices[0].deferredHold).toBe('battery_pause');
     expect(paused.decisionsByDeviceId.get('dev')?.control).not.toBe('planned');
-    expect(paused.evTaskBooking).toBe('booked');
     expect(paused.decisionsByDeviceId.get('dev')?.releaseIntent).toBe('binary_release');
     expect(paused.decisionsByDeviceId.get('dev')?.holdCause).toBe('battery_discharging');
 
@@ -546,8 +545,6 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
       temperature: noModeTargets, storageDischargeObservations: new Map([['battery', { dischargeW: 2000, heldDischarge: 'releasable' }]]),
       devices: [device, storage], dailyBudgetSnapshot: null, nowTs: startMs,
     }, (devices, booking) => owner.resolve(devices, booking, 'quiet', startMs));
-
-    expect(result.evTaskBooking).toBe('not_booked');
     expect(result.admittedDevices[1]).toBe(storage);
     expect(result.admittedDevices[0].deferredHold).toBeUndefined();
     expect(result.decisionsByDeviceId.get(device.id)?.control).toBeUndefined();
@@ -575,7 +572,6 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
       };
 
       const running = decorate(true);
-      expect(running.evTaskBooking).toBe('not_booked');
       expect(running.admittedDevices[1]).toBe(storage);
       expect(running.decisionsByDeviceId.get(device.id)?.control).toBe('planned');
       expect(running.decisionsByDeviceId.get(device.id)?.bookedPowerKw).toBeUndefined();

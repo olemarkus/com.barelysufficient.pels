@@ -125,10 +125,6 @@ export class AppPowerTracker {
     return hasLiveMeterForControl(tracker.getState(), tracker.hasRestoredMeterReading(), Date.now());
   }
 
-  hasRecentMeterEvidence(): boolean {
-    return this.deps.getTracker().hasRecentMeterEvidence();
-  }
-
   hasRestoredMeterReading = (): boolean => this.deps.getTracker().hasRestoredMeterReading();
 
   /** Whether the Main tracker's stored usage history has been read. */

@@ -63,12 +63,6 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
     planService: undefined,
     priceCoordinator: undefined,
     batteryControl: undefined,
-    deyeDischargeHold: {
-      status: () => ({ connection: 'none', enabled: false, offered: false, state: 'disabled' }),
-      save: notWired('deyeDischargeHold.save'),
-      disable: notWired('deyeDischargeHold.disable'),
-      acknowledge: notWired('deyeDischargeHold.acknowledge'),
-    },
     readContinuousBatteryPlan: notWired('readContinuousBatteryPlan'),
     readBatteryEfficiencyMeasurement: notWired('readBatteryEfficiencyMeasurement'),
     homeMembership: undefined,

@@ -501,7 +501,6 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
       decorateDeferredObjectives: (input) => ({
         admittedDevices: input.devices,
         decisionsByDeviceId: new Map([['idle-task', { forceShed: true }]]),
-        evTaskBooking: 'not_booked',
       }),
       structuredLog: structuredLog as never,
     }, createPlanEngineState());
@@ -533,7 +532,6 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
           ['release', { releaseIntent: 'binary_release' }],
           ['resume', { releaseIntent: 'binary_restore' }],
         ]),
-        evTaskBooking: 'not_booked',
       }),
     }, state);
 
@@ -627,7 +625,6 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
         decorateDeferredObjectives: (input) => ({
           admittedDevices: input.devices,
           decisionsByDeviceId: new Map([['task', { forceShed: true, holdCause: 'cheaper_hours' }]]),
-          evTaskBooking: 'not_booked',
         }),
         structuredLog: structuredLog as never,
       }, createPlanEngineState());
