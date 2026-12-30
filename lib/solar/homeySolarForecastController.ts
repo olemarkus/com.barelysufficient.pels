@@ -24,6 +24,7 @@ import { HomeyEnergySolarForecastSource, summaryHourCount } from './homeyEnergyS
 import type { SolarForecastDayRead, SolarForecastRefreshOutcome } from './homeyEnergySolarForecast';
 import type { PvForecastSourceSetting } from './pvForecastSource';
 import { normalizeError } from '../utils/errorUtils';
+import { traceRuntimeWork } from '../utils/runtimeTrace';
 
 const REFRESH_INTERVAL_MS = 3 * 60 * 60 * 1000;
 
@@ -246,7 +247,9 @@ export class HomeySolarForecastController {
 
   start(): void {
     void this.refresh();
-    this.timer = setInterval(() => { void this.refresh(); }, REFRESH_INTERVAL_MS);
+    this.timer = setInterval(() => {
+      void traceRuntimeWork('homey_solar_forecast_refresh', () => this.refresh());
+    }, REFRESH_INTERVAL_MS);
   }
 
   stop(): void {

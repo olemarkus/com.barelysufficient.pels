@@ -1,6 +1,7 @@
 import { getLogger } from '../logging/logger';
 import type { FlowPort } from '../ports/homeyRuntime';
 import { normalizeError } from '../utils/errorUtils';
+import { traceRuntimeWork } from '../utils/runtimeTrace';
 import type { CurrentPriceLevels } from './currentPriceLevels';
 import { PriceLevel } from './priceLevels';
 import type { PriceLevelSchedule } from './priceLevelUtils';
@@ -59,7 +60,7 @@ export class PriceLevelFlowPublisher {
 
   private arm(delayMs: number): void {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.update(), delayMs);
+    this.timer = setTimeout(() => traceRuntimeWork('price_level_update', () => this.update()), delayMs);
   }
 
   private async publish(level: PriceLevel): Promise<void> {

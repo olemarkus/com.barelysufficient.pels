@@ -2,6 +2,7 @@ import type {
   WeatherAdvisorSettings, WeatherDailyRecord, WeatherHistoryState,
 } from '../../packages/contracts/src/weatherAdvisorTypes';
 import { normalizeError } from '../utils/errorUtils';
+import { traceRuntimeWork } from '../utils/runtimeTrace';
 import { LogThrottle } from '../logging/logDedupe';
 import {
   getDateKeyInTimeZone,
@@ -579,7 +580,7 @@ export class WeatherCollector {
     const delayMs = Math.max(1000, nextTopOfHour + HOURLY_SAMPLE_OFFSET_MS - nowMs);
     if (this.sampleTimer) clearTimeout(this.sampleTimer);
     this.sampleTimer = setTimeout(() => {
-      void this.sampleOnce()
+      void traceRuntimeWork('weather_sample', () => this.sampleOnce())
         .catch((error: unknown) => {
           this.deps.logger.warn({ event: 'weather_sample_failed', err: normalizeError(error) });
         })
@@ -604,7 +605,7 @@ export class WeatherCollector {
       // the suggestion then falls back to persistence.
       void this.refreshMetForecastSafely().finally(() => {
         if (!this.running || generation !== this.runGeneration) return;
-        this.catchUpRollupsSafely();
+        traceRuntimeWork('weather_rollup', () => this.catchUpRollupsSafely());
         this.scheduleNextRollup();
       });
     }, Math.max(1000, targetMs - nowMs));

@@ -97,6 +97,10 @@ state). Dedupe maps prune via `shouldEmitOnChange` (160 MB RSS ceiling).
    log survives a restart, so a daily report shows the climb toward Homey's memory
    warning line up to the restart; the report's `App memory` section states the moment
    of capture.
+   A Homey CPU warning, including the first of a run, carries `jobs`: what was running and
+   the finished jobs that used most CPU in the last 30 s (`lib/diagnostics/cpuWarningJobs.ts`).
+   A job's `cpuMs` is all CPU PELS used while it ran, so overlapping jobs do not add up. Wrap
+   new recurring work in `traceRuntimeWork` so its CPU use has a name there.
 
 5. **Native stepped step reports** (`lib/device/transport/nativeSteppedRealtime.ts`).
    Each realtime report that changes a native device's reported step logs
