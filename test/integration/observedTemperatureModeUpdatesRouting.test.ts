@@ -3,6 +3,8 @@ import { PendingBinaryCommandStore } from '../../lib/observer/pendingBinaryComma
 import { describe, expect, it, vi } from 'vitest';
 import { ShutdownLatch } from '../../lib/utils/shutdownLatch';
 import { AppServiceWiring, type AppServiceWiringDeps } from '../../setup/appServiceWiring';
+import type { AppPowerTracker } from '../../setup/appPowerTracker';
+import type { TemperatureAdjustedHourlyEnergy } from '../../lib/loadForecast/temperatureAdjustedEnergy';
 import type { HomeRuntimeRegistry } from '../../setup/homeRuntime/homeRuntimeRegistry';
 import { getHomeModeCatalogForTest, createAppContextMock } from '../helpers/appContextTestHelpers';
 import type { PlanService } from '../../lib/plan/planService';
@@ -57,6 +59,9 @@ describe('observed temperature mode updates ask the owning home whether a device
       createHomeRuntimeRegistry: () => registry,
       handles: { homeRuntimeRegistry: registry },
       shutdown: new ShutdownLatch(),
+      powerTrackerHelpers: partialDouble<AppPowerTracker>({
+        createDeviceHourlyEnergy: () => partialDouble<TemperatureAdjustedHourlyEnergy>({}),
+      }),
     }), partialDouble<GridTariffOwner>({}));
     return { ctx, service: wiring.createObservedTemperatureModeUpdates() };
   };
