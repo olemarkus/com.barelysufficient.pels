@@ -63,4 +63,31 @@ describe('Homey device inventory', () => {
       ['electric', true], ['diesel', false], ['standard', true],
     ]);
   });
+
+  it('reports what a car\'s app says about its cable, charging and battery level, and no location', async () => {
+    const readAtMs = Date.UTC(2026, 0, 5, 12);
+    const devices: HomeyDeviceLike[] = [{ ...HOMEY_DEVICE_FIELDS,
+      id: 'electric', name: 'Electric', class: 'other',
+      driverId: 'homey:app:com.mercedes.mbapi:mercedes-vehicle', ownerUri: 'homey:app:com.mercedes.mbapi',
+      capabilities: ['measure_battery', 'onoff_connector', 'onoff_charging', 'text_charging_status', 'measure_latitude', 'odometer'],
+      capabilitiesObj: {
+        measure_battery: { value: 64, lastUpdated: new Date(readAtMs).toISOString() },
+        onoff_connector: { value: null },
+        onoff_charging: { value: false, lastUpdated: new Date(readAtMs).toISOString() },
+        text_charging_status: { value: 'Unplugged', lastUpdated: new Date(readAtMs).toISOString() },
+        measure_latitude: { value: 1 },
+        odometer: { value: 1000 },
+      },
+    }, { ...HOMEY_DEVICE_FIELDS, id: 'plug', name: 'Plug', class: 'socket', capabilities: ['measure_battery'] }];
+    const inventory = await readHomeyDeviceInventory(inventoryRead(devices), { kind: 'app', homeId: 'main' });
+    if (inventory.state !== 'available') throw new Error('expected a readable inventory');
+    expect(inventory.roster[0]).toMatchObject({ id: 'electric' });
+    expect(inventory.roster[0]?.carReadings).toEqual({
+      measure_battery: { value: 64, lastUpdatedMs: readAtMs },
+      onoff_connector: { value: null },
+      onoff_charging: { value: false, lastUpdatedMs: readAtMs },
+      text_charging_status: { value: 'Unplugged', lastUpdatedMs: readAtMs },
+    });
+    expect(inventory.roster[1]).not.toHaveProperty('carReadings');
+  });
 });

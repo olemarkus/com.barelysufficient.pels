@@ -137,6 +137,9 @@ An absent or unset field has no entry. A present field with an unreadable value 
 marked `invalid`. The allowlist covers Homey's common energy settings and settings
 whose meaning the device integration can verify, such as a thermostat's sensor
 mode and floor minimum or a charger's configured current.
+A car also carries `carReadings`: the values and times its app reports for the cable,
+charging and battery level, under the app's own capability ids and before PELS reads
+them. A reading the app never filled is `null`. The car's location is not included.
 The inventory also carries the advertised target temperature range, the current Homey
 value, and its last-updated time when reported. In incident and device reports these
 can be compared with the temperature command and its outcome in the kept log. The
