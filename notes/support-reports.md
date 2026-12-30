@@ -25,6 +25,9 @@ activity row leaves out the row id, the recording session and the tone, which
 follows the state: the section lists each recording session once, so a restart
 still shows.
 Current readouts retain their timestamps and are separate from incident history.
+Daily reports include the two-letter country code when PELS can resolve Homey's
+configured location against country boundaries on the hub. Only the country code
+is added to the report.
 
 Device events (`lib/diagnostics/deviceEventStore.ts`) are what PELS observed and
 decided about a device, in its structured-log event's shape, kept beside the

@@ -40,7 +40,10 @@ describe('manual support reporting', () => {
   it.each(['owner', 'daily', 'event'] as const)(
     'names the %s report and its description in plain text ahead of the compressed evidence', async (trigger) => {
       const delivery = transport();
-      const service = new SupportReportService({ capture: async () => evidence() }, delivery);
+      const readCoordinates = vi.fn(async () => ({
+        kind: 'resolved' as const, coordinates: { latitude: 59.3293, longitude: 18.0686 },
+      }));
+      const service = new SupportReportService({ capture: async () => evidence() }, delivery, readCoordinates);
       const prepare = {
         owner: () => service.prepare(request),
         daily: () => service.sendDaily('day', () => true),
@@ -54,12 +57,35 @@ describe('manual support reporting', () => {
       expect(lines.at(-1)).toBe(`END PELS REPORT ${prepared.document.id}`);
       expect(carried(prepared)).toMatchObject({ trigger, id: prepared.document.id, subjectName: 'Hall heater' });
       expect(carried(prepared).sections).toEqual(evidence().sections);
-      if (trigger !== 'daily') {
+      if (trigger === 'daily') {
+        expect(readCoordinates).toHaveBeenCalledTimes(1);
+        const document = carried(prepared);
+        expect(document).toEqual({
+          ...evidence(),
+          trigger,
+          request: document.request,
+          id: document.id,
+          version: 1,
+          capturedAtMs: now,
+          countryCode: 'SE',
+        });
+      } else {
+        expect(readCoordinates).not.toHaveBeenCalled();
+        expect(carried(prepared)).not.toHaveProperty('countryCode');
         expect(prepared.document.request).toEqual(request);
         expect(lines[3]).toBe(`Expected: ${request.expected}`);
       }
     },
   );
+
+  it('sends a daily report without a country code when the location does not resolve to a country', async () => {
+    const service = new SupportReportService({ capture: async () => evidence() }, transport(), async () => ({
+      kind: 'resolved', coordinates: { latitude: 0, longitude: -140 },
+    }));
+    const sent = report(await service.sendDaily('day', () => true));
+    expect(sent.submission.state).toBe('sent');
+    expect(carried(sent)).not.toHaveProperty('countryCode');
+  });
 
   it('reads a description that spans lines back from the data line', async () => {
     const multiLine = { ...request, problem: 'First line.\nEND PELS REPORT not-this-one\nThird line.' };
