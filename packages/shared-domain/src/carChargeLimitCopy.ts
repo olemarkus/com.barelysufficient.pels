@@ -6,7 +6,7 @@
 
 /** Card reason line: PELS holds the charger off because the car is at the limit it reports. */
 export const formatCarLimitReachedStatus = (limitPercent: number): string => (
-  `At the car’s own charge limit (${limitPercent}%). Raise it in the car to charge more.`
+  `At the car’s own charge limit (${limitPercent}%)`
 );
 
 /** Device page, "Charge to a battery level" off. */

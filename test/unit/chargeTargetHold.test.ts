@@ -176,7 +176,7 @@ describe('projectChargeTargetHold against the car\'s own limit', () => {
     [80, undefined, 80, target(80)],
     [60, 80, 60, target(60)],
     [90, 80, 80, carLimit(80, 90)],
-    [80, 80, 80, carLimit(80, 80)],
+    [80, 80, 80, target(80)],
     [undefined, 80, 80, carLimit(80, null)],
     [100, 80, 80, carLimit(80, 100)],
   ] as const)('setting %s, car limit %s: stops at %i', (level, limit, stop, held) => {
@@ -203,7 +203,8 @@ describe('projectChargeTargetHold against the car\'s own limit', () => {
     expect(projectHold(undefined, limited(79, 80), AUTHORITY, 79, 80)).toEqual(carLimit(80, null));
     expect(projectHold(undefined, limited(76, 80), AUTHORITY, 79, 80)).toEqual({ kind: 'no_target' });
     expect(projectHold(undefined, limited(79, 82), AUTHORITY, 79, 80)).toEqual({ kind: 'no_target' });
-    // The car's stop says nothing about the owner's own level.
+    // An equal setting is reached with it, and a lower one is judged on its own.
+    expect(projectHold(setting(80), limited(79, 80), AUTHORITY, 79, 80)).toEqual(target(80));
     expect(projectHold(setting(79.5), limited(79, 80), AUTHORITY, 79, 80))
       .toEqual({ kind: 'below_target', targetPercent: 79.5 });
   });
@@ -292,12 +293,12 @@ describe('smart task lift (deferred admission)', () => {
     expect([...resolveChargeTargetHold([admit(atLimit, idle)]).holdIds]).toEqual(['charger']);
   });
 
-  it('keeps naming the car\'s limit where the task\'s goal equals it', () => {
+  it('names the task\'s goal where the car\'s limit equals it, as nothing constrains the task', () => {
     const atLimit: ChargeTargetHold = { kind: 'car_limit_reached', limitPercent: 80, targetPercent: null };
     const met: DeferredAdmissionDecision = {
       kind: 'hold_charge_target', budgetExempt: false, hold: { kind: 'target_reached', targetPercent: 80 },
     };
-    expect(admit(atLimit, met).chargeTargetHold).toEqual(atLimit);
+    expect(admit(atLimit, met).chargeTargetHold).toEqual({ kind: 'target_reached', targetPercent: 80 });
   });
 
   it('an idle hour does not lift it', () => {
@@ -361,12 +362,12 @@ describe('charge target reasons', () => {
     expect(formatDeviceReasonUserFacing(waiting)).toBe('Waiting for battery level');
   });
 
-  it('name the car\'s limit and what raises it', () => {
+  it('name the car\'s limit', () => {
     const atLimit = { code: PLAN_REASON_CODES.carLimitReached, limitPercent: 80 } as const;
     expect(resolveChargeTargetHold([planInput({ kind: 'car_limit_reached', limitPercent: 80, targetPercent: 90 })])
       .reasonById.get('charger')).toEqual(atLimit);
     expect(formatDeviceReasonUserFacing(atLimit))
-      .toBe('At the car’s own charge limit (80%). Raise it in the car to charge more.');
+      .toBe('At the car’s own charge limit (80%)');
     expect(buildComparableDeviceReason(atLimit)).toEqual({ code: 'car_limit_reached', limitPercent: 80 });
   });
 

@@ -11,9 +11,10 @@
  * for heating or cooling the cabin. The limit is the reported one, never one
  * PELS infers from the car's past stops.
  *
- * The hold keeps which of the two set the stop, because the owner's next step
- * differs: `target_reached` is the setting, `car_limit_reached` the car, also
- * where both are equal, since raising the setting alone would change nothing.
+ * The hold keeps which of the two set the stop, so the card can name a
+ * constraint the owner did not ask for: `car_limit_reached` is a limit below the
+ * setting. At a limit equal to the setting the car charged as far as asked, so
+ * nothing constrains it and the hold is `target_reached`.
  *
  * ## The resume margin, and why the session high decides it
  *
@@ -73,7 +74,9 @@ const resolveKnownLevelHold = (
 ): ChargeTargetHold => {
   const limitPercent = resolveReachedCarLimitPercent(level, config, session);
   if (limitPercent !== undefined) {
-    return { kind: 'car_limit_reached', limitPercent, targetPercent: config?.targetPercent ?? null };
+    return config !== undefined && limitPercent >= config.targetPercent
+      ? { kind: 'target_reached', targetPercent: config.targetPercent }
+      : { kind: 'car_limit_reached', limitPercent, targetPercent: config?.targetPercent ?? null };
   }
   if (config === undefined) return { kind: 'no_target' };
   const { targetPercent } = config;
@@ -99,7 +102,7 @@ const resolveKnownLevelHold = (
  * - No car on the cable (`plugged_out`, or a level the session boundary marks
  *   `not_connected`): no hold. Nothing would charge, and "waiting for battery
  *   level" would be a wait with nothing to wait for.
- * - A known level at the car's own reported limit, where that limit is at or
+ * - A known level at the car's own reported limit, where that limit is
  *   below the target (or no target below 100% is set): `car_limit_reached`, held.
  * - No target set otherwise: `no_target`, which holds nothing.
  * - A known level at or above the target, or one that reached it this plug

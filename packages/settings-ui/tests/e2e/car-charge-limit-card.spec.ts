@@ -2,9 +2,8 @@ import { expect, renderTest as test, type Page } from './fixtures/test';
 import type { StubWindow } from './stubWindow';
 
 // A charger PELS holds off at the car's own charge limit, as `buildDeviceStatus`
-// serves it. Its reason line is the longest a charger card carries, and the
-// second sentence is what the owner can do, so it has to wrap, never truncate.
-const REASON = 'At the car’s own charge limit (80%). Raise it in the car to charge more.';
+// serves it. The line names the limit last, so it has to wrap, never truncate.
+const REASON = 'At the car’s own charge limit (80%)';
 
 const showChargerAtCarLimit = (page: Page) => page.evaluate((reason) => {
   const { __stub: stub } = (window as unknown as StubWindow).Homey;

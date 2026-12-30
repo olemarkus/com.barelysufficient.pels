@@ -677,8 +677,7 @@ earlier bare `Off`, which read as a fault; a device whose smart task holds it fo
 task's `Waiting for cheaper hours` instead, on/off and stepped devices alike), `Reached its battery
 target (80%)` and `Waiting for battery level` (a charger's target battery level,
 `formatChargeTargetReachedStatus` and `PLAN_STATE_AWAITING_BATTERY_LEVEL_STATUS`;
-they name the target, never the car), `At the car’s own charge limit (80%). Raise it in the
-car to charge more.` (see "A charger stopped at the car's own charge limit"), `Turned off elsewhere — turn
+they name the target, never the car), `At the car’s own charge limit (80%)` (see "A charger stopped at the car's own charge limit"), `Turned off elsewhere — turn
 it on to resume`, `Waiting so {device} can start` (startup reservation),
 `Holding at 6 A — cannot increase while 2 devices are limited` (stepped fairness),
 and the countdown lines (`Waiting to resume — 50s`, or `Waiting to increase — 50s`
@@ -1799,14 +1798,16 @@ limit resumes unmet. The words come from `smartTaskCopy/shortfallCauses.ts` /
 ### A charger stopped at the car's own charge limit
 
 Under Power-limit control, or with **Only PELS starts this device** on, a charger stops at the
-lower of **Charge to a battery level** and the charge limit the car reports (`resolveReachedCarLimitPercent`). The card names whichever set the
-stop; where both are equal it names the car's limit, since raising the setting alone would change
-nothing. The words come from `packages/shared-domain/src/carChargeLimitCopy.ts`:
+lower of **Charge to a battery level** and the charge limit the car reports (`resolveReachedCarLimitPercent`). The card
+states the active constraint when it is one the owner did not ask for: a car limit below the setting
+or the smart task's goal. Where the two are equal the car charged as far as asked, so there is no
+constraint to name and the card reads as at a reached setting. The line never tells the owner what
+to do. The words come from `packages/shared-domain/src/carChargeLimitCopy.ts`:
 
 | Surface | Copy |
 |---|---|
-| Overview card, the car's limit set the stop | **Idle**, fact line `Not charging · 80 %`, reason `At the car’s own charge limit (80%). Raise it in the car to charge more.` |
-| Overview card, the setting set the stop | **Off**, reason `Reached its battery target (80%)` (unchanged) |
+| Overview card, the car's limit set the stop | **Idle**, fact line `Not charging · 80 %`, reason `At the car’s own charge limit (80%)` |
+| Overview card, the setting set the stop, or equals the car's limit | **Off**, reason `Reached its battery target (80%)` (unchanged) |
 | Device page, setting off and a car limit known | `The car stops at its own limit (80%).` |
 | Device page, setting above the car's limit | `The car’s own limit (80%) is lower, so charging stops there. Now 72%.` |
 

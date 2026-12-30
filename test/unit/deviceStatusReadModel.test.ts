@@ -752,7 +752,7 @@ describe('live charging between plan builds', () => {
 });
 
 describe('a charger the charge target or the car\'s own limit stops', () => {
-  const AT_LIMIT = 'At the car’s own charge limit (80%). Raise it in the car to charge more.';
+  const AT_LIMIT = 'At the car’s own charge limit (80%)';
   const profile: SteppedLoadProfile = {
     steps: [{ id: 'off', planningPowerW: 0 }, { id: '6a', planningPowerW: 1380 }],
   };
@@ -768,7 +768,7 @@ describe('a charger the charge target or the car\'s own limit stops', () => {
   } } as Partial<DeviceStatusInput>;
   const carLimit: DeviceReason = { code: PLAN_REASON_CODES.carLimitReached, limitPercent: 80 };
 
-  // The car's limit, both equal, and a Smart task above the limit all carry this reason.
+  // A car limit below the setting or below a Smart task's goal carries this reason.
   it.each([['on/off', {}], ['stepped', stepped]] as const)('reads idle at the car\'s limit on a %s card', (_kind, kind) => {
     expect(buildDeviceStatus(off(carLimit, kind), false, 0)).toMatchObject({
       kind: 'idle', label: 'Idle', limited: false, canEaseOff: false, holdCause: null,
