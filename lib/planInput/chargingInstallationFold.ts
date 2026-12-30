@@ -1,5 +1,8 @@
 import { getDebugEmitter } from '../logging/logger';
 import { membersOf } from '../utils/membersOf';
+import { mayTakeSharedCurrent } from '../device/sharedChargingCurrent';
+import { EV_CAR_LINK_IDLE_POWER_W } from '../device/evCarLink';
+import { resolveEvChargeAction } from '../../packages/shared-domain/src/evPlugState';
 import {
   getSteppedLoadLowestActiveStep, isSteppedLoadOffStep,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
@@ -28,7 +31,14 @@ export function foldChargingInstallations<T extends PlanInputSnapshotDevice>(
     const level = resolveLevel(profile, levelW);
     const readings = members.flatMap(({ measuredPowerKw }) => measuredPowerKw === undefined ? [] : [measuredPowerKw]);
     const totalKw = readings.reduce((sum, kw) => sum + kw, 0);
-    const running = members.some((member) => member.binaryControl?.on === true);
+    // A car that draws power is served by the installation, whatever state its charger still reports.
+    const eligible = members.filter((member) => (
+      mayTakeSharedCurrent(member.evChargingState) || (member.measuredPowerKw ?? 0) * 1000 > EV_CAR_LINK_IDLE_POWER_W
+    ));
+    const running = eligible.some((member) => member.binaryControl?.on === true);
+    const charging = members.some((member) => (
+      member.evChargingState !== undefined && resolveEvChargeAction(member.evChargingState) === 'keep'
+    ));
     const control = device.available && (level !== undefined || !running) ? 'step' : 'switch_only';
     emitPlanInputDebug({
       event: 'charging_installation_planned', installationId: installation.id, mainId: device.id,
@@ -43,7 +53,9 @@ export function foldChargingInstallations<T extends PlanInputSnapshotDevice>(
         control,
         ...(readings.length ? { currentDrawKw: totalKw } : {}),
         ...(level ? { level } : {}),
+        eligibleMemberIds: eligible.map((member) => member.id),
         running,
+        charging,
       },
     };
   });

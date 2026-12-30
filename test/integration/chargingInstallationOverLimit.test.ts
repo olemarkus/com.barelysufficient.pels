@@ -48,6 +48,7 @@ const fact = (role: 'main' | 'secondary') => ({
 const members = (mainAvailable = true): PlanInputSnapshotDevice[] => [
   { id: 'main', available: mainAvailable, controlModel: 'stepped_load',
     steppedLoadProfile: installationLadder, selectedStepId: 'off',
+    evChargingState: 'plugged_in_charging',
     measuredPowerKw: INSTALLATION_KW / 2, binaryControl: { on: true }, controlAdapter: fact('main') },
   { id: 'secondary', available: true, controlModel: 'binary_power',
     measuredPowerKw: INSTALLATION_KW / 2, binaryControl: { on: true }, controlAdapter: fact('secondary') },
@@ -93,7 +94,8 @@ async function decide(selectedStepId: string, softLimitKw: number, drawKw = INST
 it('reads the installation at its 23 A level and summed draw, not the main\'s own off step', () => {
   const [main, secondary] = foldChargingInstallations(members(), levelSource);
   expect(main?.chargingInstallationLoad).toEqual({
-    control: 'step', currentDrawKw: INSTALLATION_KW, running: true,
+    control: 'step', currentDrawKw: INSTALLATION_KW, eligibleMemberIds: ['main', 'secondary'],
+    running: true, charging: true,
     level: { stepId: `${23 * WATTS_PER_AMP}w`, watts: 23 * WATTS_PER_AMP },
   });
   expect(secondary?.measuredPowerKw).toBe(INSTALLATION_KW / 2);

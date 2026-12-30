@@ -5,6 +5,7 @@ import {
 } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { resolveObservedCurrentState } from '../observer/observedState';
 import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
+import type { ChargingInstallationLoad } from '../../packages/planner-types/src/planInputDevice';
 import { isDrawBelowOffer, readEvOfferDraw } from '../device/evOfferReading';
 import type { PlanInputProjectionSource, ResolvedPlanInputFacts, ToPlanDeviceInput } from './planInputDeviceTypes';
 
@@ -106,6 +107,20 @@ const resolveSelfLimitedProfile = (
 };
 
 /**
+ * The ladder PELS plans a shared charging installation on. No car's own answer
+ * caps the current the others share, but until a car takes it a higher current
+ * reaches nobody: the ladder then ends at the current the installation holds,
+ * or at its lowest charging step when it holds less.
+ */
+const resolveInstallationProfile = (
+  load: ChargingInstallationLoad, profile: SteppedLoadProfile,
+): SteppedLoadProfile => {
+  const lowest = getSteppedLoadLowestActiveStep(profile);
+  if (load.charging || load.level === undefined || lowest === null) return profile;
+  return endLadderAtPower(profile, Math.max(load.level.watts, lowest.planningPowerW));
+};
+
+/**
  * The ladder for the car's session as it is now: the minimum once it has
  * finished, up to the running step while it takes nothing or less than its
  * step. Its charger's current range carries the limit the car keeps
@@ -114,7 +129,9 @@ const resolveSelfLimitedProfile = (
 export const resolveSessionProfile = (
   source: PlanInputProjectionSource, device: ToPlanDeviceInput, profile: SteppedLoadProfile,
 ): SessionProfile => {
-  if (device.chargingInstallationLoad) return { profile };
+  if (device.chargingInstallationLoad) {
+    return { profile: resolveInstallationProfile(device.chargingInstallationLoad, profile) };
+  }
   const offered = resolveFinishedSessionProfile(device, profile);
   const answered = resolveUnansweredOfferProfile(source, device, offered);
   return answered === offered ? resolveSelfLimitedProfile(source, device, offered) : { profile: answered };

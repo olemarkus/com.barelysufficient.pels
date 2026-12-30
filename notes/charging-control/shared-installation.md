@@ -79,6 +79,16 @@ If the installation is drawing and its level is unreadable, PELS can pause the r
 directly. When the installation is off and the main is available, PELS can prepare a known current
 before resuming.
 
+A charger can stay switched on after its car has finished. The installation counts as running only
+while a charger is on and its car may take the shared current, or while a car draws power. Finished,
+car-stopped and unplugged sessions do not keep it running, so a waiting car starts on the lowest
+charging step and not on the current the installation was left at. The bottom step sends no pause to
+a charger whose car takes nothing, unless the meter is silent.
+
+PELS raises the shared current only while a car is in a charging session. Until then a higher
+current reaches no car, and the ladder ends at the current the installation holds, or at its lowest
+charging step.
+
 PELS does not order cars within the installation. At low current the installation's load balancing
 lets only as many cars charge as can each get the minimum (6 A), the earliest session first, and a
 car that draws less or finishes leaves its share to the others. PELS assumes the installation uses
@@ -188,6 +198,8 @@ SDK end-to-end cases cover, for a two-member installation:
 - a member held off by the owner staying off through the installation's restore;
 - moving one member's priority moving the other;
 - individual switching and Flow current control when a member lacks a standing grant;
+- a waiting car starting on the lowest current while another car has finished;
+- the shared current staying where it is until a car takes it;
 - a Smart task starting a task-only secondary while the task-only main stays off.
 
 The member cards read as above at 320 px wide.
