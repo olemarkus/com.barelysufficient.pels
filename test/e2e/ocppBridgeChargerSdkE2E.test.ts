@@ -350,4 +350,19 @@ describe('OCPP Bridge charger (com.wisse.ocppbridge) at the SDK boundary', () =>
     expect(simulation.state()).toBe('plugged_in_charging');
     expect(simulation.cardAmps().every((amps) => amps >= 16)).toBe(true);
   });
+
+  it('sends no stop to a charger that is already stopped, and starts it once there is room', async () => {
+    const initial: Charger = { car: 'drawing', session: false, limitA: 6, maxCurrent: 32 };
+    const simulation = simulateBridge(await buildBridge(initial), initial);
+    configureRuntime(1000 + 12 * WATTS_PER_AMP, 'set_step');
+    enableBuiltInCurrent();
+    simulation.setBackground(1000 + 9 * WATTS_PER_AMP);
+    await createApp().onInit();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(simulation.switchWrites()).toEqual([]);
+    simulation.setBackground(1000);
+    await vi.advanceTimersByTimeAsync(900_000);
+    expect(simulation.switchWrites()).toEqual([true]);
+    expect(simulation.state()).toBe('plugged_in_charging');
+  });
 });
