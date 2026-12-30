@@ -196,7 +196,7 @@ async function projectHomeyDeviceInventory(
     if (!identities.has(device.id)) identities.set(device.id, {
       name: device.name, ownerUri: device.ownerUri,
       isCharger: resolveDeviceClassKey(device) === 'evcharger',
-      isCar: isEvCarDeviceClass(device),
+      isCar: isEvCarDeviceClass(getDeviceAdapter(device).identity(device)),
     });
     const scope = resolveChargingCurrentAdapter(device)?.scope;
     if (scope?.kind === 'installation') installationByDeviceId.set(device.id, scope.installationId);

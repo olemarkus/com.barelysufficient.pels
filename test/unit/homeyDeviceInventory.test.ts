@@ -1,7 +1,7 @@
 import { inventoryRead } from '../helpers/inventoryRead';
 import { describe, expect, it } from 'vitest';
 import { readHomeyDeviceList } from '../../lib/device/homeyDeviceInventory';
-import { describeHomeyDeviceForSupport } from '../../lib/diagnostics/homeyDeviceSupportSection';
+import { describeHomeyDeviceForSupport, readHomeyDeviceInventory } from '../../lib/diagnostics/homeyDeviceSupportSection';
 import type { HomeyDeviceLike } from '../../lib/utils/types';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 
@@ -46,5 +46,21 @@ describe('Homey device inventory', () => {
     expect(capabilities.status.value).toBe(`${'x'.repeat(200)}…`);
     expect(capabilities.measure_power).toEqual({ value: null, units: 'W' });
     expect(section.values.energy).toEqual({ approximation: { usageOn: 3000, nested: { deeper: null } } });
+  });
+
+  it('counts a car its app publishes under another class as a car', async () => {
+    const mercedes = { ...HOMEY_DEVICE_FIELDS,
+      class: 'other', driverId: 'homey:app:com.mercedes.mbapi:mercedes-vehicle', ownerUri: 'homey:app:com.mercedes.mbapi',
+    };
+    const devices: HomeyDeviceLike[] = [
+      { ...mercedes, id: 'electric', name: 'Electric', capabilities: ['measure_battery', 'onoff_connector', 'onoff_charging'] },
+      { ...mercedes, id: 'diesel', name: 'Diesel', capabilities: ['measure_fuel'] },
+      { ...HOMEY_DEVICE_FIELDS, id: 'standard', name: 'Standard', class: 'car' },
+    ];
+    const inventory = await readHomeyDeviceInventory(inventoryRead(devices), { kind: 'app', homeId: 'main' });
+    if (inventory.state !== 'available') throw new Error('expected a readable inventory');
+    expect([...inventory.identities].map(([id, { isCar }]) => [id, isCar])).toEqual([
+      ['electric', true], ['diesel', false], ['standard', true],
+    ]);
   });
 });
