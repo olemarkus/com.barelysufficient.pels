@@ -22,6 +22,7 @@ import { readMainMeterSelection } from '../mainMeterSettings';
 import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { readPowerSourceChoice } from '../powerSourceChoice';
 import { createHomeyWebApiGet } from '../homeyWebApi';
+import { readHubCoordinates } from '../homeyLocationAdapter';
 import { requireDeviceManager, requireHomeMembership, requirePlanService } from './contextGuards';
 
 export type SupportReportApp = Pick<PelsHost,
@@ -137,4 +138,5 @@ export const createSupportReports = (
     createHomeyWebApiGet(),
   ),
   new HomeyReportTransport(homey),
+  readHubCoordinates,
 );

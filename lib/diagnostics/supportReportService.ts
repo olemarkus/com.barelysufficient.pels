@@ -12,6 +12,7 @@ import { readSupportReportRequest, SupportReportInputError } from './supportRepo
 import { HEATING_SHADOW_REPORT_TITLE } from './heatingShadowReport';
 import { SOLAR_FORECAST_DIAGNOSTICS_TITLE } from './solarForecastDiagnostics';
 import { ON_OFF_HISTORY_REPORT_TITLE } from './supportReportOnOffHistory';
+import { readReportCountryCode } from './supportReportCountry';
 
 type EvidenceSource = {
   capture(
@@ -175,7 +176,11 @@ export class SupportReportService {
   private dispatching = false;
   private lastDispatchAtMs = -Infinity;
 
-  constructor(private readonly source: EvidenceSource, private readonly transport: SupportReportTransport) {}
+  constructor(
+    private readonly source: EvidenceSource,
+    private readonly transport: SupportReportTransport,
+    private readonly readCoordinates?: Parameters<typeof readReportCountryCode>[0],
+  ) {}
 
   async prepare(raw: unknown): Promise<SupportReportResponse> {
     try {
@@ -235,6 +240,8 @@ export class SupportReportService {
     try {
       const capturedAtMs = Date.now();
       const evidence = await this.source.capture(request, capturedAtMs, trigger);
+      const countryCode = trigger === 'daily' && this.readCoordinates
+        ? await readReportCountryCode(this.readCoordinates) : undefined;
       const fitted = await fitToSize({
         trigger,
         request: {
@@ -248,6 +255,7 @@ export class SupportReportService {
         id: randomUUID(),
         capturedAtMs,
         ...evidence,
+        ...(countryCode ? { countryCode } : {}),
       });
       if (!fitted) return { ok: false, code: 'report_too_large' };
       const { document, message, bytes } = fitted;

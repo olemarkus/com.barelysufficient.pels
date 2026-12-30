@@ -165,6 +165,8 @@ export type SupportReportDocument = SupportReportEvidence & {
   capturedAtMs: number;
   request: SupportReportRequest;
   trigger: SupportReportTrigger;
+  /** Resolved locally from the Homey's configured location for daily reports. */
+  countryCode?: string;
 };
 
 export type SupportReportAvailability = 'available' | 'app_store_required' | 'unavailable';

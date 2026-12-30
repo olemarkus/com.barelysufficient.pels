@@ -1,6 +1,6 @@
 import api from '../../api';
 import {
-  mockHomeyInstance, resetMockHomey, setMockDrivers, setMockZones, MockDevice, MockDriver,
+  mockHomeyInstance, resetMockHomey, setMockDrivers, setMockGeolocation, setMockZones, MockDevice, MockDriver,
 } from '../mocks/homey';
 import { createApp, cleanupApps } from '../utils/appTestUtils';
 import { CAPACITY_DRY_RUN, CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW } from '../../lib/utils/settingsKeys';
@@ -202,6 +202,7 @@ describe('manual report through the app API and Homey boundary', () => {
     setMockDrivers({ sockets: new MockDriver('sockets', [device]) });
     mockHomeyInstance.settings.set('managed_devices', { heater: true });
     mockHomeyInstance.settings.set('daily_diagnostics_report', true);
+    setMockGeolocation(59.3293, 18.0686);
     const fetchMock = vi.fn<HttpRequester>().mockImplementation(async (_url, options) => (
       options?.method === 'POST'
         ? httpResponse(status === 200 ? 'daily-reference' : 'Request failed', status)
@@ -221,6 +222,8 @@ describe('manual report through the app API and Homey boundary', () => {
     const { message } = JSON.parse(String(posts()[0]?.[1]?.body)) as { message: string };
     const document = decodeReportMessage(message);
     expect(document.trigger).toBe('daily');
+    expect(document.countryCode).toBe('SE');
+    expect(JSON.stringify(document)).not.toMatch(/59\.3293|18\.0686/u);
     expect(document.request.subject).toEqual({ kind: 'app', homeId: 'main' });
     if (document.log.state !== 'available') throw new Error('the kept log is missing');
     expect(document.log.lines.map((line) => line.entry.event)).toContain('app_initialized');
