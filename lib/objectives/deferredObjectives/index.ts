@@ -1,4 +1,3 @@
-export { planDeferredObjectiveHorizon } from './horizonPlanner';
 export { plannedDurationHours } from './plannedDuration';
 export { buildDeferredObjectiveDiagnostics } from './taskEvaluationCoordinator';
 export { createDeferredObjectivePlanRevisionBus } from './planRevisionBus';
@@ -25,9 +24,6 @@ export {
 export { DeferredObjectivePlanHistoryRecorder } from './planHistory';
 export { DeferredObjectiveActivePlanRecorder } from './activePlanRecorder';
 export {
-  applyDeferredObjectiveChange,
-} from './objectiveChange';
-export {
   writeObjective,
   clearUserObjectiveForDevice,
   type DeferredObjectiveDeviceWriteDeps,
@@ -49,7 +45,6 @@ export {
   mapSmartTaskAppReason,
   parseSmartTaskCandidateRequest,
 } from './smartTaskCandidateRequest';
-export { buildDeferredObjectivePolicyHorizon } from './policyHorizon';
 export {
   previewDeferredObjectivePlan,
 } from './planPreview';

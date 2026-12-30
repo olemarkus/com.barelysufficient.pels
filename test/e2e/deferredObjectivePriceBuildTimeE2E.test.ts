@@ -20,7 +20,7 @@ import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/t
 // lands in the cheap hours and the expensive current hour is left unbooked → the
 // device idles in it. Everything is held equal across scenarios except the price
 // curve, which is flipped/scaled to prove the comparison is relative, not absolute.
-import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives';
+import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives/horizonPlanner';
 import { buildDeferredObjectivePolicyHorizon } from '../../lib/objectives/deferredObjectives/policyHorizon';
 import { priceHorizonFromStore } from '../helpers/priceHorizonFromStore';
 import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';

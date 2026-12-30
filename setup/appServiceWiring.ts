@@ -105,7 +105,7 @@ export type { HomeRuntimeRegistry };
 // Re-exported for the same reason: `app.ts` opens the one store every home's
 // plan runtime hydrates from beside the other userdata stores.
 export { createLastControlledStoreForApp };
-export { createAlertsTimeline } from './appInit/createAlertsTimeline';
+export { createAlertsTimeline } from './appInit';
 
 /** Detaches the membership recompute triggers: refresh subscription + zone-tree-commit callback. */
 const MEMBERSHIP_TEARDOWN_KEY = 'homeMembership';

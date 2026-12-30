@@ -2,7 +2,7 @@ import { planDepartureTail } from '../../lib/objectives/deferredObjectives/depar
 import type { DepartureTailInput } from '../../lib/objectives/deferredObjectives/departureTailInput';
 import { ZERO_ENERGY_RESOLUTION } from '../../lib/objectives/deferredObjectives/diagnosticFields';
 import type { DeferredObjectiveHorizonInput } from '../../lib/objectives/deferredObjectives/types';
-import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives';
+import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives/horizonPlanner';
 import { resolveDeferredObjectivePowerLimit } from '../../lib/objectives/deferredObjectives/policyHorizon';
 import { CAPACITY_ONLY_HORIZON_LIMIT, powerLimits } from '../helpers/powerLimitSettings';
 import type {

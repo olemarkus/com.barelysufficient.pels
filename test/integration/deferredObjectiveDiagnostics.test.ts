@@ -17,7 +17,6 @@ import {
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
 import {
   buildDeferredObjectiveDiagnostics as buildDeferredObjectiveDiagnosticsRaw,
-  buildDeferredObjectivePolicyHorizon as buildDeferredObjectivePolicyHorizonRaw,
   ELIGIBILITY_ABANDON_GRACE_MS,
   TaskAllocationRoster,
   resolveDeferredObjectiveDeadline,
@@ -26,6 +25,9 @@ import { objectiveRosterFor } from '../utils/objectiveRoster';
 import { reportTaskCompletionDiagnostic } from '../../lib/objectives/deferredObjectives/completionDiagnostic';
 import { priceHorizonFromStore } from '../helpers/priceHorizonFromStore';
 import type { CombinedPriceEntry, CombinedPricesV2 } from '../../lib/price/priceTypes';
+import {
+  buildDeferredObjectivePolicyHorizon as buildDeferredObjectivePolicyHorizonRaw,
+} from '../../lib/objectives/deferredObjectives/policyHorizon';
 import type {
   DeferredObjectivePlannedBucket,
 } from '../../lib/objectives/deferredObjectives';

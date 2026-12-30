@@ -41,7 +41,7 @@ import { withTaskDiagnosticFixture } from '../helpers/taskDiagnosticFixture';
 // The evaluator's later "does the task need this period?" check is not part of these
 // scenarios, so each release below comes from the booking alone.
 import { describe, expect, it } from 'vitest';
-import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives';
+import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives/horizonPlanner';
 import { applyDeferredAdmissionToInput } from '../../lib/objectives/deferredObjectives/admission';
 import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';

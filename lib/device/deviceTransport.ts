@@ -93,8 +93,6 @@ import {
   SnapshotRefreshService,
   SnapshotRefreshState,
   readLiveMeters,
-  readMeterMonthlyPeak,
-  readMeterPhases,
 } from './transport/snapshotRefresh';
 import { DeviceSnapshotReader, createDeviceParseSources } from './transport/deviceSnapshotReader';
 import { createEvCarAssociationControl, RealtimeIngestService } from './transport/transportServices';
@@ -578,13 +576,11 @@ export class DeviceTransport {
         meterDeviceId: string,
         ownerChoice: MainFusePhaseCapabilities | null,
     ): Promise<MeterPhasesRead> {
-        const polledRead = this.snapshotStore.polledMeters.take('phases', meterDeviceId, Date.now());
-        const identify = (device: HomeyDeviceLike) => this.reader.applyDeviceDriverOverride(device);
-        return readMeterPhases(meterDeviceId, ownerChoice, identify, polledRead);
+        return this.reader.readMeterPhases(meterDeviceId, ownerChoice);
     }
     /** The month peak a home's meter reports itself (`readMeterMonthlyPeak`). */
     readMeterMonthlyPeak = (id: string): Promise<MeterMonthlyPeakRead> =>
-        readMeterMonthlyPeak(id, (d) => this.reader.applyDeviceDriverOverride(d), this.snapshotStore.polledMeters);
+        this.reader.readMeterMonthlyPeak(id);
     /**
      * Gross PV production for the flow source's companion poll
      * (`GenerationPollSource`) — a PURE READ that discriminates a missing
