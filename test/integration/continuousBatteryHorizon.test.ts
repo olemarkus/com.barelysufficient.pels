@@ -95,6 +95,7 @@ const sources = ({ history, surplusOnly, onTaskRead, ...overrides }: ScenarioOve
       history ?? {
         read: () => ({ kind: 'insufficient_history' }),
         dayStartAt: (atMs) => Math.floor(atMs / UTC_DAY_MS) * UTC_DAY_MS,
+        dateKeyAt: (atMs) => new Date(atMs).toISOString().slice(0, 10),
       },
       { read: (nowMs, deviceIds) => { onTaskRead?.(); return taskReservations.read(nowMs, deviceIds); } },
       surplusOnly ?? { read: () => new Map() },
@@ -881,6 +882,7 @@ describe('continuous battery horizon projection', () => {
     const unreadable: DeviceHourlyEnergySource = {
       read: (deviceId, nowMs) => (deviceId === 'load0' ? pinnedHistory.read(deviceId, nowMs) : { kind: 'unavailable' }),
       dayStartAt: (atMs) => pinnedHistory.dayStartAt(atMs),
+      dateKeyAt: (atMs) => pinnedHistory.dateKeyAt(atMs),
     };
 
     it.each([

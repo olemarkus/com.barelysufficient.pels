@@ -13,8 +13,6 @@ const HOUR_MS = 60 * 60 * 1000;
 
 type BookedInterval = Pick<DeferredObjectiveCommittedInterval, 'startsAtMs' | 'endsAtMs' | 'coversFromMs'>;
 
-export type StepForBucket = (room: BucketRoom) => DeferredObjectiveStep;
-
 export type NormalizedBucket = {
   id: string;
   sourceBucketId: string;
@@ -32,6 +30,11 @@ export type NormalizedBucket = {
   higherPriorityAdmissionPowerKw: number | undefined;
   room: BucketRoom;
 };
+
+/** What picks a bucket's step: the room it has and the hour it is in. */
+export type StepBucket = Pick<NormalizedBucket, 'startMs' | 'room'>;
+
+export type StepForBucket = (bucket: StepBucket) => DeferredObjectiveStep;
 
 export type BucketAllocationResult = {
   plannedBuckets: DeferredObjectiveAllocatedBucket[];
@@ -92,7 +95,7 @@ export function prepareAllocation(
       for (const bucket of order) {
         if (remainingKWh <= ENERGY_EPSILON_KWH) break;
         // A positive sliver at hour-end still carries an active claim.
-        const capacity = resolveBucketStepCapacityKWh(bucket, stepForBucket(bucket.room), budget);
+        const capacity = resolveBucketStepCapacityKWh(bucket, stepForBucket(bucket), budget);
         const amount = Math.min(remainingKWh, capacity);
         if (amount <= 0) continue;
         planned.set(bucket.id, amount);
@@ -452,7 +455,7 @@ const buildPlannedBuckets = (
   budget: BudgetPolicy,
 ): DeferredObjectiveAllocatedBucket[] => {
   return buckets.map((bucket) => {
-    const step = stepForBucket(bucket.room);
+    const step = stepForBucket(bucket);
     const plannedUsefulEnergyKWh = plannedByBucketId.get(bucket.id) ?? 0;
     return {
       id: bucket.id,

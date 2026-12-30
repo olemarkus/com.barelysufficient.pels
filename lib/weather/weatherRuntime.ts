@@ -1,5 +1,7 @@
 import { getLogger } from '../logging/logger';
+import type { DailyTemperatures } from '../ports/dailyTemperature';
 import type { SettingsPort } from '../ports/homeyRuntime';
+import { resolveDailyTemperatures } from './dailyTemperatures';
 import type { WeatherCollector } from './weatherCollector';
 import { buildWeatherAdvisorSettings } from './weatherSettings';
 
@@ -32,6 +34,11 @@ export class WeatherRuntime {
 
   getCurrentOutdoorTemperatureC(): number | undefined {
     return this.collector?.getCurrentOutdoorTemperatureC();
+  }
+
+  /** `undefined` while nothing collects: a history nobody extends says nothing about the coming days. */
+  readDailyTemperatures(): DailyTemperatures | undefined {
+    return this.collector?.isRunning() ? resolveDailyTemperatures(this.collector.getHistoryStateSnapshot()) : undefined;
   }
 
   requireCollector(): WeatherCollector {

@@ -10,6 +10,7 @@ import {
   type DeferredObjectivePolicyHorizonInputs,
   type DeferredObjectivePolicyHorizonResult,
 } from './policyHorizon';
+import { NO_LOWER_RANKED_POWER } from './lowerRankedPower';
 import type { ScheduledDeferredObjective } from './priorityAllocation';
 import type { DeferredObjectiveEnergyResolution } from './profileEnergyResolution';
 import type { TaskAllocationPreference } from './resolveCommittedHours';
@@ -37,13 +38,16 @@ export function horizonRankReserves(task: ScheduledDeferredObjective, limitLower
   //     device can never be displaced, so its draw must be in the forecast. A
   //     missing device or ladder cannot provide that bound, so its lower task
   //     stays at the minimum-step floor until the producer can resolve it.
-  //  2. the lower-ranked devices' draw is known, or the task may limit them
+  //  2. what the lower-ranked devices normally draw in that hour (their maximum
+  //     step where that is not learned) is known, or the task may limit them
   //     ("May limit lower-priority devices" 'always'). Without the permission the
   //     task does not step up into their room, so a promoted step leaves it to them.
   // The daily budget bounds each bucket's energy, not the step, so "May go over
   // daily budget" plays no part here.
-  const reserve = limitLowerPriority ? 0 : task.lowerRankedPowerKw;
-  return { fullyReserved: task.higherRankedLoadAccountedFor && reserve !== null, lowerRankedReserveKw: reserve ?? 0 };
+  return {
+    fullyReserved: task.higherRankedLoadAccountedFor,
+    lowerRankedReserve: limitLowerPriority ? NO_LOWER_RANKED_POWER : task.lowerRankedPower,
+  };
 }
 
 // Resolve the horizon plan, applying the "exempt from budget" permission when it is set

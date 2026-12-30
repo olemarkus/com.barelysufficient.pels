@@ -384,10 +384,11 @@ the allocator actually applies stacks three caps via `Math.min`:
   fits the bucket's forecast room, less the lower-ranked reserve —
   generous-headroom hours commit at a higher step (e.g. `max`); tight-headroom hours stay
   at the lower step (or `activeSteps[0]` if even the min step exceeds the forecast). A task
-  is fully reserved when every higher-ranked device's draw is in the forecast and every
-  lower-ranked device has a known maximum step, or the task holds "May limit
-  lower-priority devices". Without that permission the promoted step leaves the
-  lower-ranked devices' summed maximum steps to them; the min step never yields to them.
+  is fully reserved when every higher-ranked device's draw is in the forecast. Without
+  "May limit lower-priority devices" the promoted step also leaves the lower-ranked
+  devices what they normally use in that hour, adjusted for outdoor temperature, or their
+  maximum steps where that is not learned (`../managed-load-forecast.md`); an hour where
+  neither is known keeps the min step, and the min step never yields to them.
   The daily budget bounds the bucket's energy (the pacing slice below), not its step, so
   "May go over daily budget" plays no part. For other tasks, buckets without a house-load
   forecast, and single-step devices every bucket stays at `activeSteps[0]`. Bounded by the

@@ -68,6 +68,9 @@ const SEASON_BACKFIT_ROUNDS = 2;
 /** The season term must cut the fit's total absolute error by at least this fraction to be kept. */
 const SEASON_MIN_LOSS_REDUCTION = 0.05;
 
+/** What the fit reads of a day: a weather record, or one device's day paired with the outdoor temperature. */
+export type EnergySignatureDay = Omit<WeatherDailyRecord, 'tempMinC' | 'tempMaxC' | 'tempSampleCount'>;
+
 type FitDay = { tempC: number; kwh: number; season: number };
 
 /** `sortedSlopes`: every pairwise slope in ascending order, for Sen's interval. */
@@ -82,12 +85,12 @@ type RobustLine = { slope: number; intercept: number; sortedSlopes: Float64Array
  * slope-flattening, and on real data it moves the suggestion the WRONG way,
  * because the days a home is held back on are its high-demand days.
  */
-const isMateriallySuppressed = (record: WeatherDailyRecord): boolean => (
+const isMateriallySuppressed = (record: EnergySignatureDay): boolean => (
   record.suppression?.deadlineMissedToBudget === true
 );
 
 type FitSelection = {
-  records: WeatherDailyRecord[];
+  records: EnergySignatureDay[];
   suppressedDaysExcluded: number;
   suppressionFilterRelaxed: boolean;
 };
@@ -99,7 +102,7 @@ type FitSelection = {
  * estimate). Windowing happens after both filters so a flaky stretch never
  * shrinks the sample below the gate.
  */
-function selectFitRecords(records: WeatherDailyRecord[]): FitSelection {
+function selectFitRecords(records: readonly EnergySignatureDay[]): FitSelection {
   // Window on quality days FIRST so the fit's date span stays stable, then drop
   // materially-suppressed days from WITHIN that window — the exclusion count is
   // then exactly the suppressed days inside the window, regardless of where they
@@ -121,14 +124,16 @@ function selectFitRecords(records: WeatherDailyRecord[]): FitSelection {
  * Only unresolved, budget-attributed shortfall enables the more generous
  * quantile. Cumulative historical holds cannot establish that outcome.
  */
-function detectRecentSuppression(records: WeatherDailyRecord[]): boolean {
+function detectRecentSuppression(records: readonly EnergySignatureDay[]): boolean {
   return records
     .filter((record) => isUsableSignatureDay(record))
     .slice(-DRIFT_RECENT_DAYS)
     .some(dayWasBudgetDamaged);
 }
 
-export function fitEnergySignature(records: WeatherDailyRecord[], nowMs: number): EnergySignatureFit | null {
+export function fitEnergySignature(
+  records: readonly EnergySignatureDay[], nowMs: number,
+): EnergySignatureFit | null {
   const selection = selectFitRecords(records);
   if (selection.records.length < MIN_USABLE_DAYS) return null;
   const usable: FitDay[] = selection.records.map((record) => ({
@@ -229,7 +234,7 @@ export function predictDailyKwh(fit: EnergySignatureFit, tempMeanC: number, date
  * settings-UI readout builder so the scatter/coverage decimation and the fit
  * judge days by the same gate.
  */
-export function isUsableSignatureDay(record: WeatherDailyRecord): boolean {
+export function isUsableSignatureDay(record: EnergySignatureDay): boolean {
   return !record.quality.partialTemp
     && !record.quality.missingKwh
     && !record.quality.unreliablePower

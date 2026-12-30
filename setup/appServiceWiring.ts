@@ -175,7 +175,11 @@ export class AppServiceWiring {
 
   constructor(private readonly deps: AppServiceWiringDeps, private readonly gridTariffOwner: GridTariffOwner) {
     const { ctx, homeModeCatalog: catalog } = deps;
-    this.taskEvaluationSource = buildTaskEvaluationSource(ctx, catalog, deps.handles);
+    const deviceHourlyEnergy = deps.powerTrackerHelpers.createDeviceHourlyEnergy(
+      () => ctx.getTimeZone(),
+      { read: () => deps.handles.backgroundCollectors?.weather.readDailyTemperatures() },
+    );
+    this.taskEvaluationSource = buildTaskEvaluationSource(ctx, catalog, deps.handles, deviceHourlyEnergy);
     this.mainHomeScope = buildMainHomeScope(
       deps.ctx, this.taskEvaluationSource, catalog, deps.shutdown, () => this.isMainHomeWideFenced());
     ctx.rebuildOwningHomePlanForDevice = (deviceId, trigger) => (

@@ -76,7 +76,7 @@ describe('device hourly energy', () => {
     };
     const read = resolveDeviceHourlyEnergy(hours, memoizedLocalCalendar('UTC'), NOW);
     if (read.kind !== 'learned_day') throw new Error('Expected a learned day');
-    expect(read.day.meanKWh).toBeCloseTo(24 * 0.5 + 2 * (2 - 0.5) / 11, 12);
+    expect(read.day.expectedKWh(MIDNIGHT)).toBeCloseTo(24 * 0.5 + 2 * (2 - 0.5) / 11, 12);
     expect(read.day.todayKWh).toBe(4);
     // One local hour short of history leaves the day unlearned, the hours still learned.
     delete hours[new Date(MIDNIGHT - 4 * DAY_MS + 5 * HOUR_MS).toISOString()];
@@ -86,6 +86,21 @@ describe('device hourly energy', () => {
     const short = resolveDeviceHourlyEnergy(hours, memoizedLocalCalendar('UTC'), NOW);
     if (short.kind !== 'learned_hours') throw new Error('Expected learned hours only');
     expect(short.hourAt(MIDNIGHT + DAY_MS + 6 * HOUR_MS)).toEqual({ meanKWh: 0.5, observedHours: 10 });
+  });
+
+  it('names the complete local days behind the means, a clock change included', () => {
+    // Oslo left summer time on 25 October: that day has 25 hours.
+    const end = Date.parse('2026-10-27T12:00:00Z');
+    const hours = history(9, () => 1, end);
+    delete hours['2026-10-22T10:00:00.000Z'];
+    const read = resolveDeviceHourlyEnergy(hours, memoizedLocalCalendar('Europe/Oslo'), end);
+    if (read.kind !== 'learned_day') throw new Error('Expected a learned day');
+    // The 18th is cut by the window, the 22nd misses an hour and the 27th is still running.
+    expect(read.meteredDays).toEqual([
+      { dateKey: '2026-10-19', kWh: 24 }, { dateKey: '2026-10-20', kWh: 24 }, { dateKey: '2026-10-21', kWh: 24 },
+      { dateKey: '2026-10-23', kWh: 24 }, { dateKey: '2026-10-24', kWh: 24 }, { dateKey: '2026-10-25', kWh: 25 },
+      { dateKey: '2026-10-26', kWh: 24 },
+    ]);
   });
 
   it('starts a day at local midnight', () => {

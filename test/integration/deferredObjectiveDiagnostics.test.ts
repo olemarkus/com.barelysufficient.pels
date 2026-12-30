@@ -3877,7 +3877,9 @@ describe('buildDeferredObjectiveDiagnostics — planning at the forecast room', 
     houseLoadKWh?: number[];
     devices?: ObjectivePlanDeviceFixture[];
     rescue?: Record<string, string>;
+    deviceHourlyEnergy?: TaskEvaluationFixture['deviceHourlyEnergy'];
   }) => buildDeferredObjectiveDiagnostics({
+    ...(params.deviceHourlyEnergy ? { deviceHourlyEnergy: params.deviceHourlyEnergy } : {}),
     devices: params.devices ?? [charger()],
     settings: objectiveRosterFor(buildSettings({
       deadlineLocalTime: '23:00', targetPercent: 80, ...(params.rescue ? { rescue: params.rescue } : {}),
@@ -3916,6 +3918,18 @@ describe('buildDeferredObjectiveDiagnostics — planning at the forecast room', 
     expect(bookedSteps(reserved).every(([, step]) => step === '10a')).toBe(true);
     const limiting = run({ devices: [charger(), lowerHeater], rescue: { limitLowerPriorityDevices: 'always' } });
     expect(bookedSteps(limiting).every(([, step]) => step === '16a')).toBe(true);
+  });
+
+  it('leaves a lower-ranked device with enough history what it normally uses in each hour', () => {
+    // 13.89 kW before the heater: 5 kW at 20:00 leaves 12 A (8.28 kW), 0.5 kW otherwise leaves 16 A.
+    const hourAt = (atMs: number) => ({ meanKWh: new Date(atMs).getUTCHours() === 20 ? 5 : 0.5, observedHours: 14 });
+    const booked = bookedSteps(run({
+      devices: [charger(), lowerHeater],
+      deviceHourlyEnergy: { read: (id) => (id === 'heater-low'
+        ? { kind: 'learned_hours', hourAt, meteredDays: [] } : { kind: 'insufficient_history' }) },
+    }));
+    expect(booked).toEqual(expect.arrayContaining([[20, '12a'], [21, '16a']]));
+    expect(booked.filter(([hour]) => hour !== 20).every(([, step]) => step === '16a')).toBe(true);
   });
 });
 

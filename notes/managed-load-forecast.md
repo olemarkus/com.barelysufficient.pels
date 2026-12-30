@@ -1,9 +1,12 @@
 # Managed load forecast
 
 Approved design for forecasting the draw of PELS-managed loads over the
-continuous battery plan's horizon. Code: `lib/loadForecast/`, the ports
-`lib/ports/managedLoadForecast.ts`, `lib/ports/deviceHourlyEnergy.ts` and
-`lib/ports/evChargeEnergy.ts`, the history read `lib/power/deviceHourlyEnergy.ts`,
+continuous battery plan's horizon, and for what a Smart task leaves to the
+devices ranked below it. Code: `lib/loadForecast/`, the ports
+`lib/ports/managedLoadForecast.ts`, `lib/ports/deviceHourlyEnergy.ts`,
+`lib/ports/dailyTemperature.ts` and `lib/ports/evChargeEnergy.ts`, the daily
+temperatures `lib/weather/dailyTemperatures.ts`, the Smart task reserve
+`lib/objectives/deferredObjectives/lowerRankedPower.ts`, the history read `lib/power/deviceHourlyEnergy.ts`,
 the surplus-only read `lib/planInput/surplusOnlyLoads.ts`, the EV charge sizing
 `lib/objectives/deferredObjectives/evChargeTowardTarget.ts` (through
 `chargerTargetEvCharge.ts`), and the consumer
@@ -76,8 +79,8 @@ storage nor generation, from the best available source:
    its part after it. A task that hands its device back to normal running, such
    as a charger with no creditable session, governs nothing and is absent.
 2. The device's mean energy for that local hour of the day over its hourly
-   history, when that hour has enough history. A later slice scales it by the
-   weather forecast and the home's energy signature.
+   history, when that hour has enough history, adjusted for outdoor temperature
+   (below).
 3. Otherwise, persistence: the device's accepted current draw, flat.
 
 A thermostat can follow its current mode or an EV can charge to its everyday
@@ -131,6 +134,38 @@ The result for a device changes only when an hour closes, the time zone changes
 or the history is replaced, so it is kept until then: at most one result per
 device. Each one walks at most 32 days of hourly keys, and the local hour of
 each UTC hour is resolved once for all devices.
+
+#### Adjusting the mean for outdoor temperature
+
+A heater's mean over the last month is too low when it turns cold and too high
+when it turns mild. `TemperatureAdjustedHourlyEnergy`
+(`lib/loadForecast/temperatureAdjustedEnergy.ts`) wraps the power owner's
+history and scales each hour's mean by one factor per local day: what the
+device's own energy signature predicts for that day's expected temperature,
+divided by what it predicts on average for the days behind the mean. The scaled
+figure is never negative, and a learned day scales the same way.
+
+- The signature is the home's (`fitEnergySignature`), fitted on the device's
+  complete days (`meteredDays`) and the observed daily means. It has no tuning
+  of its own.
+- The factor is per device, because a home's rooms and tanks answer differently
+  to cold. It is one factor for the whole day: the hourly shape stays the
+  device's own.
+- Only a device that clearly uses more in cold weather is adjusted: the 95 %
+  interval of its slope must lie above zero. A month of days from a tank or a
+  charger nearly always has some slope by chance, and scaling by it would move
+  the forecast for no reason.
+- Every other device, one with fewer complete days than the fit needs, and a day
+  without an expected temperature keep the plain mean. So does every device while Weather insight collects no temperature.
+- A coming day's temperature is the cached forecast. For today, a forecast
+  fetched during the day covers only the hours left, and the samples taken
+  before it stand for the rest. Without a forecast it is the mean of the last
+  week, as for the budget suggestion.
+- Each device is fitted when its history changes, so once an hour. Nothing is
+  persisted.
+
+The battery plan and Smart tasks hold the same instance, so they never expect
+different draw from one device.
 
 #### Energy and room
 
@@ -251,6 +286,33 @@ so a car that never sees surplus is never sized.
 A "Match solar surplus" stepped device and a thermostat with "Use solar
 surplus" keep their history.
 
+## What a Smart task leaves to lower-priority devices
+
+Without "May limit lower-priority devices", a task plans a step above its lowest
+one only where the step leaves the devices ranked below it their power. That
+power is what they normally use in the hour, from the same temperature-adjusted
+history, summed over the devices PELS controls (`resolveLowerRankedPower`):
+
+- A device is never counted above its maximum step.
+- An hour it has too little history in, or a history that cannot be read, counts
+  its maximum step. A reserve must not assume that an unknown device is idle, so
+  this differs from the battery plan's fallback to the measured draw.
+- In the hour containing now it counts at least what it draws already.
+- With neither history nor a known maximum step, the task keeps its lowest step
+  in that hour.
+
+It applies to every metered device below the task, whatever its kind. A device
+ranked above the task is not forecast this way: the task can never displace it,
+so it keeps its booking or its maximum step
+(`notes/deferred-load-objectives/feasibility-floor-vs-climbed-band.md`).
+
+The reserve decides which hours are booked and for how much energy. It gives no
+permission. When the lower-priority devices need more than their normal use and
+the home goes over its limit, live control steps the task's device down first
+where a lower step covers the excess (`steppedCandidates.ts`). At its lowest
+step it keeps its priority over them. The next hourly plan books the energy it
+missed.
+
 ## Slices
 
 1. Ordinary managed draw: `lib/loadForecast/`, the port, persistence behind it,
@@ -258,7 +320,8 @@ surplus" keep their history.
 2. Devices that run only on solar surplus, forecast from the solar forecast.
 3. Thermostat lift-energy learner. Dropped: a thermostat's history already
    carries its typical running on solar surplus.
-4. Weather and energy-signature scaling of the learned means.
+4. Outdoor-temperature scaling of the learned means, by each device's own
+   energy signature.
 5. A per-task option for Smart tasks.
 6. The forecast owns all managed demand, Smart task bookings included, and the
    battery horizon shares each hour's solar among the surplus takers, each
@@ -266,10 +329,10 @@ surplus" keep their history.
 
 ## What is implemented
 
-Slices 1, 2 and 6. `ManagedLoadForecaster` in
+Slices 1, 2, 4 and 6, and the Smart task reserve. `ManagedLoadForecaster` in
 `lib/loadForecast/managedLoadForecast.ts` reads `TaskReservationSource` once per
 horizon read, runs the ladder over `DeviceHourlyEnergyHistory` in
-`lib/power/deviceHourlyEnergy.ts`, and names the surplus takers
+`lib/power/deviceHourlyEnergy.ts` through `TemperatureAdjustedHourlyEnergy`, and names the surplus takers
 (`lib/loadForecast/surplusTaker.ts`). Where a device's history is too short, the
 ladder keeps its standing draw. `TaskReservationsRead` carries each governed
 device's task deadline and names the device of each booking. The read returns

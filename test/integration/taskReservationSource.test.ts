@@ -383,6 +383,7 @@ describe('objective-owned battery task reservations', () => {
       getPrioritiesForDevices: () => ({ getPriority: () => 1 }),
       managedLoad: new ManagedLoadForecaster({
         read: () => ({ kind: 'insufficient_history' }), dayStartAt: (atMs) => atMs - (atMs % (24 * 3_600_000)),
+        dateKeyAt: (atMs) => new Date(atMs).toISOString().slice(0, 10),
       }, tasks, { read: () => new Map() }),
       solarScope: { mainDevices: () => [], allDevices: () => [] },
       getBackgroundForecast: () => ({ meanKWh: 0.5, positiveErrorKWh: 0 }),

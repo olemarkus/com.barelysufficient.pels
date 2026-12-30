@@ -5,6 +5,7 @@ import {
   normalizeHorizonBuckets,
   type BucketAllocationResult,
   type NormalizedBucket,
+  type StepBucket,
   type StepForBucket,
 } from './bucketAllocation';
 import {
@@ -17,7 +18,6 @@ import {
 import { bookContinuousHeating } from './continuousHeating';
 import { finalizeHorizonPlan, needsEveryHour } from './currentHourClaim';
 import type {
-  BucketRoom,
   ContinuousHeating,
   DeferredObjectiveCurrentBucketPlan,
   DeferredObjectiveHorizonInput,
@@ -92,7 +92,7 @@ export const planDeferredObjectiveHorizon = (
 
   const policy = allocationPolicy(input.objective);
   const allocate = prepareAllocation(buckets, input.commitment, policy, energyNeededKWh);
-  const floor: StepForBucket = (room) => resolveStepForBucket(room, activeSteps, input.objective, input.powerLimit);
+  const floor: StepForBucket = (bucket) => resolveStepForBucket(bucket, activeSteps, input.objective, input.powerLimit);
   const allocation = allocate(floor);
   const feasibility = resolveFeasibility(allocation, activeSteps, buckets, floor, allocate);
   const status = resolveStatus(allocation, feasibility, varianceMarginKWh);
@@ -127,14 +127,16 @@ export const planDeferredObjectiveHorizon = (
 // Every other draw must be accounted for before promising more than the floor.
 // A home without a power limit can commit its top rung even without a forecast.
 export const resolveStepForBucket = (
-  room: BucketRoom,
+  bucket: StepBucket,
   activeSteps: NonEmptyObjectiveSteps,
-  objective: Pick<DeferredObjectiveHorizonInput['objective'], 'fullyReserved' | 'lowerRankedReserveKw'>,
+  objective: Pick<DeferredObjectiveHorizonInput['objective'], 'fullyReserved' | 'lowerRankedReserve'>,
   powerLimit: DeferredObjectivePowerLimit,
 ): DeferredObjectiveStep => {
   if (!objective.fullyReserved || activeSteps.length === 1) return activeSteps[0];
+  const reserveKw = objective.lowerRankedReserve(bucket.startMs);
+  if (reserveKw === null) return activeSteps[0];
   if (powerLimit.kind === 'unlimited') return topObjectiveStep(activeSteps);
-  return resolveHighestStepWithinHeadroom(activeSteps, room, activeSteps[0], objective.lowerRankedReserveKw);
+  return resolveHighestStepWithinHeadroom(activeSteps, bucket.room, activeSteps[0], reserveKw);
 };
 
 type Feasibility = 'floor' | 'climb' | 'budget_only' | 'budget_contributes' | 'insufficient';
@@ -148,8 +150,8 @@ const resolveFeasibility = (
 ): Feasibility => {
   if (allocation.unplannedUsefulEnergyKWh <= ENERGY_EPSILON_KWH) return 'floor';
   const top = topObjectiveStep(steps);
-  const climb: StepForBucket = (room) => resolveHighestStepWithinHeadroom(steps, room, top);
-  const canClimb = buckets.some(({ room }) => climb(room).usefulPowerKw > floor(room).usefulPowerKw);
+  const climb: StepForBucket = ({ room }) => resolveHighestStepWithinHeadroom(steps, room, top);
+  const canClimb = buckets.some((bucket) => climb(bucket).usefulPowerKw > floor(bucket).usefulPowerKw);
   const capped = canClimb ? allocate(climb) : allocation;
   if (capped.unplannedUsefulEnergyKWh <= ENERGY_EPSILON_KWH) return 'climb';
 

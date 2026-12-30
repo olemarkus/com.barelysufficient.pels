@@ -127,7 +127,7 @@ describe('joint device allocation', () => {
     const ordinary: DeferredObjectiveHorizonInput = {
       nowMs: 0, powerLimit: { kind: 'unlimited' }, steps: [stage], commitment: { kind: 'uncommitted' },
       objective: {
-        id: 'device', kind: 'energy', enforcement: 'soft', fullyReserved: true, lowerRankedReserveKw: 0,
+        id: 'device', kind: 'energy', enforcement: 'soft', fullyReserved: true, lowerRankedReserve: () => 0,
         continuousHeating: 'off',
         deadlineAtMs: HOUR, deadlineMarginMs: 0, energyNeededKWh: 1,
       },
@@ -156,7 +156,7 @@ describe('joint device allocation', () => {
     const ordinary: DeferredObjectiveHorizonInput = {
       nowMs: 0, powerLimit: { kind: 'unlimited' }, steps: [stage], commitment: { kind: 'uncommitted' },
       objective: {
-        id: 'device', kind: 'temperature', enforcement: 'soft', fullyReserved: true, lowerRankedReserveKw: 0,
+        id: 'device', kind: 'temperature', enforcement: 'soft', fullyReserved: true, lowerRankedReserve: () => 0,
         continuousHeating: 'off',
         deadlineAtMs: HOUR, deadlineMarginMs: 0, energyNeededKWh: 8,
       },

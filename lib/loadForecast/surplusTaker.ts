@@ -87,7 +87,7 @@ export class ForecastSurplusTaker implements SurplusTaker {
         const nextDayStartMs = calendar.dayStartAt(dayStartMs + NEXT_DAY_PROBE_MS);
         const bookedKWh = reservationEnergy(device.bookings, Math.max(dayStartMs, hourStartMs), nextDayStartMs);
         const drawnKWh = dayStartMs === todayStartMs ? day.todayKWh + thisHourKWh : 0;
-        return Math.max(0, day.meanKWh - drawnKWh - bookedKWh);
+        return Math.max(0, day.expectedKWh(dayStartMs) - drawnKWh - bookedKWh);
       },
     };
   }
