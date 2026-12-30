@@ -165,6 +165,28 @@ export const describeHomeyDeviceForSupport = (device: HomeyDeviceLike): SupportR
 /** The most devices one report lists, far more than a home has; it says how many it left out. */
 export const SUPPORT_REPORT_MAX_HOMEY_DEVICES = 500;
 
+const isReportedCar = (device: HomeyDeviceLike): boolean => (
+  isEvCarDeviceClass(getDeviceAdapter(device).identity(device))
+);
+
+// Car apps name these readings differently, so they are picked by what the id says.
+const CAR_CHARGING_READING = /charg|plug|connect|^measure_battery$/i;
+
+/** What a car's app itself says about its cable, charging and battery level, before PELS reads any of it. */
+const describeCarReadings = (device: HomeyDeviceLike): { [id: string]: SupportReportValue } => {
+  const entries = isUnknownRecord(device.capabilitiesObj) ? device.capabilitiesObj : {};
+  return Object.fromEntries(readCapabilityIds(device).filter((id) => CAR_CHARGING_READING.test(id))
+    .slice(0, MAX_ENTRIES).map((id) => {
+      const entry = entries[id];
+      if (!isUnknownRecord(entry)) return [id, null];
+      const lastUpdatedMs = toCapabilityTimestampMs(entry.lastUpdated);
+      return [id, {
+        value: toReportValue(entry.value),
+        ...(lastUpdatedMs === undefined ? {} : { lastUpdatedMs }),
+      }];
+    }));
+};
+
 const describeRosterDevice = (device: HomeyDeviceLike) => ({
   id: device.id,
   name: toReportValue(device.name),
@@ -176,6 +198,7 @@ const describeRosterDevice = (device: HomeyDeviceLike) => ({
   ...(device.capabilities.includes('target_temperature') ? {
     targetTemperature: describeCapability(device.capabilitiesObj.target_temperature, 'target_temperature'),
   } : {}),
+  ...(isReportedCar(device) ? { carReadings: describeCarReadings(device) } : {}),
   ...describeFirmware(device),
 });
 
@@ -196,7 +219,7 @@ async function projectHomeyDeviceInventory(
     if (!identities.has(device.id)) identities.set(device.id, {
       name: device.name, ownerUri: device.ownerUri,
       isCharger: resolveDeviceClassKey(device) === 'evcharger',
-      isCar: isEvCarDeviceClass(getDeviceAdapter(device).identity(device)),
+      isCar: isReportedCar(device),
     });
     const scope = resolveChargingCurrentAdapter(device)?.scope;
     if (scope?.kind === 'installation') installationByDeviceId.set(device.id, scope.installationId);
