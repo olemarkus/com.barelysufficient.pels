@@ -6,7 +6,7 @@
     "en": "Allow [[device]]'s smart task to [[property]] [[when]]"
   },
   "hint": {
-    "en": "Choose when the task can go over today's budget, limit lower-priority devices, or hold power for an earlier start."
+    "en": "Choose when the task can go over today's budget, limit lower-priority devices, or hold power for an earlier start. Holding power leaves running devices on. The choice applies on the next plan refresh and stays until changed or the task is cleared."
   },
   "args": [
     {
