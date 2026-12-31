@@ -22,38 +22,45 @@ type HomeyApiDevice = {
 
 export { createSelectOption } from './materialSelectOption.ts';
 
-let storedDevices: StoredDevice[] = [];
-let clearing = false;
+/** Undefined until the list has loaded. */
+let storedDevices: StoredDevice[] | undefined;
+/** A clear, or the read that asks which devices are missing, is running. */
+let busy = false;
+/** What a second tap on the bulk button clears: the missing devices its confirmation counted. */
+let missingToClear: string[] | undefined;
 
-const missingDevices = (): StoredDevice[] => storedDevices.filter(({ presence }) => presence.state === 'missing');
+const missingDeviceIds = (devices: StoredDevice[]): string[] => devices
+  .filter(({ presence }) => presence.state === 'missing').map(({ deviceId }) => deviceId);
 
-const renderStoredDevices = (devices: StoredDevice[]) => {
-  storedDevices = devices;
-  if (advancedDeviceSelect) {
-    const selected = devices.some(({ deviceId }) => deviceId === advancedDeviceSelect.value)
-      ? advancedDeviceSelect.value : '';
-    const options = devices
-      .map((device) => ({ id: device.deviceId, label: storedDeviceLabel(device) }))
-      .sort((left, right) => left.label.localeCompare(right.label));
-    advancedDeviceSelect.replaceChildren(
-      createSelectOption('', devices.length ? 'Select a device' : 'No device data stored', selected === ''),
-      ...options.map(({ id, label }) => createSelectOption(id, label, id === selected)),
-    );
-    advancedDeviceSelect.value = selected;
-  }
+const renderDevicePlaceholder = (text: string) => {
+  advancedDeviceSelect.replaceChildren(createSelectOption('', text, true));
+  advancedDeviceSelect.value = '';
   renderClearControls();
 };
 
-/** Read from the runtime, which knows what it holds, each time the page opens and after a clear. */
+const renderStoredDevices = (devices: StoredDevice[]) => {
+  storedDevices = devices;
+  const selected = devices.some(({ deviceId }) => deviceId === advancedDeviceSelect.value)
+    ? advancedDeviceSelect.value : '';
+  const options = devices
+    .map((device) => ({ id: device.deviceId, label: storedDeviceLabel(device) }))
+    .sort((left, right) => left.label.localeCompare(right.label));
+  advancedDeviceSelect.replaceChildren(
+    createSelectOption('', devices.length ? 'Select a device' : 'No device data stored', selected === ''),
+    ...options.map(({ id, label }) => createSelectOption(id, label, id === selected)),
+  );
+  advancedDeviceSelect.value = selected;
+  renderClearControls();
+};
+
+/** Read from the runtime, which knows what it holds, each time the page opens. */
 const refreshStoredDevices = async (): Promise<void> => {
   if (!advancedDeviceSelect) return;
+  if (!storedDevices) renderDevicePlaceholder('Loading devices…');
   try {
     renderStoredDevices(await readStoredDevices());
   } catch (error) {
-    if (storedDevices.length === 0) {
-      advancedDeviceSelect.replaceChildren(createSelectOption('', 'Could not load devices', true));
-      renderClearControls();
-    }
+    if (!storedDevices) renderDevicePlaceholder('Could not load devices. Reopen this page to try again.');
     throw error;
   }
 };
@@ -85,22 +92,24 @@ const renderApiDeviceOptions = (devices: HomeyApiDevice[]) => {
     });
 };
 
-const getMissingButtonLabel = (count: number) => (
-  count > 0 ? `Clear devices not in Homey (${count})` : 'Clear devices not in Homey'
+const getMissingButtonLabel = () => (
+  storedDevices
+    ? `Clear devices not in Homey (${missingDeviceIds(storedDevices).length})`
+    : 'Clear devices not in Homey'
 );
 
 const renderClearControls = () => {
-  if (advancedDeviceSelect) advancedDeviceSelect.disabled = clearing || storedDevices.length === 0;
-  if (advancedDeviceClearButton) {
-    advancedDeviceClearButton.disabled = clearing || storedDevices.length === 0;
-  }
-  const missing = missingDevices().length;
-  if (advancedDeviceClearMissingButton) {
-    advancedDeviceClearMissingButton.disabled = clearing || missing === 0;
-    if (!clearing && !advancedDeviceClearMissingButton.classList.contains('confirming')) {
-      advancedDeviceClearMissingButton.textContent = getMissingButtonLabel(missing);
-    }
-  }
+  const devices = storedDevices ?? [];
+  advancedDeviceSelect.disabled = busy || devices.length === 0;
+  advancedDeviceClearButton.disabled = busy || devices.length === 0;
+  advancedDeviceClearMissingButton.disabled = busy || missingDeviceIds(devices).length === 0;
+  if (!busy && !missingToClear) advancedDeviceClearMissingButton.textContent = getMissingButtonLabel();
+};
+
+const setClearButtonBusy = (button: typeof advancedDeviceClearButton, isBusy: boolean) => {
+  busy = isBusy;
+  button.classList.toggle('is-busy', isBusy);
+  renderClearControls();
 };
 
 const setApiDeviceButtonsBusy = (busy: boolean) => {
@@ -171,18 +180,20 @@ const requestClearConfirmation = () => {
 
 const resetClearMissingConfirmation = () => {
   if (!advancedDeviceClearMissingButton) return;
+  missingToClear = undefined;
   advancedDeviceClearMissingButton.classList.remove('confirming');
-  advancedDeviceClearMissingButton.textContent = getMissingButtonLabel(missingDevices().length);
+  advancedDeviceClearMissingButton.textContent = getMissingButtonLabel();
   if (missingConfirmTimeout) {
     clearTimeout(missingConfirmTimeout);
     missingConfirmTimeout = null;
   }
 };
 
-const requestClearMissingConfirmation = (count: number) => {
+const requestClearMissingConfirmation = (deviceIds: string[]) => {
   if (!advancedDeviceClearMissingButton) return;
+  missingToClear = deviceIds;
   advancedDeviceClearMissingButton.classList.add('confirming');
-  advancedDeviceClearMissingButton.textContent = `Tap again to clear ${count}`;
+  advancedDeviceClearMissingButton.textContent = `Tap again to clear ${deviceIds.length}`;
   if (missingConfirmTimeout) clearTimeout(missingConfirmTimeout);
   missingConfirmTimeout = setTimeout(() => {
     resetClearMissingConfirmation();
@@ -208,48 +219,62 @@ const registerConfirmCleanup = () => {
   }
 };
 
-type ClearRun = {
-  button: typeof advancedDeviceClearButton;
-  resetButton: () => void;
-  deviceIds: string[];
-  done: string;
-  failed: string;
+const logAndShowError = async (message: string, error: unknown) => {
+  await logSettingsError(message, error, 'advancedDeviceCleanup');
+  await showToastError(error, message);
 };
 
-const runClear = async (run: ClearRun, reload: () => Promise<void>) => {
-  const { button, resetButton, deviceIds, done, failed } = run;
-  clearing = true;
-  button.classList.add('is-busy');
-  button.textContent = 'Clearing...';
-  renderClearControls();
+/** Also after a failure: what could be cleared is gone. Nothing waits for it, so an unanswered read blocks nothing. */
+const readAgainAfterClear = (read: () => Promise<void>) => {
+  void read().catch((error: unknown) => (
+    logSettingsError('Failed to read the settings again after clearing device data', error, 'advancedDeviceCleanup')
+  ));
+};
+
+/** Rejects when not everything was cleared. The button is ready again once this settles. */
+const runClear = async (
+  button: typeof advancedDeviceClearButton, deviceIds: string[], reload: () => Promise<void>,
+): Promise<void> => {
+  setClearButtonBusy(button, true);
+  button.replaceChildren('Clearing…');
   try {
-    let failure: unknown = null;
-    await clearDeviceData(deviceIds).catch((error: unknown) => { failure = error; });
-    // Read again after a failure too: what could be cleared is gone.
-    await Promise.all([reload(), refreshStoredDevices()]).catch((error: unknown) => (
-      logSettingsError('Failed to read the settings again after clearing device data', error, 'advancedDeviceCleanup')
-    ));
-    if (failure === null) {
-      await showToast(done, 'ok');
-      return;
-    }
-    await logSettingsError(failed, failure, 'advancedDeviceCleanup');
-    await showToastError(failure, failed);
+    renderStoredDevices(await clearDeviceData(deviceIds));
+  } catch (error) {
+    readAgainAfterClear(refreshStoredDevices);
+    throw error;
   } finally {
-    clearing = false;
-    button.classList.remove('is-busy');
-    resetButton();
-    renderClearControls();
+    setClearButtonBusy(button, false);
+    resetClearConfirmation();
+    resetClearMissingConfirmation();
+    readAgainAfterClear(reload);
   }
+};
+
+const confirmClearMissing = async () => {
+  setClearButtonBusy(advancedDeviceClearMissingButton, true);
+  try {
+    renderStoredDevices(await readStoredDevices());
+  } catch (error) {
+    setClearButtonBusy(advancedDeviceClearMissingButton, false);
+    await logAndShowError('Could not check which devices are missing.', error);
+    return;
+  }
+  setClearButtonBusy(advancedDeviceClearMissingButton, false);
+  const deviceIds = missingDeviceIds(storedDevices ?? []);
+  if (deviceIds.length === 0) {
+    await showToast('No devices are missing from Homey any more.', 'ok');
+    return;
+  }
+  requestClearMissingConfirmation(deviceIds);
 };
 
 /** `reload` reads the page's own copies of the settings again once a clear has changed them. */
 export const initAdvancedDeviceCleanupHandlers = (reload: () => Promise<void>) => {
-  if (!advancedDeviceClearButton || !advancedDeviceSelect) return;
+  if (!advancedDeviceClearButton || !advancedDeviceSelect || !advancedDeviceClearMissingButton) return;
   registerConfirmCleanup();
 
   advancedDeviceClearButton.addEventListener('click', async () => {
-    const device = storedDevices.find(({ deviceId }) => deviceId === advancedDeviceSelect.value);
+    const device = storedDevices?.find(({ deviceId }) => deviceId === advancedDeviceSelect.value);
     if (!device) {
       await showToast('Select a device first.', 'warn');
       return;
@@ -259,32 +284,31 @@ export const initAdvancedDeviceCleanupHandlers = (reload: () => Promise<void>) =
       return;
     }
     resetClearConfirmation();
-    await runClear({
-      button: advancedDeviceClearButton,
-      resetButton: resetClearConfirmation,
-      deviceIds: [device.deviceId],
-      done: `Cleared PELS data for ${
-        device.name === undefined ? `device ${device.deviceId}` : formatDisplayDeviceName(device.name)}.`,
-      failed: 'Failed to clear device data.',
-    }, reload);
+    try {
+      await runClear(advancedDeviceClearButton, [device.deviceId], reload);
+    } catch (error) {
+      await logAndShowError('Failed to clear device data.', error);
+      return;
+    }
+    await showToast(`Cleared PELS data for ${
+      device.name === undefined ? `device ${device.deviceId}` : formatDisplayDeviceName(device.name)}.`, 'ok');
   });
   advancedDeviceSelect.addEventListener('change', resetClearConfirmation);
 
-  advancedDeviceClearMissingButton?.addEventListener('click', async () => {
-    const deviceIds = missingDevices().map(({ deviceId }) => deviceId);
-    if (deviceIds.length === 0) return;
-    if (!advancedDeviceClearMissingButton.classList.contains('confirming')) {
-      requestClearMissingConfirmation(deviceIds.length);
+  advancedDeviceClearMissingButton.addEventListener('click', async () => {
+    const deviceIds = missingToClear;
+    if (!deviceIds) {
+      await confirmClearMissing();
       return;
     }
     resetClearMissingConfirmation();
-    await runClear({
-      button: advancedDeviceClearMissingButton,
-      resetButton: resetClearMissingConfirmation,
-      deviceIds,
-      done: `Cleared ${deviceIds.length} device${deviceIds.length === 1 ? '' : 's'} not in Homey.`,
-      failed: 'Failed to clear devices not in Homey.',
-    }, reload);
+    try {
+      await runClear(advancedDeviceClearMissingButton, deviceIds, reload);
+    } catch (error) {
+      await logAndShowError('Failed to clear devices not in Homey.', error);
+      return;
+    }
+    await showToast(`Cleared ${deviceIds.length} device${deviceIds.length === 1 ? '' : 's'} not in Homey.`, 'ok');
   });
 };
 

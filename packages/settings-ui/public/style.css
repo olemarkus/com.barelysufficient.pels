@@ -5682,14 +5682,14 @@ details[open] > summary .disclosure-chevron {
   padding-inline: var(--spacing-4);
 }
 
-/* Two-step discard confirm on the Budget header toggle: the armed state
-   ("Tap again to discard") carries the warning tone so it reads as a
+/* An outlined button asking for its second tap ("Tap again to discard", "Tap
+   again to confirm"): the armed state carries the warning tone so it reads as a
    destructive choice. Label colour reaches the shadow-DOM text via the
    `--md-outlined-button-*` custom properties, not the host `color`. The
    state-pair tokens (`--color-state-warning-text` / `-border`) match the
    warning-tinted `.dry-run-banner__action` banner action (a text button) and
    carry the per-theme contrast the bare `--warning` amber lacks. */
-#budget-redesign-mode-toggle.confirming {
+md-outlined-button.confirming {
   --md-outlined-button-label-text-color: var(--color-state-warning-text);
   --md-outlined-button-hover-label-text-color: var(--color-state-warning-text);
   --md-outlined-button-pressed-label-text-color: var(--color-state-warning-text);

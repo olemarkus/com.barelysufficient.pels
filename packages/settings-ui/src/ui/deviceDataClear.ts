@@ -33,25 +33,41 @@ const formatDay = (atMs: number): string => new Intl.DateTimeFormat('en-GB', {
 }).format(new Date(atMs));
 
 export const storedDeviceLabel = ({ deviceId, name, presence }: StoredDevice): string => {
-  if (name === undefined) return `Unknown device (${deviceId})`;
-  const label = formatDisplayDeviceName(name);
+  const label = name === undefined ? `Unknown device (${deviceId})` : formatDisplayDeviceName(name);
   if (presence.state === 'listed') return label;
   return presence.sinceMs === undefined
     ? `${label}, not in Homey` : `${label}, not in Homey since ${formatDay(presence.sinceMs)}`;
 };
 
-/** Resolves once the runtime has cleared everything it holds for the devices. */
-export const clearDeviceData = async (deviceIds: string[]): Promise<void> => {
-  const request: DeviceDataClearRequest = { id: createRequestId(), deviceIds };
-  await setSetting(DEVICE_DATA_CLEAR_REQUEST, request);
-  const deadline = Date.now() + CLEAR_WAIT_MS;
+/** The devices still held once the runtime is done with the request, or undefined past the deadline. */
+const waitForClear = async (requestId: string, deadline: number): Promise<StoredDevice[] | undefined> => {
   while (Date.now() < deadline) {
-    const { clear } = await readStoredDeviceData();
-    if (clear.state !== 'idle' && clear.requestId === request.id) {
-      if (clear.state === 'done') return;
-      if (clear.state === 'failed') throw new Error('PELS could not clear everything. Try again.');
+    // A read that fails says nothing about the clear: ask again.
+    const read = await readStoredDeviceData().catch(() => undefined);
+    if (read && read.clear.state !== 'idle' && read.clear.requestId === requestId) {
+      if (read.clear.state === 'done') return read.devices;
+      if (read.clear.state === 'failed') throw new Error('PELS could not clear everything. Try again.');
     }
     await sleep(POLL_INTERVAL_MS);
+  }
+  return undefined;
+};
+
+/** Resolves with the devices still held once the runtime has cleared everything it holds for these. */
+export const clearDeviceData = async (deviceIds: string[]): Promise<StoredDevice[]> => {
+  const request: DeviceDataClearRequest = { id: createRequestId(), deviceIds };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Ends the wait even when Homey never answers a call.
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), CLEAR_WAIT_MS);
+  });
+  const deadline = Date.now() + CLEAR_WAIT_MS;
+  try {
+    const cleared = setSetting(DEVICE_DATA_CLEAR_REQUEST, request).then(() => waitForClear(request.id, deadline));
+    const devices = await Promise.race([cleared, timeout]);
+    if (devices) return devices;
+  } finally {
+    clearTimeout(timer);
   }
   throw new Error('PELS has not confirmed the clearing yet. Reopen this page to check the device list.');
 };
