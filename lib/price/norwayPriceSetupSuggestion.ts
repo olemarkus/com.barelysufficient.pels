@@ -36,7 +36,7 @@ const LOOKUP_TIMEOUT_MS = 8000;
 const NVE_GRID_COMPANY_URL = 'https://kart.nve.no/enterprise/rest/services/Nettanlegg4/MapServer/6/query';
 
 // Kartverket's municipality lookup: the county a point is in, by the number
-// PELS stores and NVE's tariff API takes.
+// PELS stores.
 const KARTVERKET_POINT_URL = 'https://api.kartverket.no/kommuneinfo/v1/punkt';
 
 const HOMEY_ENERGY_ZONE_PATH = 'manager/energy/price/electricity/dynamic/zone';

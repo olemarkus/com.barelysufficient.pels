@@ -172,10 +172,10 @@ const main = async () => {
 
   // Several files under one company's GLNs are regional tariffs (as Area
   // Nett had until 2027). The company PELS holds cannot say which applies, so
-  // it is left out and priced from NVE.
+  // it is left out, and `check:grid-tariffs` reports it.
   for (const [orgnr, orgnrFiles] of Object.entries(filesByOrgnr)) {
     if (orgnrFiles.length < 2) continue;
-    console.warn(`! ${orgnr}: ${orgnrFiles.join(', ')} share its GLN; left to NVE`);
+    console.warn(`! ${orgnr}: ${orgnrFiles.join(', ')} share its GLN; left out`);
     delete byOrgnr[orgnr];
   }
 

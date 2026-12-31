@@ -60,8 +60,8 @@ describe('grid tariff per local day', () => {
 });
 
 describe('Enova fee', () => {
-  it('reproduces BKK\'s published Norgespris price from NVE\'s tariff, Enova counted once', () => {
-    // NVE serves BKK at 29.77/11.50 øre ex VAT, Enova included (BKK price list, 2026):
+  it('reproduces BKK\'s published Norgespris price from its stored tariff, Enova counted once', () => {
+    // BKK's rate is 29.77/11.50 øre ex VAT, Enova included (BKK price list, 2026):
     // (11.50 + 7.13) × 1.25 + Norgespris 50 = 73.29 at night, 96.13 by day.
     const prices = buildCombinedHourlyPricesNorway({
       spotPrices: [spotAt('2026-10-26T01:00:00Z'), spotAt('2026-10-26T09:00:00Z')],

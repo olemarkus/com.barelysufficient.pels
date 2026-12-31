@@ -4,6 +4,7 @@ import {
   GRID_TARIFF_SOURCE_FALLBACK,
   gridTariffDatesOf,
   isGridTariffFallbackData,
+  type CachedGridTariffEntry,
   type GridTariffEntryWithSource,
 } from './gridTariffUtils';
 import type {
@@ -169,7 +170,7 @@ export type GridTariffFallbackOutcome =
   | { kind: 'clearStaleFallback' }
   | { kind: 'noData' };
 
-// Decides what to do once every live attempt has failed, given `entries`: the
+// Decides what to do once the live fetch has failed, given `entries`: the
 // rows the saved Fri Nettleie file prices today and tomorrow on, if any.
 //  - real cached data covers today, or there are no entries → keep serving it.
 //    A real cache from an earlier day yields to the entries, which price each
@@ -177,7 +178,7 @@ export type GridTariffFallbackOutcome =
 //    otherwise price every later day on the last cached day while the source
 //    stays down;
 //  - fallback entries already cached match → keep them (no redundant cache
-//    write while the sources stay down);
+//    write while the source stays down);
 //  - entries that differ → store them;
 //  - fallback data is cached but there are no entries now → on a forced
 //    refresh, which a change of grid company starts, clear it so we never
@@ -185,7 +186,7 @@ export type GridTariffFallbackOutcome =
 //    replaces it, rather than leave prices without a grid tariff;
 //  - nothing cached and no entries → nothing to serve.
 export const resolveGridTariffFallback = (
-  existingData: Array<{ dateKey?: string; datoId?: string; source?: unknown }> | null,
+  existingData: CachedGridTariffEntry[] | null,
   entries: GridTariffEntryWithSource[] | null,
   date: Date,
   timeZone: string,
