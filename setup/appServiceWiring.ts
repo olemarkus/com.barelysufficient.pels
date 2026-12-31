@@ -104,7 +104,7 @@ const usesProductionStartupOrder = (): boolean => (
 // chargers, beside the other userdata stores.
 export { buildHomeRuntimeReadPort, createEvLearningStoresForApp, createLastControlledStoreForApp };
 export type { HomeRuntimeRegistry };
-export { createAlertsTimeline } from './appInit';
+export { createAlertsTimeline, createDeviceDataForApp } from './appInit';
 
 /** Detaches the membership recompute triggers: refresh subscription + zone-tree-commit callback. */
 const MEMBERSHIP_TEARDOWN_KEY = 'homeMembership';
