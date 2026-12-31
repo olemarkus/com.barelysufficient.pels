@@ -15,6 +15,7 @@ import {
   type ContextualDeferredObjective, type CoordinatedDeferredObjective,
   type OrderedDeferredObjective,
 } from './priorityAllocation';
+import { DevicePowerReserves } from './devicePowerReserve';
 import { resolveLowerRankedPower } from './lowerRankedPower';
 import {
   buildObjectiveDeviceExclusionPredicate,
@@ -137,7 +138,8 @@ export function buildDeferredObjectiveTaskResults(
   const serveLiveRelease = lane.kind === 'serving';
   let higherTaskBootstrapped = false;
   const knownLoadHigherDeviceIds = new Set<string>();
-  const higherLoad = new HigherRankedLoad(deviceById);
+  const reserves = new DevicePowerReserves(deviceById, readers.deviceHourlyEnergy, nowMs);
+  const higherLoad = new HigherRankedLoad(reserves);
   // Every device goes through this one evaluation; only `planDeviceGoals` tells one goal from several.
   const evaluate = (
     task: CoordinatedDeferredObjective, taskIndex: number, isCandidate: boolean,
@@ -170,7 +172,7 @@ export function buildDeferredObjectiveTaskResults(
   const coordinate = (orderedTask: ContextualDeferredObjective) => ({
     ...orderedTask,
     ...higherLoad.advance(orderedTask, knownLoadHigherDeviceIds),
-    lowerRankedPower: resolveLowerRankedPower(orderedTask, deviceById, readers.deviceHourlyEnergy, nowMs),
+    lowerRankedPower: resolveLowerRankedPower(orderedTask, reserves),
     rescuePermissions: taskPermissionsForObjective(orderedTask.objective),
     continuousHeating: resolveContinuousHeating(orderedTask, orderedTask.objective, readers),
   });

@@ -386,7 +386,7 @@ the allocator actually applies stacks three caps via `Math.min`:
   at the lower step (or `activeSteps[0]` if even the min step exceeds the forecast). A task
   is fully reserved when every higher-ranked device's draw is in the forecast. Without
   "May limit lower-priority devices" the promoted step also leaves the lower-ranked
-  devices what they normally use in that hour, adjusted for outdoor temperature, or their
+  devices the most they have used in that hour, adjusted for outdoor temperature, or their
   maximum steps where that is not learned (`../managed-load-forecast.md`); an hour where
   neither is known keeps the min step, and the min step never yields to them.
   The daily budget bounds the bucket's energy (the pacing slice below), not its step, so
@@ -408,14 +408,15 @@ the allocator actually applies stacks three caps via `Math.min`:
   with no ceiling is `unbounded`. The ceiling uses the capacity limit less its
   safety margin, or the grid import target when lower or when Capacity limit is off.
   Higher-priority admission power combines timed step-power bookings of
-  governing higher-priority tasks with the maximum known steps of higher-ranked devices
-  outside task control. A task with no work left (target reached, or a car at its reported limit) contributes no
-  booking. A user task still governs its device, so it is not reserved at its maximum step
-  either; a finished preparation leaves its heater to its mode, which is reserved at that maximum. A
+  governing higher-priority tasks with the hourly reserves of higher-ranked devices outside
+  task control: the most each has used in that hour, or its maximum step where that is not
+  learned (`../managed-load-forecast.md`). A task with no work left (target reached, or a car at its reported limit) contributes no
+  booking. A user task still governs its device, so it has no such reserve
+  either; a finished preparation leaves its heater to its mode, which has one. A
   task accepted near its target contributes only its booked top-ups, at their booked power.
   A task governs from its first plan to its deadline (`resolveTaskPriorityHold`, for single
   and grouped goals alike). A task that no longer governs its device (inactive, or past its
-  deadline) is reserved at its device's maximum step instead of its settled bookings, never both; only a device with no known maximum keeps
+  deadline) has its device's hourly reserve instead of its settled bookings, never both; only a device with no known maximum keeps
   its bookings. A device without a ladder is bounded at the larger of its live draw and
   its expected power. A device whose task has confirmed non-delivery contributes nothing
   until it draws again, so the tasks below take its room at the next settle. A device
@@ -1451,7 +1452,7 @@ settles, the frozen read selects the current interval and emits its recommendati
 
 Priority-adjusted horizon allocation is shipped: governing higher-priority tasks reserve their
 booked physical step and useful-energy intervals, while higher-ranked devices outside task control
-reserve their maximum known step, before lower-priority tasks are planned. The broader
+reserve the most they have used in each hour, before lower-priority tasks are planned. The broader
 energy-based milestone framework remains tracked in
 [`notes/planning-horizon-milestones/README.md`](../planning-horizon-milestones/README.md). The
 existing price behavior covers the same intent ("let soft objectives wait through expensive hours"): the

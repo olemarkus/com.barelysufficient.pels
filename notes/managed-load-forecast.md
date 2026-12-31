@@ -148,6 +148,14 @@ figure is never negative, and a learned day scales the same way.
 - The signature is the home's (`fitEnergySignature`), fitted on the device's
   complete days (`meteredDays`) and the observed daily means. It has no tuning
   of its own.
+- A Smart task's reserve reads the hour's highest day instead of its mean
+  (`highestKWhAt`). Each day behind the mean is first moved to the expected
+  temperature: by the mean of the hour times the difference between the factor of
+  the planned day and the factor of that day's own measured temperature, and never
+  below zero. The highest is taken after that, so a cold day in the history does
+  not set a mild night's reserve, and a day that was heavy for another reason
+  stays heavy. The moved days average to the scaled mean. A day without a measured
+  temperature is not moved.
 - The factor is per device, because a home's rooms and tanks answer differently
   to cold. It is one factor for the whole day: the hourly shape stays the
   device's own.
@@ -156,7 +164,8 @@ figure is never negative, and a learned day scales the same way.
   charger nearly always has some slope by chance, and scaling by it would move
   the forecast for no reason.
 - Every other device, one with fewer complete days than the fit needs, and a day
-  without an expected temperature keep the plain mean. So does every device while Weather insight collects no temperature.
+  without an expected temperature keep the plain mean and the plain highest. So
+  does every device while Weather insight collects no temperature.
 - A coming day's temperature is the cached forecast. For today, a forecast
   fetched during the day covers only the hours left, and the samples taken
   before it stand for the rest. Without a forecast it is the mean of the last
@@ -164,8 +173,10 @@ figure is never negative, and a learned day scales the same way.
 - Each device is fitted when its history changes, so once an hour. Nothing is
   persisted.
 
-The battery plan and Smart tasks hold the same instance, so they never expect
-different draw from one device.
+The battery plan and Smart tasks hold the same instance, so both read one
+history and one temperature answer. The battery plan needs the expected draw and
+reads the mean. A Smart task must reach its goal by its deadline and reads the
+highest.
 
 #### Energy and room
 
@@ -286,28 +297,39 @@ so a car that never sees surplus is never sized.
 A "Match solar surplus" stepped device and a thermostat with "Use solar
 surplus" keep their history.
 
-## What a Smart task leaves to lower-priority devices
+## What a Smart task leaves to other devices
 
 Without "May limit lower-priority devices", a task plans a step above its lowest
-one only where the step leaves the devices ranked below it their power. That
-power is what they normally use in the hour, from the same temperature-adjusted
-history, summed over the devices PELS controls (`resolveLowerRankedPower`):
+one only where the step leaves the devices ranked below it their power
+(`resolveLowerRankedPower`). The devices ranked above it always keep theirs: it
+comes off the room of every hour, whatever the task may limit (`HigherRankedLoad`).
+Both read one reserve per device and hour (`DevicePowerReserves`), summed over the
+devices PELS controls: the most the device has used in that local hour over its
+hourly history, each day adjusted to the expected outdoor temperature (above).
+
+The highest and not the mean, because a missed goal costs more than a slower
+plan. A mean is exceeded on many nights, and a plan built on it books too few
+hours. Summing each device's own highest hour also covers the night when several
+are heavy at once.
 
 - A device is never counted above its maximum step.
 - An hour it has too little history in, or a history that cannot be read, counts
   its maximum step. A reserve must not assume that an unknown device is idle, so
   this differs from the battery plan's fallback to the measured draw.
 - In the hour containing now it counts at least what it draws already.
-- With neither history nor a known maximum step, the task keeps its lowest step
-  in that hour.
+- With neither history nor a known maximum step, the task keeps its lowest step:
+  in that hour for a device below it, and in every hour for a device above it,
+  which it can never displace.
 
-It applies to every metered device below the task, whatever its kind. A device
-ranked above the task is not forecast this way: the task can never displace it,
-so it keeps its booking or its maximum step
-(`notes/deferred-load-objectives/feasibility-floor-vs-climbed-band.md`).
+It applies to every metered device PELS controls, whatever its kind. A device
+above with a Smart task of its own counts by that task's bookings and the ordinary
+load around them instead
+(`notes/deferred-load-objectives/feasibility-floor-vs-climbed-band.md`). A
+last-resort device and every other load PELS does not control stay in the
+background forecast, which Smart tasks and the daily budget share.
 
 The reserve decides which hours are booked and for how much energy. It gives no
-permission. When the lower-priority devices need more than their normal use and
+permission. When the lower-priority devices need more than their reserve and
 the home goes over its limit, live control steps the task's device down first
 where a lower step covers the excess (`steppedCandidates.ts`). At its lowest
 step it keeps its priority over them. The next hourly plan books the energy it

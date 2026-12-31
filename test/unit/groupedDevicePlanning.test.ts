@@ -53,7 +53,7 @@ const portfolio = (goals: GroupedPlanningGoal[], budget = 2): DeviceGoalPortfoli
     priceHorizon: [{ startMs: NOW, endMs: NOW + HOUR, price: 2, moneyPrice: 2 }],
     budgetOverlays: [{ startMs: NOW, backgroundKWh: 0, grossBackgroundKWh: 0, controlledShareKWh: budget }],
     powerLimits: capacityOnlyPowerLimits(10), hasSolarProduction: false,
-    higherPriorityReservations: [], higherPriorityUnbookedPowerKw: 0,
+    higherPriorityReservations: [], higherPriorityUnbookedPower: () => 0,
   },
 });
 

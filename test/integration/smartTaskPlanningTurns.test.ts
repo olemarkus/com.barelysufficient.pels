@@ -2208,7 +2208,7 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     if (!call) throw new Error('Expected the lower task to be planned');
     const [, , task, held] = call;
     inputs.mockRestore();
-    return { reports, held, unbookedPowerKw: task.higherPriorityUnbookedPowerKw };
+    return { reports, held, unbookedPowerKw: task.higherPriorityUnbookedPower(START_MS) };
   };
 
   const heldPeriods = (held: readonly DeferredObjectivePriorityReservation[]) => held.map((reservation) => ({

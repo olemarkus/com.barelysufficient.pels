@@ -2,7 +2,7 @@ import {
   getDateKeyInTimeZone, getDateKeyStartMs, getZonedParts, type Hour,
 } from '../../packages/shared-domain/src/utils/dateUtils';
 import type {
-  DeviceHourlyEnergyRead, DeviceHourlyEnergySource, LearnedHourEnergy, MeteredDayEnergy,
+  DeviceHourlyEnergyRead, DeviceHourlyEnergySource, LearnedHourEnergy, LearnedHours, MeteredDayEnergy,
 } from '../ports/deviceHourlyEnergy';
 import type { HomeTrackerPersistence } from './homeTrackerPersistence';
 import { HOURLY_RETENTION_DAYS } from './tracker';
@@ -69,7 +69,23 @@ export function memoizedLocalCalendar(timeZone: string): LocalCalendar {
 
 const addHour = <Key>(sums: Map<Key, { kWh: number; hours: number }>, key: Key, kWh: number): void => {
   const sum = sums.get(key);
-  sums.set(key, { kWh: (sum?.kWh ?? 0) + Math.max(0, kWh), hours: (sum?.hours ?? 0) + 1 });
+  sums.set(key, { kWh: (sum?.kWh ?? 0) + kWh, hours: (sum?.hours ?? 0) + 1 });
+};
+
+/** One local hour of the day on every day it was metered: the energy, and the day it belongs to, index for index. */
+type HourSamples = { kWh: number[]; dateKeys: string[] };
+
+const addSample = (samples: Map<Hour, HourSamples>, hour: Hour, dateKey: string, kWh: number): void => {
+  const sampled = samples.get(hour);
+  if (!sampled) {
+    samples.set(hour, { kWh: [kWh], dateKeys: [dateKey] });
+    return;
+  }
+  // The samples are this resolution's own, appended while walking the history once.
+  /* eslint-disable functional/immutable-data */
+  sampled.kWh.push(kWh);
+  sampled.dateKeys.push(dateKey);
+  /* eslint-enable functional/immutable-data */
 };
 
 /**
@@ -79,6 +95,8 @@ const addHour = <Key>(sums: Map<Key, { kWh: number; hours: number }>, key: Key, 
  * every hour the device was metered in, 0 kWh included, and none for an hour it
  * was not, so the mean is the device's expected draw while it is metered. Local
  * hours follow the time zone, so a DST day adds or drops one sample of an hour.
+ * The highest of those samples is kept beside the mean, for a reserve that must
+ * hold on a heavy day too.
  *
  * Its day is the sum of the local hours' means, so it needs every local hour to
  * have enough history by the same rule, and what the device drew in the complete
@@ -92,30 +110,47 @@ export function resolveDeviceHourlyEnergy(
   const currentHourStartMs = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
   const windowStartMs = currentHourStartMs - HOURLY_RETENTION_DAYS * 24 * HOUR_MS;
   const todayStartMs = calendar.dayStartAt(currentHourStartMs);
-  const sums = new Map<Hour, { kWh: number; hours: number }>();
+  const samples = new Map<Hour, HourSamples>();
   const days = new Map<number, { kWh: number; hours: number }>();
   for (const [key, kWh] of Object.entries(hours ?? {})) {
     const startMs = Date.parse(key);
     if (!(startMs >= windowStartMs && startMs < currentHourStartMs)) continue;
-    addHour(sums, calendar.hourOf(startMs), kWh);
-    addHour(days, calendar.dayStartAt(startMs), kWh);
+    const used = Math.max(0, kWh);
+    addSample(samples, calendar.hourOf(startMs), calendar.dateKeyAt(startMs), used);
+    addHour(days, calendar.dayStartAt(startMs), used);
   }
   const learned = new Map<Hour, LearnedHourEnergy>();
-  for (const [hour, sum] of sums) {
-    if (sum.hours < MIN_OBSERVED_HOURS_PER_LOCAL_HOUR) continue;
-    learned.set(hour, { meanKWh: sum.kWh / sum.hours, observedHours: sum.hours });
+  for (const [hour, { kWh }] of samples) {
+    if (kWh.length < MIN_OBSERVED_HOURS_PER_LOCAL_HOUR) continue;
+    learned.set(hour, {
+      meanKWh: kWh.reduce((total, value) => total + value, 0) / kWh.length, observedHours: kWh.length,
+    });
   }
   if (learned.size === 0) return { kind: 'insufficient_history' };
   // The UTC hour an instant falls in is named by the local hour it starts in,
   // as its history was, which matters only where the offset is not whole hours.
-  const hourAt = (atMs: number) => learned.get(calendar.hourOf(Math.floor(atMs / HOUR_MS) * HOUR_MS));
-  const meteredDays = meteredDaysOf(days, calendar);
-  if (learned.size < HOURS_PER_DAY) return { kind: 'learned_hours', hourAt, meteredDays };
+  const localHourAt = (atMs: number): Hour => calendar.hourOf(Math.floor(atMs / HOUR_MS) * HOUR_MS);
+  const samplesAt = (atMs: number): HourSamples | undefined => {
+    const hour = localHourAt(atMs);
+    return learned.has(hour) ? samples.get(hour) : undefined;
+  };
+  const learnedHours: LearnedHours = {
+    hourAt: (atMs) => learned.get(localHourAt(atMs)),
+    highestKWhAt: (atMs) => {
+      const sampled = samplesAt(atMs);
+      return sampled && Math.max(...sampled.kWh);
+    },
+    measuredHoursAt: (atMs) => {
+      const sampled = samplesAt(atMs);
+      return sampled ? sampled.kWh.map((kWh, index) => ({ dateKey: sampled.dateKeys[index]!, kWh })) : [];
+    },
+    meteredDays: meteredDaysOf(days, calendar),
+  };
+  if (learned.size < HOURS_PER_DAY) return { kind: 'learned_hours', ...learnedHours };
   const meanDayKWh = [...learned.values()].reduce((total, { meanKWh }) => total + meanKWh, 0);
   return {
     kind: 'learned_day',
-    hourAt,
-    meteredDays,
+    ...learnedHours,
     day: { expectedKWh: () => meanDayKWh, todayKWh: days.get(todayStartMs)?.kWh ?? 0 },
   };
 }

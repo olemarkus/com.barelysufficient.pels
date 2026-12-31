@@ -1,3 +1,4 @@
+import { NO_UNBOOKED_POWER } from './devicePowerReserve';
 import { adjustCurrentClaim } from './currentHourClaim';
 import type {
   DeferredObjectiveActivePlanRevisionV1,
@@ -123,8 +124,8 @@ export const resolveTaskAllocationReport = (
     energyIdle, selected,
   );
   const resolved = report.diagnostic.evaluation.usesAvailablePower ? report : planner.attributeContention(
-    report, reservations, task.higherPriorityUnbookedPowerKw,
-    () => planner.plan({ ...task, higherPriorityUnbookedPowerKw: 0 }, protectedBookings ?? [], 'fresh'),
+    report, reservations, task.higherPriorityUnbookedPower,
+    () => planner.plan({ ...task, higherPriorityUnbookedPower: NO_UNBOOKED_POWER }, protectedBookings ?? [], 'fresh'),
   );
   if (energyIdle === 'ineligible') return resolved;
   return mapDeviceDiagnostic(resolved, (diagnostic) => ({

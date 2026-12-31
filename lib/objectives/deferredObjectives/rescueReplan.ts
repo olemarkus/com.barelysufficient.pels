@@ -34,12 +34,12 @@ export function horizonRankReserves(task: ScheduledDeferredObjective, limitLower
   // ceiling less the house-load forecast and higher-priority reserves. Two
   // conditions:
   //  1. every higher-ranked device has either its governing task's timed
-  //     booking or a maximum-step reserve in that forecast. A higher-ranked
-  //     device can never be displaced, so its draw must be in the forecast. A
-  //     missing device or ladder cannot provide that bound, so its lower task
-  //     stays at the minimum-step floor until the producer can resolve it.
-  //  2. what the lower-ranked devices normally draw in that hour (their maximum
-  //     step where that is not learned) is known, or the task may limit them
+  //     booking or its own reserve in that forecast (`DevicePowerReserves`). A
+  //     higher-ranked device can never be displaced, so its draw must be in the
+  //     forecast. A device with neither a known maximum step nor history for
+  //     every hour cannot provide that bound, so its lower task stays at the
+  //     minimum-step floor until the producer can resolve it.
+  //  2. the same reserve of the lower-ranked devices is known in that hour, or the task may limit them
   //     ("May limit lower-priority devices" 'always'). Without the permission the
   //     task does not step up into their room, so a promoted step leaves it to them.
   // The daily budget bounds each bucket's energy, not the step, so "May go over

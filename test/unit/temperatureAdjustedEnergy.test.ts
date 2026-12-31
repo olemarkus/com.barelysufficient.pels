@@ -38,6 +38,12 @@ const hourKWh = (source: TemperatureAdjustedHourlyEnergy): number | undefined =>
   return read.hourAt(TOMORROW_05)?.meanKWh;
 };
 
+const highestKWh = (source: TemperatureAdjustedHourlyEnergy): number | undefined => {
+  const read = source.read('heater', NOW);
+  if (read.kind !== 'learned_day') throw new Error('Expected a learned day');
+  return read.highestKWhAt(TOMORROW_05);
+};
+
 /** A room heater: 1 kW at 0 °C and 0.1 kW less per degree warmer, so 0.6 kW on average. */
 const heating = historyOf(27, (daysAgo) => 1 - 0.1 * temperatureOf(daysAgo));
 
@@ -57,6 +63,30 @@ describe('temperature-adjusted hourly energy', () => {
     expect(read.day.todayKWh).toBe(0);
   });
 
+  it('takes the highest day after moving every day to the expected temperature', () => {
+    // 0.3 kWh above its line on an 8 °C day, so 0.5 kWh there and 1 kWh on the coldest days.
+    const heavy = historyOf(27, (daysAgo) => 1 - 0.1 * temperatureOf(daysAgo) + (daysAgo === 2 ? 0.3 : 0));
+    expect(temperatureOf(2)).toBe(8);
+    expect(highestKWh(adjusted(heavy, undefined))).toBeCloseTo(1, 12);
+    // On its line a day uses 0.6 kWh at 4 °C and 1.6 kWh at -6 °C; the heavy day stays about 0.3 above it.
+    const atMean = highestKWh(adjusted(heavy, temperaturesOf(4))) ?? NaN;
+    const inCold = highestKWh(adjusted(heavy, temperaturesOf(-6))) ?? NaN;
+    expect(Math.abs(atMean - 0.9)).toBeLessThan(0.02);
+    expect(Math.abs(inCold - 1.9)).toBeLessThan(0.03);
+    expect(highestKWh(adjusted(heating, temperaturesOf(20)))).toBeCloseTo(0, 6);
+  });
+
+  it('moves the days to the scaled mean, and leaves a day without a measured temperature as it was', () => {
+    expect(highestKWh(adjusted(heating, temperaturesOf(-6)))).toBeCloseTo(1.6, 6);
+    const partly = temperaturesOf(8);
+    const coldDay = dateKeyOf(9);
+    expect(temperatureOf(9)).toBe(0);
+    const source = adjusted(heating, {
+      ...partly, observedMeanC: (dateKey) => (dateKey === coldDay ? undefined : partly.observedMeanC(dateKey)),
+    });
+    expect(highestKWh(source)).toBeCloseTo(1, 6);
+  });
+
   it.each([
     ['uses the same whatever the temperature', historyOf(27, () => 0.6)],
     // Its days fit a line that rises a little in cold weather, by chance.
@@ -65,15 +95,17 @@ describe('temperature-adjusted hourly energy', () => {
     ))],
     ['uses more in warm weather', historyOf(27, (daysAgo) => 0.2 + 0.1 * temperatureOf(daysAgo))],
     ['has fewer complete days than a fit needs', historyOf(18, (daysAgo) => 1 - 0.1 * temperatureOf(daysAgo))],
-  ])('keeps the mean of a device that %s', (_case, hours) => {
+  ])('keeps the history of a device that %s', (_case, hours) => {
     const plain = hourKWh(adjusted(hours, undefined));
     expect(plain).toBeGreaterThan(0);
     expect(hourKWh(adjusted(hours, temperaturesOf(-6)))).toBeCloseTo(plain ?? NaN, 12);
+    expect(highestKWh(adjusted(hours, temperaturesOf(-6)))).toBe(highestKWh(adjusted(hours, undefined)));
   });
 
-  it('keeps the mean without collected temperatures and for a day without an expected one', () => {
+  it('keeps the history without collected temperatures and for a day without an expected one', () => {
     expect(hourKWh(adjusted(heating, undefined))).toBeCloseTo(0.6, 12);
     expect(hourKWh(adjusted(heating, temperaturesOf(undefined)))).toBeCloseTo(0.6, 12);
+    expect(highestKWh(adjusted(heating, temperaturesOf(undefined)))).toBeCloseTo(1, 12);
   });
 
   it('passes on a missing history, and asks for temperatures again until they are collected', () => {

@@ -9,10 +9,11 @@ import type {
 /** The power owner admits only days metered in every hour, and the weather owner only full days. */
 const COMPLETE_DAY = { partialTemp: false, missingKwh: false, unreliablePower: false, backfilled: false };
 
-/** How much more or less than its mean a device is expected to use on a local day; 1 is the mean. */
-type DayScale = (dateKey: string) => number;
+/** What a device's fit says it uses on a local day, relative to its mean; `undefined` without a temperature. */
+type DayScale = (dateKey: string) => number | undefined;
 
-const UNADJUSTED: DayScale = () => 1;
+/** The day's temperature as it is expected now, and as it was measured. */
+type DayScales = { expected: DayScale; observed: DayScale };
 
 const mean = (values: readonly number[]): number => (
   values.reduce((total, value) => total + value, 0) / values.length
@@ -25,30 +26,35 @@ const mean = (values: readonly number[]): number => (
  * cold weather is adjusted: a month of an unrelated device's days nearly always
  * has some slope, so the fit's confidence interval must exclude none. Every
  * other device, one with too few days to fit, and a day without an expected
- * temperature keep the mean.
+ * temperature keep their history as it is.
  */
-function resolveDayScale(
+function resolveDayScales(
   meteredDays: readonly MeteredDayEnergy[], temperatures: DailyTemperatures, nowMs: number,
-): DayScale {
+): DayScales | undefined {
   const days = meteredDays.flatMap(({ dateKey, kWh }): EnergySignatureDay[] => {
     const tempMeanC = temperatures.observedMeanC(dateKey);
     return tempMeanC === undefined ? [] : [{ dateKey, kwhTotal: kWh, tempMeanC, quality: COMPLETE_DAY }];
   });
   const fit = fitEnergySignature(days, nowMs);
-  if (fit?.slopeCiLow === undefined || fit.slopeCiLow <= 0) return UNADJUSTED;
+  if (fit?.slopeCiLow === undefined || fit.slopeCiLow <= 0) return undefined;
   const predictKWh = (tempMeanC: number, dateKey: string) => (
     Math.max(0, predictDailyKwh(fit, tempMeanC, dateKey) ?? 0)
   );
   const meanKWh = mean(days.map(({ tempMeanC, dateKey }) => predictKWh(tempMeanC, dateKey)));
-  if (meanKWh <= 0) return UNADJUSTED;
-  const scales = new Map<string, number>();
-  return (dateKey) => {
-    const known = scales.get(dateKey);
-    if (known !== undefined) return known;
-    const expectedC = temperatures.expectedMeanC(dateKey);
-    const scale = expectedC === undefined ? 1 : predictKWh(expectedC, dateKey) / meanKWh;
-    scales.set(dateKey, scale);
-    return scale;
+  if (meanKWh <= 0) return undefined;
+  const scaleBy = (temperatureOf: (dateKey: string) => number | undefined): DayScale => {
+    const scales = new Map<string, number | undefined>();
+    return (dateKey) => {
+      if (scales.has(dateKey)) return scales.get(dateKey);
+      const tempMeanC = temperatureOf(dateKey);
+      const scale = tempMeanC === undefined ? undefined : predictKWh(tempMeanC, dateKey) / meanKWh;
+      scales.set(dateKey, scale);
+      return scale;
+    };
+  };
+  return {
+    expected: scaleBy((dateKey) => temperatures.expectedMeanC(dateKey)),
+    observed: scaleBy((dateKey) => temperatures.observedMeanC(dateKey)),
   };
 }
 
@@ -56,9 +62,10 @@ type Adjusted = { from: DeviceHourlyEnergyRead; read: DeviceHourlyEnergyRead };
 
 /**
  * Each device's hourly history adjusted for outdoor temperature
- * (`notes/managed-load-forecast.md`): the mean of a local hour, scaled by what
- * the device uses on a day as cold as the one the hour is in. The one answer
- * every forecast of managed draw reads, the battery plan's and Smart tasks'.
+ * (`notes/managed-load-forecast.md`), to a day as cold as the one the hour is
+ * in: the mean of a local hour scaled to it, and its highest day taken after
+ * moving every day to it. The one answer every forecast of managed draw reads:
+ * the battery plan the mean, Smart tasks the highest.
  *
  * A device is fitted when its history changes, so once an hour, and keeps that
  * answer until the next change. While the home collects no outdoor temperature
@@ -79,8 +86,8 @@ export class TemperatureAdjustedHourlyEnergy implements DeviceHourlyEnergySource
     if (known?.from === from) return known.read;
     const temperatures = this.temperatures.read();
     if (!temperatures) return from;
-    const scale = resolveDayScale(from.meteredDays, temperatures, nowMs);
-    const read = scale === UNADJUSTED ? from : this.adjust(from, scale);
+    const scales = resolveDayScales(from.meteredDays, temperatures, nowMs);
+    const read = scales ? this.adjust(from, scales) : from;
     this.adjusted.set(deviceId, { from, read });
     return read;
   }
@@ -94,18 +101,30 @@ export class TemperatureAdjustedHourlyEnergy implements DeviceHourlyEnergySource
   }
 
   private adjust(
-    from: Extract<DeviceHourlyEnergyRead, LearnedHours>, scale: DayScale,
+    from: Extract<DeviceHourlyEnergyRead, LearnedHours>, { expected, observed }: DayScales,
   ): DeviceHourlyEnergyRead {
-    const scaleAt = (atMs: number): number => scale(this.dateKeyAt(atMs));
+    const scaleAt = (atMs: number): number => expected(this.dateKeyAt(atMs)) ?? 1;
     const hourAt: LearnedHours['hourAt'] = (atMs) => {
       const hour = from.hourAt(atMs);
       return hour && { ...hour, meanKWh: hour.meanKWh * scaleAt(atMs) };
     };
-    if (from.kind === 'learned_hours') return { ...from, hourAt };
+    // Moves each day by the difference the fit gives between its own temperature
+    // and the expected one, in this hour's share of the day. What set the day
+    // apart otherwise stays, and the moved days' mean is the scaled mean above.
+    const highestKWhAt: LearnedHours['highestKWhAt'] = (atMs) => {
+      const expectedScale = expected(this.dateKeyAt(atMs));
+      const hour = from.hourAt(atMs);
+      if (!hour || expectedScale === undefined) return from.highestKWhAt(atMs);
+      return Math.max(0, ...from.measuredHoursAt(atMs).map(({ dateKey, kWh }) => (
+        kWh + hour.meanKWh * (expectedScale - (observed(dateKey) ?? expectedScale))
+      )));
+    };
+    if (from.kind === 'learned_hours') return { ...from, hourAt, highestKWhAt };
     const { day } = from;
     return {
       ...from,
       hourAt,
+      highestKWhAt,
       day: { ...day, expectedKWh: (dayStartMs) => day.expectedKWh(dayStartMs) * scaleAt(dayStartMs) },
     };
   }

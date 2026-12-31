@@ -46,7 +46,7 @@ export const buildPolicyHorizonInputs = (
   hasSolarProduction: snapshot.hasSolarProduction,
   exemptFromBudget: false,
   higherPriorityReservations,
-  higherPriorityUnbookedPowerKw: task.higherPriorityUnbookedPowerKw,
+  higherPriorityUnbookedPower: task.higherPriorityUnbookedPower,
 });
 
 const hasExpandedCoverage = (

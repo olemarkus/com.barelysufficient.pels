@@ -8,6 +8,7 @@ import { getZonedParts } from '../../../packages/shared-domain/src/utils/dateUti
 import { gridImportCeilingTargetKw } from '../../../packages/shared-domain/src/settings/powerLimits';
 import { resolvePlanningCeilingKw } from '../../power/capacityModel';
 import { planningCeilingSchedule, type ScheduledPowerLimits } from '../../power/heldCapacityLimit';
+import type { UnbookedPower } from './devicePowerReserve';
 import { PriorityReservationIndex } from './policyReservationIndex';
 
 export type { PriceHorizonEntry };
@@ -109,10 +110,10 @@ export type DeferredObjectivePolicyHorizonInputs = {
   // Hourly claims already made by higher-priority smart tasks. Physical power
   // is always deducted; planned energy is deducted only for non-exempt tasks.
   higherPriorityReservations: readonly DeferredObjectivePriorityReservation[];
-  // Maximum step power of higher-ranked devices running outside smart-task
-  // control. They have no timed booking, so reserve their possible draw across
-  // the horizon without inventing a useful-energy claim for them.
-  higherPriorityUnbookedPowerKw: number;
+  // Power reserved for higher-ranked devices running outside smart-task
+  // control. They have no timed booking, so reserve their possible draw in each
+  // hour without inventing a useful-energy claim for them.
+  higherPriorityUnbookedPower: UnbookedPower;
 };
 
 /**
@@ -190,7 +191,7 @@ export const buildDeferredObjectivePolicyHorizon = (
     exemptFromBudget,
     powerLimits,
     higherPriorityReservations,
-    higherPriorityUnbookedPowerKw,
+    higherPriorityUnbookedPower,
   } = params;
   const reasonCode = resolveDeferredObjectivePolicyHorizonReason(params);
   if (reasonCode !== null) return unavailable(reasonCode);
@@ -203,7 +204,7 @@ export const buildDeferredObjectivePolicyHorizon = (
       exemptFromBudget,
       ceiling,
       reservationIndex,
-      higherPriorityUnbookedPowerKw,
+      higherPriorityUnbookedPower,
     ),
     horizonBucketCount: sourceBuckets.length,
     reasonCode: null,
@@ -333,11 +334,12 @@ const mapPolicyBuckets = (
   exemptFromBudget: boolean,
   ceiling: ReturnType<typeof planningCeilingSchedule>,
   reservationIndex: PriorityReservationIndex,
-  higherPriorityUnbookedPowerKw: number,
+  higherPriorityUnbookedPower: UnbookedPower,
 ): DeferredObjectiveHorizonBucket[] => {
   return buckets.map((bucket) => {
     const higher = resolveReservationsForBucket(bucket, reservationIndex);
-    const higherPriorityAdmissionPowerKw = higherPriorityUnbookedPowerKw + (higher?.admissionPowerKw ?? 0);
+    const higherPriorityAdmissionPowerKw = higherPriorityUnbookedPower(bucket.startMs)
+      + (higher?.admissionPowerKw ?? 0);
     const cap = resolveMaxUsefulEnergyKWh(bucket, exemptFromBudget);
     return {
       id: bucket.id,

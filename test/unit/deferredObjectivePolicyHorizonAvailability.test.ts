@@ -22,7 +22,7 @@ const inputs = (): DeferredObjectivePolicyHorizonInputs => ({
   nowMs: NOW, deadlineAtMs: NOW + 2 * HOUR, priceOptimizationEnabled: true,
   priceHorizon: [period(0, 1), period(1, 2)], budgetOverlays: [],
   exemptFromBudget: false, powerLimits: capacityOnlyPowerLimits(10), hasSolarProduction: false,
-  higherPriorityReservations: [], higherPriorityUnbookedPowerKw: 0,
+  higherPriorityReservations: [], higherPriorityUnbookedPower: () => 0,
 });
 
 describe('policy horizon availability without allocation buckets', () => {

@@ -3,6 +3,7 @@ import { buildTaskBookings, plansJointly, type CoordinatedDeferredObjective } fr
 import type { TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationInputs';
 import { mapDeviceDiagnostic, type TaskEvaluationReport } from './taskEvaluationReport';
 import type { DeferredObjectivePriorityReservation } from './types';
+import { NO_UNBOOKED_POWER, type UnbookedPower } from './devicePowerReserve';
 import { allocatedTaskPlan } from './taskEvaluation';
 import { captureTaskProgress, withDeadlineRecovery } from './taskEvaluationProducer';
 import type { CurrentPeriodNeedChecks } from './currentPeriodNeed';
@@ -37,7 +38,7 @@ export type DeviceGoalPlanner = {
    * without it fits. `control` is that plan.
    */
   attributeContention: (
-    report: TaskEvaluationReport, reservations: Reservations, unbookedPowerKw: number,
+    report: TaskEvaluationReport, reservations: Reservations, unbookedPower: UnbookedPower,
     control: () => TaskEvaluationReport,
   ) => TaskEvaluationReport;
   /**
@@ -66,10 +67,10 @@ export function planDeviceGoals(
     : singleGoalPlanner(task, snapshot, readers);
 }
 
-// Any higher-priority load, booked or held at a device's maximum step, can move
+// Any higher-priority load, booked or reserved for a device, can move
 // under a frozen commitment, so a fresh allocation then replaces it.
 const holdsHigherPriorityLoad = (task: CoordinatedDeferredObjective, reservations: Reservations): boolean => (
-  reservations.length > 0 || task.higherPriorityUnbookedPowerKw > 0
+  reservations.length > 0 || task.higherPriorityUnbookedPower !== NO_UNBOOKED_POWER
 );
 
 const shouldReplaceCommitment = (
@@ -89,9 +90,9 @@ function singleGoalPlanner(
       const diagnostic = buildDeferredObjectiveDiagnostic(snapshot, readers, task, claims, mode, progress);
       return { diagnostic, goals: [{ objective: task.objective, diagnostic }] };
     },
-    attributeContention: (report, reservations, unbookedPowerKw, control) => mapDeviceDiagnostic(
+    attributeContention: (report, reservations, unbookedPower, control) => mapDeviceDiagnostic(
       report, (diagnostic) => reportHigherPriorityContention(diagnostic, resolveHigherPriorityContentionEvaluation(
-        diagnostic.evaluation, reservations, unbookedPowerKw, () => control().diagnostic.evaluation,
+        diagnostic.evaluation, reservations, unbookedPower, () => control().diagnostic.evaluation,
       )),
     ),
     adjustCurrentPeriod: (report, checks, reservations) => mapDeviceDiagnostic(report, (diagnostic) => (

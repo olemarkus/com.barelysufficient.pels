@@ -21,9 +21,12 @@ const device = (fields: Partial<DeviceSurfaces> & { measuredPowerKw?: number }):
   partialDouble<DeviceSurfaces>({ managed: true, isBatteryOrSolar: false, ...fields })
 );
 
+/** The battery plan forecasts the mean, never the highest. */
+const HEAVY_DAY = { highestKWhAt: () => 50, measuredHoursAt: () => [] };
+
 /** A car that has charged at 7 kW from 01:00 to 04:00 and drawn nothing at 00:00 and 05:00-07:00; other hours unknown. */
 const carHistory: DeviceHourlyEnergyRead = {
-  kind: 'learned_hours', meteredDays: [],
+  kind: 'learned_hours', meteredDays: [], ...HEAVY_DAY,
   hourAt: (atMs) => {
     const hour = new Date(atMs).getUTCHours();
     if (hour >= 1 && hour < 4) return { meanKWh: 7, observedHours: 14 };
@@ -118,7 +121,7 @@ describe('managed load forecast', () => {
   });
 
   it('leaves out storage, generation, unmanaged loads and unmetered loads', () => {
-    const learned: DeviceHourlyEnergyRead = { kind: 'learned_hours', meteredDays: [], hourAt: () => ({ meanKWh: 5, observedHours: 14 }) };
+    const learned: DeviceHourlyEnergyRead = { kind: 'learned_hours', meteredDays: [], ...HEAVY_DAY, hourAt: () => ({ meanKWh: 5, observedHours: 14 }) };
     const forecast = forecastOf(ordinaryForecaster(historyOf({
       battery: learned, unmanaged: learned, unmetered: learned,
     })), [
@@ -207,7 +210,7 @@ describe('managed load forecast', () => {
 
     it('leaves the devices without a task as they were', () => {
       const heaterHistory: DeviceHourlyEnergyRead = {
-        kind: 'learned_hours', meteredDays: [], hourAt: () => ({ meanKWh: 2, observedHours: 14 }),
+        kind: 'learned_hours', meteredDays: [], ...HEAVY_DAY, hourAt: () => ({ meanKWh: 2, observedHours: 14 }),
       };
       const history = historyOf({ car: carHistory, heater: heaterHistory });
       const alone = forecastOf(ordinaryForecaster(history), [devices[1]]);
@@ -227,7 +230,7 @@ describe('managed load forecast', () => {
     /** A tank that draws 6 kWh a day, 0.5 kWh of it in the complete hours of today. */
     const tankDay: LearnedDayEnergy = { expectedKWh: () => 6, todayKWh: 0.5 };
     const tankHistory: DeviceHourlyEnergyRead = {
-      kind: 'learned_day', meteredDays: [], hourAt: () => ({ meanKWh: 0.25, observedHours: 14 }), day: tankDay,
+      kind: 'learned_day', meteredDays: [], ...HEAVY_DAY, hourAt: () => ({ meanKWh: 0.25, observedHours: 14 }), day: tankDay,
     };
     const takersOf = (
       history: DeviceHourlyEnergySource, loads: Record<string, SurplusOnlyLoad>, devices: readonly DeviceSurfaces[],

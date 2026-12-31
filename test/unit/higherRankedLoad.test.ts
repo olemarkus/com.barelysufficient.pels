@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   HigherRankedLoad, orderDeferredObjectives, resolveTaskPriorityHold,
 } from '../../lib/objectives/deferredObjectives/priorityAllocation';
+import { DevicePowerReserves, NO_UNBOOKED_POWER } from '../../lib/objectives/deferredObjectives/devicePowerReserve';
+import type { DeviceHourlyEnergyRead } from '../../lib/ports/deviceHourlyEnergy';
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import type { DeferredObjectiveHorizonPlan } from '../../lib/objectives/deferredObjectives/types';
 import { acceptedThermalCompletion } from '../helpers/taskDiagnosticFixture';
@@ -24,6 +26,21 @@ const device = (id: string, powerKw: number, commandAuthority = true): Objective
 const unknownSteps = (id: string, commandAuthority = true): ObjectiveDeviceInput => ({
   ...device(id, 3, commandAuthority), steppedLoadProfile: undefined, steppedLadderMissing: true,
 });
+
+const NOW = Date.parse('2026-12-01T18:20:00Z');
+const NEXT_HOUR = Date.parse('2026-12-01T19:00:00Z');
+
+const higherLoadOf = (
+  deviceById: ReadonlyMap<string, ObjectiveDeviceInput>, reads: Record<string, DeviceHourlyEnergyRead> = {},
+) => new HigherRankedLoad(new DevicePowerReserves(
+  deviceById, { read: (id) => reads[id] ?? { kind: 'insufficient_history' } }, NOW,
+));
+
+/** Without history a device is reserved at its maximum step in every hour. */
+const advance = (load: HigherRankedLoad, entry: OrderedDeferredObjective, known: ReadonlySet<string>) => {
+  const { higherPriorityUnbookedPower, higherRankedLoadAccountedFor } = load.advance(entry, known);
+  return { unbookedPowerKw: higherPriorityUnbookedPower(NEXT_HOUR), higherRankedLoadAccountedFor };
+};
 
 const energyGoal: StoredObjectiveEntry = {
   enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 2, deadlineAtMs: 32_400_000,
@@ -51,7 +68,7 @@ const previousHigherLoad = (
   known: ReadonlySet<string>,
   deviceById: ReadonlyMap<string, ObjectiveDeviceInput>,
 ) => {
-  let higherPriorityUnbookedPowerKw = 0;
+  let unbookedPowerKw = 0;
   let higherRankedLoadAccountedFor = true;
   for (const id of entry.higherRankedDeviceIds) {
     if (known.has(id)) continue;
@@ -59,9 +76,9 @@ const previousHigherLoad = (
     if (higher?.control.commandAuthority === false) continue;
     const power = higher ? resolveHighestObjectiveAdmissionPowerKw(higher) : null;
     if (power === null) higherRankedLoadAccountedFor = false;
-    else higherPriorityUnbookedPowerKw += power;
+    else unbookedPowerKw += power;
   }
-  return { higherPriorityUnbookedPowerKw, higherRankedLoadAccountedFor };
+  return { unbookedPowerKw, higherRankedLoadAccountedFor };
 };
 
 const randomGenerator = (seed: number) => {
@@ -93,30 +110,30 @@ describe('incremental higher-ranked load', () => {
     expect(ordered.map(({ deviceId, reservationEligible }) => [deviceId, reservationEligible]))
       .toEqual([['high', true], ['middle', true], ['low', true], ['pending', false]]);
 
-    const load = new HigherRankedLoad(deviceById);
+    const load = higherLoadOf(deviceById);
     const known = new Set<string>();
     const results = ordered.map((entry) => {
-      const incremental = load.advance(entry, known);
+      const incremental = advance(load, entry, known);
       expect(incremental).toEqual(previousHigherLoad(entry, known, deviceById));
       if (entry.deviceId === 'high' || entry.deviceId === 'low') known.add(entry.deviceId);
       return incremental;
     });
-    expect(results.map(({ higherPriorityUnbookedPowerKw, higherRankedLoadAccountedFor }) => (
-      [higherPriorityUnbookedPowerKw, higherRankedLoadAccountedFor]
+    expect(results.map(({ unbookedPowerKw, higherRankedLoadAccountedFor }) => (
+      [unbookedPowerKw, higherRankedLoadAccountedFor]
     ))).toEqual([[0, true], [0.75, false], [2, false], [2, false]]);
   });
 
   it('keeps exact decimal addition order and the last duplicate device observation', () => {
     const devices = [device('a', 9), device('a', 0.1), device('b', 0.2), device('c', 0.3)];
     const deviceById = new Map(devices.map((entry) => [entry.id, entry]));
-    const load = new HigherRankedLoad(deviceById);
+    const load = higherLoadOf(deviceById);
     const known = new Set<string>();
     for (const prefix of [[], ['a'], ['a', 'b'], ['a', 'b', 'c']]) {
       const entry = task(`task-${prefix.length}`, prefix, deviceById);
-      expect(load.advance(entry, known)).toEqual(previousHigherLoad(entry, known, deviceById));
+      expect(advance(load, entry, known)).toEqual(previousHigherLoad(entry, known, deviceById));
     }
-    expect(load.advance(task('inactive', ['a', 'b', 'c'], deviceById), known)).toEqual({
-      higherPriorityUnbookedPowerKw: 0.1 + 0.2 + 0.3,
+    expect(advance(load, task('inactive', ['a', 'b', 'c'], deviceById), known)).toEqual({
+      unbookedPowerKw: 0.1 + 0.2 + 0.3,
       higherRankedLoadAccountedFor: true,
     });
   });
@@ -124,23 +141,23 @@ describe('incremental higher-ranked load', () => {
   it('uses the current known set when each higher task first enters the prefix', () => {
     const devices = [unknownSteps('suppressed'), unknownSteps('background', false), device('ordinary', 2)];
     const deviceById = new Map(devices.map((entry) => [entry.id, entry]));
-    const load = new HigherRankedLoad(deviceById);
+    const load = higherLoadOf(deviceById);
     const known = new Set<string>();
-    expect(load.advance(task('suppressed', [], deviceById), known)).toEqual({
-      higherPriorityUnbookedPowerKw: 0, higherRankedLoadAccountedFor: true,
+    expect(advance(load, task('suppressed', [], deviceById), known)).toEqual({
+      unbookedPowerKw: 0, higherRankedLoadAccountedFor: true,
     });
     known.add('suppressed');
-    expect(load.advance(task('background', ['suppressed'], deviceById), known)).toEqual({
-      higherPriorityUnbookedPowerKw: 0, higherRankedLoadAccountedFor: true,
+    expect(advance(load, task('background', ['suppressed'], deviceById), known)).toEqual({
+      unbookedPowerKw: 0, higherRankedLoadAccountedFor: true,
     });
-    expect(load.advance(task('ordinary', ['suppressed', 'background'], deviceById), known)).toEqual({
-      higherPriorityUnbookedPowerKw: 0, higherRankedLoadAccountedFor: true,
+    expect(advance(load, task('ordinary', ['suppressed', 'background'], deviceById), known)).toEqual({
+      unbookedPowerKw: 0, higherRankedLoadAccountedFor: true,
     });
-    expect(load.advance(task('missing', ['suppressed', 'background', 'ordinary'], deviceById), known)).toEqual({
-      higherPriorityUnbookedPowerKw: 2, higherRankedLoadAccountedFor: true,
+    expect(advance(load, task('missing', ['suppressed', 'background', 'ordinary'], deviceById), known)).toEqual({
+      unbookedPowerKw: 2, higherRankedLoadAccountedFor: true,
     });
-    expect(load.advance(task('lower', ['suppressed', 'background', 'ordinary', 'missing'], deviceById), known)).toEqual({
-      higherPriorityUnbookedPowerKw: 2, higherRankedLoadAccountedFor: false,
+    expect(advance(load, task('lower', ['suppressed', 'background', 'ordinary', 'missing'], deviceById), known)).toEqual({
+      unbookedPowerKw: 2, higherRankedLoadAccountedFor: false,
     });
   });
 
@@ -160,12 +177,12 @@ describe('incremental higher-ranked load', () => {
       });
       const deviceById = new Map(devices.map((entry) => [entry.id, entry]));
       const known = new Set<string>();
-      const load = new HigherRankedLoad(deviceById);
+      const load = higherLoadOf(deviceById);
       for (const [index, id] of rankedIds.entries()) {
         // Ordinary devices have no task but still enter the higher prefix.
         if (random(3) === 0) continue;
         const entry = task(id, rankedIds.slice(0, index), deviceById);
-        expect(load.advance(entry, known), `seed ${seed}, rank ${index}`)
+        expect(advance(load, entry, known), `seed ${seed}, rank ${index}`)
           .toEqual(previousHigherLoad(entry, known, deviceById));
         if (random(2) === 0) known.add(id);
       }
@@ -173,11 +190,69 @@ describe('incremental higher-ranked load', () => {
       // active prefix, even as each task's own known-load outcome is recorded.
       for (const id of ['inactive-a', 'inactive-b', 'inactive-c']) {
         const entry = { ...task(id, rankedIds, deviceById), reservationEligible: false };
-        expect(load.advance(entry, known), `seed ${seed}, ${id}`)
+        expect(advance(load, entry, known), `seed ${seed}, ${id}`)
           .toEqual(previousHigherLoad(entry, known, deviceById));
         known.add(id);
       }
     }
+  });
+});
+
+describe('higher-ranked load with learned history', () => {
+  /** The most used by hour, learned in every hour but the one at 21:00 UTC unless the whole day is. */
+  const uses = (highestAt: (hour: number) => number, kind: 'learned_hours' | 'learned_day' = 'learned_hours') => {
+    const learned = (atMs: number) => kind === 'learned_day' || new Date(atMs).getUTCHours() !== 21;
+    const hours = {
+      meteredDays: [], measuredHoursAt: () => [],
+      hourAt: (atMs: number) => (learned(atMs) ? { meanKWh: 0.1, observedHours: 14 } : undefined),
+      highestKWhAt: (atMs: number) => (learned(atMs) ? highestAt(new Date(atMs).getUTCHours()) : undefined),
+    };
+    return kind === 'learned_day'
+      ? { kind, ...hours, day: { expectedKWh: () => 2.4, todayKWh: 0 } } : { kind, ...hours };
+  };
+
+  it('reserves the most each device has used in the hour, and its maximum step where that is not learned', () => {
+    const deviceById = new Map([
+      ['heater', { ...device('heater', 2), currentDrawKw: 1.5 }], ['tank', device('tank', 3)],
+    ]);
+    const load = higherLoadOf(deviceById, { heater: uses((hour) => (hour === 20 ? 5 : 0.5)), tank: uses(() => 0.25) });
+    const { higherPriorityUnbookedPower: power, higherRankedLoadAccountedFor } = load.advance(
+      task('car', ['heater', 'tank'], deviceById), new Set(),
+    );
+    expect(higherRankedLoadAccountedFor).toBe(true);
+    // The heater draws 1.5 kW now.
+    expect(power(NOW)).toBeCloseTo(1.75, 12);
+    expect(power(NEXT_HOUR)).toBeCloseTo(0.75, 12);
+    // 5 kW is above the heater's 2 kW maximum step.
+    expect(power(NEXT_HOUR + 3_600_000)).toBeCloseTo(2.25, 12);
+    expect(power(NEXT_HOUR + 2 * 3_600_000)).toBe(5);
+  });
+
+  it('keeps each task the devices above it, also after the walk has passed on', () => {
+    const deviceById = new Map([['first', device('first', 1)], ['second', device('second', 2)]]);
+    const load = higherLoadOf(deviceById);
+    const powers = [[], ['first'], ['first', 'second']].map((prefix) => (
+      load.advance(task(`task-${prefix.length}`, prefix, deviceById), new Set()).higherPriorityUnbookedPower
+    ));
+    expect(powers[0]).toBe(NO_UNBOOKED_POWER);
+    expect(powers.map((power) => power(NEXT_HOUR))).toEqual([0, 1, 3]);
+  });
+
+  it('accounts for a device with no known maximum step only when every hour is learned', () => {
+    const deviceById = new Map([['unknown', unknownSteps('unknown')]]);
+    const advanceWith = (reads: Record<string, DeviceHourlyEnergyRead>) => (
+      higherLoadOf(deviceById, reads).advance(task('car', ['unknown'], deviceById), new Set())
+    );
+    const day = advanceWith({ unknown: uses(() => 0.4, 'learned_day') });
+    expect(day.higherRankedLoadAccountedFor).toBe(true);
+    expect(day.higherPriorityUnbookedPower(NEXT_HOUR)).toBe(0.4);
+    const hours = advanceWith({ unknown: uses(() => 0.4) });
+    expect(hours.higherRankedLoadAccountedFor).toBe(false);
+    expect(hours.higherPriorityUnbookedPower(NEXT_HOUR)).toBe(0.4);
+    // Nothing is known of it, so there is no load to attribute a shortfall to.
+    const unlearned = advanceWith({});
+    expect(unlearned.higherRankedLoadAccountedFor).toBe(false);
+    expect(unlearned.higherPriorityUnbookedPower).toBe(NO_UNBOOKED_POWER);
   });
 });
 
