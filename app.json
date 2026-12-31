@@ -717,14 +717,14 @@
     "triggers": [
       {
         "title": {
-          "en": "Peak demand target breach imminent"
+          "en": "Peak demand target breach imminent: manual action needed"
         },
         "titleFormatted": {
           "en": "Peak demand target breach imminent: no managed devices left to limit"
         },
         "args": [],
         "hint": {
-          "en": "Fires when PELS expects a peak demand target breach and has no more devices to limit, so manual action is needed. The [[home]] tag names the affected area."
+          "en": "Fires when PELS expects a peak demand target breach and has no more devices to limit. The [[home]] tag names the affected area."
         },
         "tokens": [
           {
@@ -742,7 +742,7 @@
       },
       {
         "title": {
-          "en": "Peak demand target breach imminent for at least..."
+          "en": "Peak demand target breach imminent for at least...: manual action needed"
         },
         "titleFormatted": {
           "en": "Peak demand target breach imminent for at least [[seconds]] seconds: no managed devices left to limit"
@@ -760,7 +760,7 @@
           }
         ],
         "hint": {
-          "en": "Fires when PELS expects a peak demand target breach for the chosen time and has no more devices to limit, so manual action is needed. If power comes from a Flow, report it every 30 seconds. A gap longer than a minute restarts the wait. The [[home]] tag names the affected area."
+          "en": "Fires when PELS expects a peak demand target breach for the chosen time and has no more devices to limit. If power comes from a Flow, report it every 30 seconds. A gap longer than a minute restarts the wait. The [[home]] tag names the affected area."
         },
         "tokens": [
           {
@@ -2642,7 +2642,7 @@
       },
       {
         "title": {
-          "en": "Set response to temperature changes made elsewhere"
+          "en": "Set what happens when a device's temperature changes outside PELS"
         },
         "titleFormatted": {
           "en": "Set what happens when the temperature of [[device]] changes outside PELS: [[choice]]"
