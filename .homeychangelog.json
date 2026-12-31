@@ -1117,5 +1117,8 @@
   },
   "3.65.3": {
     "en": "With Power-limit control on, a charger now stops at the car's own charge limit when that is lower than \"Charge to a battery level\", or when that setting is off, instead of trying to start a car that takes no power. Overview shows the charger as Idle and names the car's limit, and it charges again when you raise the limit in the car. A car at its limit gets no charger power for heating or cooling the cabin. When a charger refuses to lower its current or stop, PELS now limits the next device sooner. Where chargers share an installation, a waiting car starts at the lowest current when the car beside it has finished, and a charger added through OCPP Bridge is never set below its own lowest charging current.\n\nA Heatit Z-TRM3, Z-TEMP2 or TF thermostat that is switched off keeps its temperature settings in PELS, on its page and in Modes. Card titles and device names have the same size on every page, and \"Browse Homey devices\" shows each room's devices on a card. Daily diagnostics reports include your country and what a car's app reports about its cable and charging."
+  },
+  "3.65.4": {
+    "en": "Homes with Area Nett as their grid company, including the former LeGa Nett and Luostejok Nett, get Area Nett's new grid tariff from 1 January 2027. It is the same in all its regions. If you use one of these, you do not need to change anything in PELS."
   }
 }
