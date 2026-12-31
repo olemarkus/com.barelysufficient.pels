@@ -435,7 +435,7 @@ test('a home without a meter sends an unmetered relay to Homey for its power, ne
   await expect(page.locator('#device-detail-controllable-row, #device-detail-last-resort').filter({ visible: true })).toHaveCount(0);
 });
 
-test('a home battery PELS manages by itself does not hide the start with prices', async ({ page }) => {
+test('a home battery nobody turned on does not hide the start with prices', async ({ page }) => {
   await seedHeatPumpAndCharger(page, false, false, false, true);
   await page.addInitScript(() => {
     const { settings } = (window as unknown as { __PELS_HOMEY_STUB__: { settings: Record<string, unknown> } }).__PELS_HOMEY_STUB__;

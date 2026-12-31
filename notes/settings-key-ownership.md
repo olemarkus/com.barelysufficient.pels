@@ -243,14 +243,23 @@ Main and each meter area (`setup/appInit/wireDeviceTransport.ts`).
 `battery_control_devices` (a home battery's Managed toggle) belongs to
 `packages/shared-domain/src/settings/batteryControlDevices.ts`: the runtime's
 battery control owner reads it through `lib/battery/batteryControlSettings.ts`,
-which also owns absence (`getKeys()`: never written means every battery is
-managed), and the settings UI's Managed switch writes it. Both reject the whole
-map on any non-boolean entry, never sanitize one: dropping a `false` would turn
-a battery the owner let go of back on. On a rejected read the runtime keeps the
+which also owns absence (`getKeys()`: never written means no battery is
+managed), and the settings UI's Managed switch writes it. Only an explicit
+`true` is managed; an absent entry and `false` are both off. Both reject the
+whole map on any non-boolean entry, never sanitize one: dropping a `true` would
+turn a managed battery off, and PELS would hand it back. On a rejected read the runtime keeps the
 last map that read cleanly, and fails closed (every battery unmanaged) while no
 read ever has; the UI marks the map `unreadable`, shows each battery's Managed
 as off, and does not offer the switch until the value is repaired. A battery's
 Managed is this key, never `managed_devices`.
+
+`battery_managed_choices_settled` is owned by the same module. A battery used to
+be managed unless turned off, so an older install holds no entry for the
+batteries it manages. At its first complete device list the owner stores `true`
+for every battery without an entry, then sets this marker; until then a battery
+with a `battery_control_claim.<deviceId>` record reads as managed, so nothing
+hands it back meanwhile. A new install sets the marker at its first boot. A
+battery that appears after the marker is off until its owner turns it on.
 
 A home battery's Power-limit control is its `controllable_devices` entry, read
 through its own gate, `packages/shared-domain/src/settings/batteryPowerLimit.ts`

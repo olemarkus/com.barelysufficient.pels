@@ -95,13 +95,6 @@ export type SetupPathFacts = {
    * but does not finish the Devices step on its own.
    */
   actionableDeviceCount: number;
-  /**
-   * EV chargers PELS could run that the owner has not managed, counted only
-   * while the home is simulating and every actionable managed device is a home
-   * battery. PELS manages a battery by itself, so that battery is not the
-   * owner's choice: the Devices step stays open while a charger waits unchosen.
-   */
-  unchosenBesideBatteryCount: number;
   /** Managed devices that also have Limit on: the ones PELS may actually turn down. */
   limitableDeviceCount: number;
   simulating: boolean;
@@ -123,7 +116,6 @@ export type SetupPath = {
   doneCount: number;
   priceOnly?: true;
   offersPriceOnly?: 'new' | 'review';
-  offersEvCharger: boolean;
   offersMainFuse: boolean;
   /**
    * The Main fuse offer follows the Limits step's own detail (peak hours, or
@@ -318,14 +310,11 @@ const resolveHardCapDetail = (facts: SetupPathFacts): string => {
   return formatLimitsSummary(hardCap);
 };
 
-const BATTERY_ONLY_DEVICES_DETAIL = 'Your home battery is managed. You can also choose an EV charger.';
-
 // A fact, never an instruction. Devices that cannot be limited (no power
 // reading) or that the owner chose not to limit are a finished choice; telling
 // that owner to go turn Limit on asks for something they did not come for.
 const resolveDevicesDetail = (facts: SetupPathFacts): string => {
   if (facts.actionableDeviceCount === 0) return 'Choose one device to start';
-  if (facts.unchosenBesideBatteryCount > 0) return BATTERY_ONLY_DEVICES_DETAIL;
   return facts.limitableDeviceCount > 0
     ? `${countDevices(facts.limitableDeviceCount)} PELS may limit`
     : `${countDevices(facts.actionableDeviceCount)} managed`;
@@ -432,7 +421,6 @@ export const resolveSetupSteps = (facts: SetupPathFacts): SetupPath => {
 
   return {
     steps: ordered,
-    offersEvCharger: facts.unchosenBesideBatteryCount > 0,
     offersPeakHours: offersPeakHours(facts),
     ...visits,
     ...resolveMainFuseOffer(facts),
@@ -481,7 +469,7 @@ export function resolvePriceOnlySetupSteps(
   if (next) next.status = 'next';
   return {
     priceOnly: true, simulating, steps, doneCount: steps.filter((step) => step.status === 'done').length,
-    offersEvCharger: false, offersMainFuse: false,
+    offersMainFuse: false,
     lede: 'Choose your prices and devices, then preview what PELS will do.',
   };
 }

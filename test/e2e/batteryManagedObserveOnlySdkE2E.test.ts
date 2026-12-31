@@ -93,8 +93,9 @@ const seedSettings = (capKw: number): void => {
   mockHomeyInstance.settings.set(CAPACITY_MARGIN_KW, 0);
   mockHomeyInstance.settings.set(CAPACITY_DRY_RUN, false);
   mockHomeyInstance.settings.set(OPERATING_MODE_SETTING, 'Home');
-  // The user never opts the battery into managed/controllable — only the EV. The
-  // battery becomes managed (observe-only) purely from its role detection.
+  // The owner manages both. The battery's Managed is its own setting, and its
+  // role alone makes it observe-only.
+  mockHomeyInstance.settings.set('battery_control_devices', { [BATTERY_ID]: true });
   mockHomeyInstance.settings.set('controllable_devices', { [EV_ID]: true });
   mockHomeyInstance.settings.set('managed_devices', { [EV_ID]: true });
   mockHomeyInstance.settings.set('capacity_priorities', { Home: { [EV_ID]: 1 } });

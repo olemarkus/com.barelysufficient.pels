@@ -238,7 +238,7 @@ export class AppServiceWiring {
     await runStartupStep('initPriceCoordinator', () => this.initPriceCoordinator(), logStartupStepFailure);
     await runStartupStep(
       'runStartupSettingsMigrations',
-      () => { this.deps.handles.userGoals = createUserGoalOwnerAfterMigrations(ctx); },
+      () => { this.deps.handles.userGoals = createUserGoalOwnerAfterMigrations(ctx, installAtBoot); },
       logStartupStepFailure,
     );
     await runStartupStep('markSetupMessagePending', () => markSetupMessagePending(installAtBoot, ctx.homey.settings));
@@ -366,6 +366,7 @@ export class AppServiceWiring {
     subscribeObservedStateProjection(observedStateEmitter, this.deps.observedDeviceStateProjection);
     // Areas not built yet reload their own catalogs when they are.
     await startDeviceTransport(ctx, deviceManager, () => {
+      ctx.batteryManaged.keepExistingBatteries(deviceManager.readHomeBatteryDevices());
       this.deps.homeModeCatalog.reload();
       handles.homeRuntimeRegistry?.reloadModeCatalogs();
     });

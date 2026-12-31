@@ -15,7 +15,7 @@ for (const [width, mobile] of [[320, true], [480, false]] as const) {
           canSetControl: true, powerCapable: true, expectedPowerKw: 2.5, expectedPowerSource: 'default' };
         (window as unknown as { __PELS_HOMEY_STUB__: unknown }).__PELS_HOMEY_STUB__ = {
           settings: {
-            target_devices_snapshot: [battery], battery_control_devices: {},
+            target_devices_snapshot: [battery], battery_control_devices: { [battery.id]: true },
             controllable_devices: { [battery.id]: true },
           },
           apiHandlers: {

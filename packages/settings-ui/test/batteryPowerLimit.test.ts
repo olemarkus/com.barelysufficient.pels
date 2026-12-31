@@ -59,6 +59,9 @@ const heater = withDescriptorIdentity<TargetDeviceSnapshot>({
   expectedPowerSource: 'default',
 });
 
+/** Both batteries turned on by their owner. */
+const MANAGED = { 'battery-1': true, 'battery-2': true };
+
 const flush = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
 
 const loadState = async (
@@ -90,9 +93,9 @@ afterEach(() => {
 
 describe('battery Power-limit control read', () => {
   it('reads an absent entry as on and false as off', async () => {
-    const { resolveBatteryPowerLimitOn } = await loadState({}, {});
+    const { resolveBatteryPowerLimitOn } = await loadState(MANAGED, {});
     expect(resolveBatteryPowerLimitOn('battery-1')).toBe(true);
-    await loadState({}, { 'battery-1': false });
+    await loadState(MANAGED, { 'battery-1': false });
     expect(resolveBatteryPowerLimitOn('battery-1')).toBe(false);
   });
 
@@ -119,7 +122,7 @@ describe('battery device page', () => {
     const { state } = await import('../src/ui/state.ts');
     state.batteryControl = { status: 'unreadable' };
     expect(switchFor()).toEqual({ selected: false, disabled: true });
-    state.batteryControl = { status: 'resolved', devices: {} };
+    state.batteryControl = { status: 'resolved', devices: MANAGED };
     expect(switchFor()).toEqual({ selected: true, disabled: false });
   });
 
@@ -146,7 +149,7 @@ describe('battery device page', () => {
         </div>
       </section>
     `;
-    await loadState({}, {});
+    await loadState(MANAGED, {});
     const layout = await import('../src/ui/deviceDetail/sectionLayout.ts');
     const ids = (listId: string) => Array.from(document.getElementById(listId)!.children).map((el) => el.id);
 
@@ -173,7 +176,7 @@ describe('battery device page', () => {
       <md-switch id="device-detail-managed"></md-switch>
       <md-switch id="device-detail-controllable"></md-switch>
     `;
-    const { state } = await loadState({}, {});
+    const { state } = await loadState(MANAGED, {});
     store.set('controllable_devices', {});
     const { initDeviceDetailManagedControlHandlers } = await import('../src/ui/deviceDetail/managedControl.ts');
     initDeviceDetailManagedControlHandlers(() => 'battery-1', vi.fn(), vi.fn(), vi.fn());
@@ -189,7 +192,7 @@ describe('battery device page', () => {
 });
 
 describe('battery device page for a battery PELS cannot drive', () => {
-  const renderPage = async (device: typeof battery & { batteryMode?: string }, managed: Record<string, boolean> = {}) => {
+  const renderPage = async (device: typeof battery & { batteryMode?: string }, managed: Record<string, boolean> = MANAGED) => {
     document.body.innerHTML = `
       <div id="device-detail-battery-takeover-notice" hidden></div>
       <div id="device-detail-controllable-row">
@@ -254,7 +257,7 @@ describe('battery device page for a battery PELS cannot drive', () => {
   });
 
   it('reads its Power-limit switch as off and unavailable', async () => {
-    await loadState({}, {}, watchOnlyBattery);
+    await loadState(MANAGED, {}, watchOnlyBattery);
     const { resolveDeviceDetailControlState, setPowerLimitSwitch } = await import(
       '../src/ui/deviceDetail/controlState.ts'
     );
@@ -266,10 +269,10 @@ describe('battery device page for a battery PELS cannot drive', () => {
 
 describe('Modes priority note', () => {
   it('gives batteries the same explanation at any rank and skips a watch-only battery', async () => {
-    const { state } = await loadState({}, {});
+    const { state } = await loadState(MANAGED, {});
     const drivable = { ...battery, id: 'battery-2', name: 'Battery 2' };
     state.latestDevices = [watchOnlyBattery, drivable, heater];
-    state.batteryControl = { status: 'resolved', devices: {} };
+    state.batteryControl = { status: 'resolved', devices: MANAGED };
     const { resolvePriorityBatteryNote } = await import('../src/ui/deviceDetail/batterySection.ts');
     const note = 'Battery 2: your priority order decides when the battery gets spare solar. When your home needs help holding its power limit, PELS uses available battery power before limiting devices.';
     expect(resolvePriorityBatteryNote(['heater-1', 'battery-1', 'battery-2'])).toBe(note);
@@ -281,10 +284,10 @@ describe('Modes priority note', () => {
   });
 
   it('names spare solar, not a limit, when no power limit is in force', async () => {
-    const { state } = await loadState({}, {});
+    const { state } = await loadState(MANAGED, {});
     const drivable = { ...battery, id: 'battery-2', name: 'Thuisbatterij' };
     state.latestDevices = [drivable, heater];
-    state.batteryControl = { status: 'resolved', devices: {} };
+    state.batteryControl = { status: 'resolved', devices: MANAGED };
     const { publishSetupHardCapRead, publishSetupMainFuse } = await import('../src/ui/setupPathFacts.ts');
     publishSetupHardCapRead(true, {
       capacityEnabled: false, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' },
@@ -325,7 +328,7 @@ describe('battery device list row', () => {
   const renderLimitToggle = renderRow;
 
   it('shows no Limit switch for a battery PELS can only watch, and says why', async () => {
-    const { limit, reasons } = await renderRow({}, {}, watchOnlyBattery);
+    const { limit, reasons } = await renderRow(MANAGED, {}, watchOnlyBattery);
     expect(limit.getAttribute('aria-checked')).toBe('false');
     expect(limit.getAttribute('aria-disabled')).toBe('true');
     expect(limit.closest('.pels-device-card__cell')?.classList.contains('pels-device-card__cell--disabled')).toBe(true);
@@ -334,13 +337,13 @@ describe('battery device list row', () => {
   });
 
   it('says a battery whose app actions need a Homey API key needs one, in place of its Limit switch', async () => {
-    const { limit, reasons } = await renderRow({}, {}, { ...battery, batteryControl: 'needs_homey_api_key' as const });
+    const { limit, reasons } = await renderRow(MANAGED, {}, { ...battery, batteryControl: 'needs_homey_api_key' as const });
     expect(limit.getAttribute('aria-disabled')).toBe('true');
     expect(reasons).toEqual(['Add a Homey API key with Flow permission to let PELS control the battery']);
   });
 
   it('says a battery whose app reports no readings is one PELS only watches, and why', async () => {
-    const { limit, reasons } = await renderRow({}, {}, { ...battery, batteryControl: 'not_reporting' as const });
+    const { limit, reasons } = await renderRow(MANAGED, {}, { ...battery, batteryControl: 'not_reporting' as const });
     expect(limit.getAttribute('aria-disabled')).toBe('true');
     expect(reasons).toEqual(['PELS can only watch it: its app reports no readings from the battery']);
   });
@@ -350,7 +353,7 @@ describe('battery device list row', () => {
     ['controlled_through_local_device',
       'PELS can only watch this device: PELS controls this battery through its local network device'],
   ] as const)('says what a %s battery needs in place of its Limit switch', async (batteryControl, line) => {
-    const { limit, reasons } = await renderRow({}, {}, { ...battery, batteryControl });
+    const { limit, reasons } = await renderRow(MANAGED, {}, { ...battery, batteryControl });
     expect(limit.getAttribute('aria-disabled')).toBe('true');
     expect(reasons).toEqual([line]);
   });
@@ -368,7 +371,7 @@ describe('battery device list row', () => {
   });
 
   it('offers Limit as on by default while the battery is managed, and Price as not applicable', async () => {
-    const { limit, price } = await renderLimitToggle({}, {});
+    const { limit, price } = await renderLimitToggle(MANAGED, {});
     expect(limit.getAttribute('aria-checked')).toBe('true');
     expect(limit.getAttribute('aria-disabled')).toBeNull();
     expect(price.getAttribute('aria-disabled')).toBe('true');
@@ -382,7 +385,7 @@ describe('battery device list row', () => {
   });
 
   it('writes an explicit false when the owner turns Limit off', async () => {
-    const { state, limit } = await renderLimitToggle({}, {});
+    const { state, limit } = await renderLimitToggle(MANAGED, {});
     limit.click();
     await flush();
     expect(state.controllableMap).toEqual({ 'battery-1': false });

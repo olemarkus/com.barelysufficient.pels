@@ -93,6 +93,7 @@ describe('home battery claim, stop and hand-back through the real transport', ()
     vi.setSystemTime(Date.now() + 60_000);
     resetMockHomey();
     mockHomeyInstance.settings.set('capacity_limit_kw', 10);
+    mockHomeyInstance.settings.set(BATTERY_CONTROL_DEVICES, { [BATTERY]: true });
   });
 
   afterEach(() => {

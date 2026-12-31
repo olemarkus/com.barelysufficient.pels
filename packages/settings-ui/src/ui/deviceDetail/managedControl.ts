@@ -15,7 +15,7 @@ import {
   deviceDetailManaged,
 } from '../dom.ts';
 import { renderDevices } from '../devices.ts';
-import { isHomeBatteryDeviceId, resolveBatteryPowerLimitOn, state, type SettingsUiDeviceView } from '../state.ts';
+import { isHomeBatteryDeviceId, state, type SettingsUiDeviceView } from '../state.ts';
 import { writeBatteryManaged } from '../batteryManaged.ts';
 import { showToast } from '../toast.ts';
 import {
@@ -79,9 +79,8 @@ const resolveManagedHint = (
   controlState: ReturnType<typeof resolveDeviceDetailControlState>,
 ): string => {
   if (controlState.isHomeBattery) {
-    return controlState.isDrivableBattery
-      ? resolveBatteryManagedHint(device !== null && resolveBatteryPowerLimitOn(device.id))
-      : BATTERY_WATCH_MANAGED_HINT;
+    return device !== null && controlState.isDrivableBattery
+      ? resolveBatteryManagedHint(device.id) : BATTERY_WATCH_MANAGED_HINT;
   }
   if (!controlState.supportsPower && !controlState.supportsTemperature) return DEVICE_POWER_SUPPORT_HINT;
   // An unmanaged charger's page hides its Charging and Power cards

@@ -6,6 +6,7 @@ import {
   type AppContext,
   requireInitializedAppContext,
 } from '../lib/app/appContext';
+import type { InstallAtBoot } from '../lib/utils/settingsKeyList';
 import type { GridTariffOwner } from '../lib/tariff/gridTariffOwner';
 import { unsetRetiredSettingsKeys } from '../lib/store/retiredSettingsKeys';
 import { migrateManagedDevices } from './appManagedDeviceMigration';
@@ -18,7 +19,8 @@ export function runStartupSettingsMigrations(homey: AppContext['homey']): void {
   unsetRetiredSettingsKeys(homey.settings);
 }
 
-export function createUserGoalOwnerAfterMigrations(ctx: AppContext) {
+export function createUserGoalOwnerAfterMigrations(ctx: AppContext, installAtBoot: InstallAtBoot) {
+  ctx.batteryManaged.noteInstallAtBoot(installAtBoot);
   runStartupSettingsMigrations(ctx.homey);
   return createUserGoalAuthorityOwner(ctx, ctx.getUserdataDatabase());
 }

@@ -506,11 +506,6 @@ const ReviewPanel = (props: SetupReviewProps & { path: SetupPath }) => {
           </div>
         );
       })}
-      {props.path.offersEvCharger && (
-        <MdTextButton type="button" data-settings-target="devices" data-setup-journey="devices">
-          Choose an EV charger (optional)
-        </MdTextButton>
-      )}
       {note && <p class="pels-notice-info" data-setup-review="no-job">{note}</p>}
       {props.onChooseGoals && (
         <div class="setup-recommendation-card__actions">

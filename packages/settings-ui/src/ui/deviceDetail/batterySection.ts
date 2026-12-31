@@ -1,5 +1,6 @@
 import { MAIN_HOME_ID } from '../../../../shared-domain/src/settings/settingsKeys.ts';
 import { isHomeBatteryClassKey } from '../../../../shared-domain/src/batteryOrSolarRole.ts';
+import { isBatteryPowerLimitEnabled } from '../../../../shared-domain/src/settings/batteryPowerLimit.ts';
 import { formatDisplayDeviceName } from '../../../../shared-domain/src/displayDeviceName.ts';
 import { BATTERY_CONTROL_SWITCH_LABEL } from '../../../../shared-domain/src/batteryControlCopy.ts';
 import type { SettingsUiDeviceDetailItem } from '../deviceUtils.ts';
@@ -164,19 +165,19 @@ export const renderPriorityBatteryNote = (note: HTMLElement | null, orderedDevic
 };
 
 /** The Managed switch's hint, for a battery PELS can only watch or is not let control. */
-export const BATTERY_WATCH_MANAGED_HINT = 'PELS reads its power and charge level and shows it on the Overview.';
+export const BATTERY_WATCH_MANAGED_HINT = 'Shows its power and charge level on the Overview.';
 
 /**
- * The Managed switch's hint, for a battery PELS can drive: what PELS does with
- * it. With no power limit in force there is no limit to hold, so it names the
- * job it still has: sharing spare solar between the battery and the devices.
- * Until the limits have been read it names the limit too. While the owner has
- * not let PELS control it, PELS only reads it, and the hint says that rather
- * than claim control (`controlOn`).
+ * The Managed switch's hint, for a battery PELS can drive: what the switch
+ * does, so it reads the same while the switch is off, as a new battery's is.
+ * With no power limit in force there is no limit to hold, so it names the job
+ * it still has: sharing spare solar between the battery and the devices.
+ * Until the limits have been read it names the limit too. Where the owner has
+ * turned off Let PELS control this battery, Managed only shows the battery.
  */
-export const resolveBatteryManagedHint = (controlOn = true): string => {
-  if (!controlOn) return BATTERY_WATCH_MANAGED_HINT;
+export const resolveBatteryManagedHint = (deviceId: string): string => {
+  if (!isBatteryPowerLimitEnabled(state.controllableMap, deviceId)) return BATTERY_WATCH_MANAGED_HINT;
   return readSetupLimitsInForce() === false
-    ? 'PELS controls charging to store spare solar in priority order.'
-    : 'PELS controls charging and discharging to store spare solar and hold your limit.';
+    ? 'Lets PELS control charging to store spare solar in priority order.'
+    : 'Lets PELS control charging and discharging to store spare solar and hold your limit.';
 };

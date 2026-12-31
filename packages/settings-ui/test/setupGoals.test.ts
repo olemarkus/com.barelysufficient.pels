@@ -294,7 +294,7 @@ describe('Choose what PELS does', () => {
       state.latestDevices = [device];
       state.managedMap = {};
       state.controllableMap = {};
-      state.batteryControl = { status: 'resolved', devices: {} };
+      state.batteryControl = { status: 'resolved', devices: { [device.id]: true } };
     };
     const batteryGoal = (goals: Loaded['goals']) => ready(goals.resolveSetupGoalChoices())[0]?.battery;
 

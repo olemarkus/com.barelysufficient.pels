@@ -57,7 +57,7 @@ export const writeBatteryManaged = (
     // The last good map, so a transient bridge miss never erases other batteries.
     fallbackValue: read.devices,
     // A stored value that does not parse is refused, never overwritten: a map
-    // naming one battery would turn every other battery back on.
+    // naming one battery would turn every other battery off.
     readFresh: (value) => {
       const parsed = parseBatteryControlDevices(value);
       if (parsed === null) throw new Error('Battery settings could not be read.');

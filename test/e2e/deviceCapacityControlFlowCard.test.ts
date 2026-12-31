@@ -145,6 +145,7 @@ describe('Capacity control device condition', () => {
     await modeOnly.setCapabilityValue('measure_battery', 40);
     await modeOnly.setCapabilityValue('measure_power', 0);
     setMockDrivers({ batteries: new MockDriver('batteries', [drivable, modeOnly]) });
+    mockHomeyInstance.settings.set('battery_control_devices', { 'batt-drive': true, 'batt-mode': true });
 
     const app = createApp();
     await app.onInit();

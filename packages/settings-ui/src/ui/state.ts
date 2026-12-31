@@ -117,8 +117,8 @@ export type UiState = {
    */
   deviceSettingMapsLoaded: boolean;
   /**
-   * A home battery's Managed toggle (`battery_control_devices`): absent = on,
-   * `false` = off. `unreadable` when the stored value does not parse: the
+   * A home battery's Managed toggle (`battery_control_devices`): `true` = on,
+   * absent or `false` = off. `unreadable` when the stored value does not parse: the
    * runtime then treats every battery as unmanaged, and so does the UI.
    */
   batteryControl: BatteryControlUiRead;

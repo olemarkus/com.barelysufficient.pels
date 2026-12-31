@@ -54,7 +54,7 @@ function display(current: BatteryPlanSession): void {
     managedHint.textContent = priceOnly ? 'Managed by PELS lets the battery follow your price schedule.'
       : current.read.status === 'planned' && blockedReason === ''
       ? 'PELS plans charging and household supply around your prices and solar.'
-      : resolveBatteryManagedHint(resolveBatteryPowerLimitOn(current.deviceId));
+      : resolveBatteryManagedHint(current.deviceId);
   }
   if (current.read === null || current.config === null) {
     render(<ContinuousBatteryPlanLoading failed={current.error !== ''} onRetry={() => refresh(current)} />, mount);

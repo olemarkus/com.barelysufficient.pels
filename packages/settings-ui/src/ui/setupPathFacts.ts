@@ -24,7 +24,6 @@ import {
 import type { ResolvedPriceSetupStatus } from './priceSetupStatus.ts';
 import { SOURCE_NAMES } from './priceSourcePresentation.ts';
 import { supportsTemperatureAdjustments } from './deviceDetail/temperaturePolicy.ts';
-import { resolveDeviceManageability } from './deviceListPresentation.ts';
 import { readHomeMembership, subscribeToHomeScope } from './homeScope.ts';
 import {
   hasActiveDeadlineObjective, isHomeBatteryDeviceId, resolveBatteryPowerLimitOn, resolveManagedState,
@@ -178,13 +177,10 @@ export const isBelgianHomeOnHourlyPeriod = (): boolean => (
   hardCap.state === 'ready' && isBelgianHourlySetup(market, hardCap.value)
 );
 
-/**
- * A fresh home can go straight to prices. PELS manages a home battery by
- * itself, so a managed battery is not a sign that the owner has set PELS up.
- */
+/** A home where the owner has set nothing up yet can go straight to prices. */
 export const canStartPriceOnlyDuringSetup = (): boolean => (
   state.dryRun && state.devicesLoaded && power.state === 'ready' && power.value.state === 'never'
-  && !state.latestDevices.some(({ id }) => resolveManagedState(id) && !isHomeBatteryDeviceId(id))
+  && !state.latestDevices.some(({ id }) => resolveManagedState(id))
   && hardCap.state === 'ready' && (hardCap.value.state === 'unset' || hardCap.value.state === 'disabled')
   && mainFuse?.kind === 'off' && prices.state === 'ready' && prices.value.budgetEnabled === false
 );
@@ -330,26 +326,13 @@ export const isSetupDeviceLimitable = (deviceId: string): boolean => {
 
 /**
  * Whether this managed device gives PELS something to do. A battery PELS can
- * only watch is managed by default so PELS reads it, but a home with only that
+ * only watch is managed to show it on the Overview: a home with only that
  * battery has still to choose a device PELS can act on.
  */
 const isSetupDeviceActionable = (deviceId: string): boolean => {
   if (!isHomeBatteryDeviceId(deviceId)) return true;
   const device = state.latestDevices.find((candidate) => candidate.id === deviceId);
   return device?.batteryControl === 'drivable';
-};
-
-/**
- * EV chargers PELS could run that the owner left unmanaged, while the home is
- * still simulating and the only actionable managed devices are home batteries
- * (managed by default, so not the owner's choice); 0 once the owner has chosen
- * any other device. A home already running live is set up: leaving its charger
- * unmanaged is the owner's choice, so its setup path does not reopen.
- */
-const countUnchosenBesideBattery = (knownIds: ReadonlySet<string>, actionableIds: readonly string[]): number => {
-  if (!state.dryRun || actionableIds.length === 0 || !actionableIds.every(isHomeBatteryDeviceId)) return 0;
-  return state.latestDevices.filter((device) => knownIds.has(device.id) && device.isEvCharger === true
-    && !resolveManagedState(device.id) && resolveDeviceManageability(device).canManage).length;
 };
 
 const readSwedishSetup = ({ source, status }: SetupPriceUse): SetupPathFacts['swedishPriceSetup'] => {
@@ -381,7 +364,6 @@ const readSetupFacts = (): SetupFactsRead<SetupPathFacts> => {
     mainFuseUnit: readMainFuseFormUnit(),
     market,
     actionableDeviceCount: actionableIds.length,
-    unchosenBesideBatteryCount: countUnchosenBesideBattery(knownIds, actionableIds),
     limitableDeviceCount: limitableIds.length,
     simulating: state.dryRun,
     prices: resolveSetupPrices(managedIds),
@@ -418,17 +400,6 @@ export const isPriceOnlySetupJob = (device: SettingsUiDeviceListItem): boolean =
   return (['temperature', 'task', 'solar'] as const).some((job) => hasEnrolledPriceJob(device, job));
 };
 
-/**
- * PELS manages a home battery by itself, so while setup is open a managed
- * battery without a price plan does not finish the Devices step when the home
- * has other devices to choose from.
- */
-const awaitsPriceOnlyDeviceChoice = (managed: readonly SettingsUiDeviceListItem[]): boolean => (
-  state.dryRun && managed.every(({ id }) => isHomeBatteryDeviceId(id)) && !managed.some(isPriceOnlySetupJob)
-    && state.latestDevices.some((device) => !isHomeBatteryDeviceId(device.id)
-      && !resolveManagedState(device.id) && resolveDeviceManageability(device).canManage)
-);
-
 const readMeteredSetupSteps = (): SetupFactsRead<ReturnType<typeof resolveSetupSteps>> => {
   const facts = readSetupFacts();
   if (facts.state !== 'ready') return facts;
@@ -458,8 +429,7 @@ const readSetupSteps = (): SetupFactsRead<ReturnType<typeof resolveSetupSteps>> 
   const { status, priceTimeline } = prices.value;
   const priceStatus = status.state === 'complete' && !currentPricePeriod(priceTimeline, Date.now())
     ? { state: 'open' as const, summary: 'Waiting for a price for the current period.' } : status;
-  const chosenCount = awaitsPriceOnlyDeviceChoice(managed) ? 0 : managed.length;
-  return { state: 'ready', value: resolvePriceOnlySetupSteps(priceStatus, chosenCount, jobs.length, state.dryRun) };
+  return { state: 'ready', value: resolvePriceOnlySetupSteps(priceStatus, managed.length, jobs.length, state.dryRun) };
 };
 
 export const readSetupPath = (): SetupPathRead => {

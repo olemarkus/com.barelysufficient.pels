@@ -141,8 +141,9 @@ export const seedDocsDemoHome = async (page: Page, battery: DemoBattery): Promis
         controllable_devices: {
           [home.id]: true, dev_heatpump: true, dev_waterheater: true, dev_bedroom: true, dev_hallway: true,
         },
+        battery_control_devices: { [home.id]: true },
         managed_devices: {
-          [home.id]: true, dev_heatpump: true, dev_waterheater: true, dev_bedroom: true, dev_hallway: true,
+          dev_heatpump: true, dev_waterheater: true, dev_bedroom: true, dev_hallway: true,
         },
         target_devices_snapshot: [
           {

@@ -241,7 +241,7 @@ describe('setup path facts', () => {
       state.latestDevices = [{ id: 'battery', deviceClass: 'battery', batteryControl: 'drivable' }] as typeof state.latestDevices;
       state.managedMap = {};
       state.controllableMap = {};
-      state.batteryControl = { status: 'resolved', devices: {} };
+      state.batteryControl = { status: 'resolved', devices: { battery: true } };
       facts.publishSetupPrices({ ...NO_PRICE_USE, status: OPEN_NORWAY });
       expect(facts.readSetupPath()).toEqual({ state: 'complete' });
 
@@ -353,7 +353,7 @@ describe('setup path facts', () => {
       state.dryRun = true;
       state.devicesLoaded = true;
       state.latestDevices = [battery] as typeof state.latestDevices;
-      state.batteryControl = { status: 'resolved', devices: {} };
+      state.batteryControl = { status: 'resolved', devices: { battery: true } };
       const now = Date.now();
       facts.publishSetupPrices({ ...NO_PRICE_USE, priceTimeline: nativePrices(now) });
       const metered = { ...DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG, enabled: true };
@@ -404,7 +404,7 @@ describe('setup path facts', () => {
       acceptOperatingMode({ mode: 'price_only', generation: 1 });
       state.devicesLoaded = true;
       state.latestDevices = [battery] as typeof state.latestDevices;
-      state.batteryControl = { status: 'resolved', devices: {} };
+      state.batteryControl = { status: 'resolved', devices: { battery: true } };
       const config = { ...DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG, priceOnly: { trade: { maximumOutputKW: 2 } } };
       facts.publishSetupBatteryPlans({ battery: config });
       const now = Date.now();
@@ -440,7 +440,7 @@ describe('setup path facts', () => {
       const { facts, state } = await loadUnpublished();
       state.devicesLoaded = true;
       state.latestDevices = [battery] as typeof state.latestDevices;
-      state.batteryControl = { status: 'resolved', devices: {} };
+      state.batteryControl = { status: 'resolved', devices: { battery: true } };
       facts.publishSetupPower(RECEIVED);
       facts.publishSetupHardCapRead(true, running);
       facts.publishSetupPrices(NO_PRICE_USE);
@@ -458,7 +458,7 @@ describe('setup path facts', () => {
       const { facts, state } = await loadUnpublished();
       state.devicesLoaded = true;
       state.latestDevices = [battery] as typeof state.latestDevices;
-      state.batteryControl = { status: 'resolved', devices: {} };
+      state.batteryControl = { status: 'resolved', devices: { battery: true } };
       facts.publishSetupPower(RECEIVED);
       facts.publishSetupHardCapRead(true, running);
       facts.publishSetupPrices(NO_PRICE_USE);
@@ -475,7 +475,7 @@ describe('setup path facts', () => {
       state.latestDevices = [battery] as typeof state.latestDevices;
       state.managedMap = {};
       state.controllableMap = {};
-      state.batteryControl = { status: 'resolved', devices: {} };
+      state.batteryControl = { status: 'resolved', devices: { battery: true } };
       facts.publishSetupPower(RECEIVED);
       facts.publishSetupHardCapRead(false, { ...running, capacityEnabled: false });
       expect(devicesStep(facts)).toMatchObject({ status: 'done', detail: '1 device PELS may limit' });
@@ -499,12 +499,12 @@ describe('setup path facts', () => {
     it('does not finish the Devices step while PELS can only watch it', async () => {
       const { facts, state } = await load();
       state.devicesLoaded = true;
-      // Managed by default, as a fresh install leaves a battery PELS cannot drive.
+      // Managed to show it on the Overview: PELS cannot drive it.
       state.latestDevices = [
         { ...battery, batteryControl: 'watch_only' },
         { id: 'heat-pump' },
       ] as typeof state.latestDevices;
-      state.batteryControl = { status: 'resolved', devices: {} };
+      state.batteryControl = { status: 'resolved', devices: { battery: true } };
       facts.publishSetupPower(RECEIVED);
       facts.publishSetupHardCapRead(false, running);
       expect(devicesStep(facts)).toMatchObject({ status: 'next', detail: 'Choose one device to start' });
@@ -516,23 +516,27 @@ describe('setup path facts', () => {
       id: 'charger', deviceClass: 'evcharger', deviceType: 'onoff', powerCapable: true, isEvCharger: true,
     };
 
-    it('offers the unchosen charger while letting the owner finish on the battery alone', async () => {
+    it('waits for a choice in a home whose only device is a battery nobody turned on', async () => {
+      const { facts, state } = await load();
+      state.devicesLoaded = true;
+      state.latestDevices = [battery] as typeof state.latestDevices;
+      state.batteryControl = { status: 'resolved', devices: {} };
+      facts.publishSetupPower(RECEIVED);
+      facts.publishSetupHardCapRead(false, running);
+      expect(devicesStep(facts)).toMatchObject({ status: 'next', detail: 'Choose one device to start' });
+    });
+
+    it('finishes on the battery beside an unmanaged charger', async () => {
       const { facts, state } = await load();
       state.devicesLoaded = true;
       state.dryRun = true;
-      // PELS manages the battery by itself; the charger is the owner's to choose.
       state.latestDevices = [battery, unchosenCharger] as typeof state.latestDevices;
       state.managedMap = {};
-      state.batteryControl = { status: 'resolved', devices: {} };
+      state.batteryControl = { status: 'resolved', devices: { battery: true } };
       facts.publishSetupPower(RECEIVED);
       facts.publishSetupHardCapRead(false, { ...running, capacityEnabled: false });
-      expect(devicesStep(facts)).toMatchObject({
-        status: 'done',
-        detail: 'Your home battery is managed. You can also choose an EV charger.',
-      });
+      expect(devicesStep(facts)).toMatchObject({ status: 'done', detail: '1 device PELS may limit' });
       expect(facts.readSetupPath()).toEqual({ state: 'complete' });
-      state.managedMap = { charger: true };
-      expect(devicesStep(facts)).toMatchObject({ status: 'done' });
     });
 
     it('finishes on the battery beside an unmanaged plug or thermostat', async () => {
@@ -545,7 +549,7 @@ describe('setup path facts', () => {
         { id: 'thermostat', deviceClass: 'thermostat', deviceType: 'temperature', isEvCharger: false },
       ] as typeof state.latestDevices;
       state.managedMap = {};
-      state.batteryControl = { status: 'resolved', devices: {} };
+      state.batteryControl = { status: 'resolved', devices: { battery: true } };
       facts.publishSetupPower(RECEIVED);
       facts.publishSetupHardCapRead(false, { ...running, capacityEnabled: false });
       expect(devicesStep(facts)).toMatchObject({ status: 'done', detail: '1 device PELS may limit' });
@@ -557,7 +561,7 @@ describe('setup path facts', () => {
       state.dryRun = false;
       state.latestDevices = [battery, unchosenCharger] as typeof state.latestDevices;
       state.managedMap = {};
-      state.batteryControl = { status: 'resolved', devices: {} };
+      state.batteryControl = { status: 'resolved', devices: { battery: true } };
       facts.publishSetupPower(RECEIVED);
       facts.publishSetupHardCapRead(false, { ...running, capacityEnabled: false, dryRun: false });
       expect(devicesStep(facts)).toMatchObject({ status: 'done', detail: '1 device PELS may limit' });
@@ -567,7 +571,7 @@ describe('setup path facts', () => {
       const { facts, state } = await load();
       state.devicesLoaded = true;
       state.latestDevices = [battery] as typeof state.latestDevices;
-      state.batteryControl = { status: 'resolved', devices: {} };
+      state.batteryControl = { status: 'resolved', devices: { battery: true } };
       facts.publishSetupPower(RECEIVED);
       facts.publishSetupHardCapRead(false, running);
       expect(devicesStep(facts)?.detail).toBe('1 device PELS may limit');

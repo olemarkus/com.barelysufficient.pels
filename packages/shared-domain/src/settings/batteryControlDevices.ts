@@ -6,19 +6,19 @@ import { isUnknownRecord } from '../recordGuards';
  * (`lib/battery/batteryControlSettings.ts`, which also owns absence through
  * `getKeys()`) and the settings UI's Managed toggle.
  *
- * Absent entry, or absent key: Managed is on. `false`: the owner turned it off.
- * `true` means the same as absence, so the UI may write either.
+ * `true`: the owner turned Managed on. Absent entry, absent key or `false`:
+ * Managed is off, as for any other device.
  */
 
-/** Per-battery Managed choice, keyed by device id. Absent = on; `false` = off. */
+/** Per-battery Managed choice, keyed by device id. `true` = on; absent or `false` = off. */
 export type BatteryControlDevices = Readonly<Record<string, boolean>>;
 
 /**
  * Read policy: all or nothing, like every other per-device boolean map PELS
  * persists. A flat boolean has no partial state to repair, so a map with any
  * non-boolean entry is refused whole rather than sanitized: dropping one entry
- * would silently turn an opted-out battery back on. `null` is a rejected read,
- * never an empty map.
+ * would silently turn a managed battery off, and PELS would hand it back.
+ * `null` is a rejected read, never an empty map.
  */
 export const parseBatteryControlDevices = (value: unknown): BatteryControlDevices | null => {
   if (!isUnknownRecord(value)) return null;
@@ -29,7 +29,7 @@ export const parseBatteryControlDevices = (value: unknown): BatteryControlDevice
   return Object.fromEntries(entries);
 };
 
-/** Whether the owner has this battery managed: on unless turned off. */
+/** Whether the owner has this battery managed: only once turned on. */
 export const isBatteryControlEnabled = (devices: BatteryControlDevices, deviceId: string): boolean => (
-  devices[deviceId] !== false
+  devices[deviceId] === true
 );

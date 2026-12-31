@@ -24,8 +24,11 @@ const T0 = Date.UTC(2026, 9, 5, 12, 0, 0);
 /** The confirmation window after a claim at T0 is over: another claim value then is a takeover. */
 const WINDOW_OVER = T0 + CONTROL_COMMAND_CONFIRMATION_MS;
 
+/** A home whose owner has the battery managed, unless `initial` says otherwise. */
 const settingsStore = (initial: Record<string, unknown> = {}): SettingsPort => {
-  const values = new Map<string, unknown>([['capacity_limit_kw', 10], ...Object.entries(initial)]);
+  const values = new Map<string, unknown>([
+    ['capacity_limit_kw', 10], [BATTERY_CONTROL_DEVICES, { [BATTERY]: true }], ...Object.entries(initial),
+  ]);
   return {
     get: (key) => (values.has(key) ? values.get(key) : null),
     set: (key, value) => { values.set(key, value); },
@@ -329,12 +332,14 @@ describe('HomeBatteryControlOwner admission', () => {
 
   it('keeps a junk record to its own battery: another battery is still admitted and stopped', async () => {
     const { owner, settings, commands } = buildOwner({
-      settings: settingsStore({ [CLAIM_KEY]: 'junk' }),
+      settings: settingsStore({
+        [CLAIM_KEY]: 'junk', [BATTERY_CONTROL_DEVICES]: { [BATTERY]: true, [OTHER]: true },
+      }),
       batteries: { [BATTERY]: setpointBattery('homey'), [OTHER]: setpointBattery('manual') },
     });
 
     expect(owner.admitClaim(OTHER)).toEqual({ status: 'admitted' });
-    settings.set(BATTERY_CONTROL_DEVICES, { [OTHER]: false });
+    settings.set(BATTERY_CONTROL_DEVICES, { [BATTERY]: true, [OTHER]: false });
     owner.applyControlSettings();
     await settle();
 

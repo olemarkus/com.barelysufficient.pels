@@ -368,7 +368,7 @@ export type BatteryHandBackOutcome = 'released' | 'not_released';
  */
 export type BatteryManagedRead = {
   /**
-   * On unless the owner turned it off. A failed re-read keeps the last map
+   * On once the owner turned it on. A failed re-read keeps the last map
    * that read cleanly; off while the setting has never read cleanly (fail
    * closed).
    */
