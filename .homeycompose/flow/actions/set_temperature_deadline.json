@@ -6,7 +6,7 @@
     "en": "Heat [[device]] to [[target_c]] °C by [[ready_by]]"
   },
   "hint": {
-    "en": "Heats the device to the chosen temperature. Each run adds one task, so use a recurring Flow to repeat it."
+    "en": "PELS plans heating from the device settings and prices, within any enabled power limits and, unless you allow more, any enabled daily budget. The smart task auto-disables once the deadline passes; run this card from a recurring Flow (e.g. on a daily schedule) to re-arm it for the next run."
   },
   "args": [
     {

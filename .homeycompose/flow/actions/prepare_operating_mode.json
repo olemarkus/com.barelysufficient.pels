@@ -6,7 +6,7 @@
     "en": "Have [[mode]] ready by [[ready_by]]"
   },
   "hint": {
-    "en": "PELS heats devices early and switches mode at the selected time."
+    "en": "PELS heats eligible devices early and switches mode at the selected time. If today's time has passed, it uses tomorrow. Each run replaces the previous Flow request. Pausing mode schedules pauses this request too."
   },
   "args": [
     {

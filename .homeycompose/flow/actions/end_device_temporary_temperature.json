@@ -6,7 +6,7 @@
     "en": "End the temperature override for [[device]]"
   },
   "hint": {
-    "en": "Ends the override now and returns the device to its mode target."
+    "en": "Ends the override now and returns the device to its mode target, with price and solar adjustments."
   },
   "args": [
     {

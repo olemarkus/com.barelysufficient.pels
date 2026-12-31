@@ -2113,12 +2113,6 @@ Use `while the smart task is scheduled to run` / `while it's scheduled to run` f
 
 Visible Flow labels and hints use full words for time units: `hours`, not `h`.
 
-A Flow card hint says what the card does in one to three short sentences. A hint
-reaches users only with an app release, so leave out what a later release may
-change: settings section names, option lists, intervals, limits, and how the
-planner behaves. That detail belongs in `docs/flow-cards.md`. Tag names and tag
-values are a stable contract and may be named.
-
 ### Revision-log row vocabulary
 
 The smart-task detail page renders a `Recent plan changes` panel (live runs) and a `What changed` card (post-finalization). Both surfaces read the same row helpers and the same `resolveRevisionReason` resolver in `packages/shared-domain/src/smartTaskCopy/revisionReasons.ts`, so the canonical short labels for each recorder reason are pinned here and must not drift between surfaces. No runtime log breadcrumb reads them today; any added later must read these labels rather than restate them.
