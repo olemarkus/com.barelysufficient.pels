@@ -1,6 +1,6 @@
 import { readEvCarAssociationDiagnostics, reloadEvCarAssociations } from './deviceEvCarAssociationSettings';
 import {
-  DeviceBinarySwitchSettings, pruneDeviceSetupForMissingDevices, readDevicePowerSources, readTemperatureSourcesSetting,
+  DeviceBinarySwitchSettings, readDevicePowerSources, readTemperatureSourcesSetting, withoutDevices,
   type ConfiguredLastResortDevicesRead, type DevicePowerSources, type DeviceTemperatureSources, type LastResortDevices,
 } from './deviceSetupSettings';
 import type { SetupSettingsPort } from './deviceSetupSettings';
@@ -89,7 +89,6 @@ type DeviceControlMaps = {
   readonly managed: BooleanMap;
   readonly powerSources: DevicePowerSources;
   readonly temperatureSources: DeviceTemperatureSources;
-  readonly managedFilterActive: boolean;
   readonly budgetExempt: BooleanMap;
   readonly phaseConnections: Readonly<Record<string, DevicePhaseConnection>>;
   readonly chargingPhases: ChargingPhaseSettingsMap;
@@ -150,7 +149,7 @@ const keep = <T>(raw: unknown, accept: (value: unknown) => value is T, current: 
   accept(raw) ? raw : current
 );
 
-/** A held generation owns the map paired with its derived admission decision. */
+/** A held generation owns its map. */
 const acceptManagedDevices = (raw: unknown, current: BooleanMap): BooleanMap => (
   isBooleanMap(raw) ? { ...raw } : current
 );
@@ -193,7 +192,6 @@ export class DeviceControlSettings {
   private maps: DeviceControlMaps = {
     managed: {},
     powerSources: {}, temperatureSources: {},
-    managedFilterActive: false,
     budgetExempt: {},
     phaseConnections: {},
     chargingPhases: {},
@@ -218,16 +216,21 @@ export class DeviceControlSettings {
   private readonly powerLimitSettings: DevicePowerLimitSettings;
   private readonly reachabilityStore: TargetPowerReachabilityStore;
 
-  constructor(private readonly settings: SetupSettingsPort, journal: DeviceJournal, timers: TimerRegistry) {
+  /**
+   * @param isMissing Whether Homey no longer has a device
+   *   (`lib/deviceData/devicePresence.ts`). Its settings are kept for its
+   *   return, but the socket it was metered by is an ordinary device meanwhile.
+   */
+  constructor(
+    private readonly settings: SetupSettingsPort, journal: DeviceJournal, timers: TimerRegistry,
+    private readonly isMissing: (deviceId: string) => boolean,
+  ) {
     this.binarySwitchSettings = new DeviceBinarySwitchSettings(settings);
     this.powerLimitSettings = new DevicePowerLimitSettings(settings, journal);
     this.reachabilityStore = new TargetPowerReachabilityStore(settings, timers, (deviceId, reachability) => {
       this.updateTargetPowerReachability(deviceId, reachability);
     });
   }
-
-  /** Release the setup choices of devices Homey no longer lists. */
-  pruneSetupForMissingDevices(ids: ReadonlySet<string>): void { pruneDeviceSetupForMissingDevices(this.settings, ids); }
 
   grantLastResortDevices(grants: LastResortDevices): boolean { return this.binarySwitchSettings.grant(grants); }
 
@@ -240,9 +243,16 @@ export class DeviceControlSettings {
   /** The runtime-held Power-limit control map (`controllable_devices`), the one the planner reads. */
   get controllableDevices(): BooleanMap { return this.powerLimitSettings.controllable; }
   isBatteryPowerLimitEnabled(id: string): boolean { return this.powerLimitSettings.isBatteryPowerLimitEnabled(id); }
-  get devicePowerSources(): DevicePowerSources { return this.maps.powerSources; }
+  /** The assignments in force: a device Homey no longer has reserves no socket. */
+  get devicePowerSources(): DevicePowerSources { return withoutDevices(this.maps.powerSources, this.isMissing); }
+  /** The assignments as saved, those kept for a missing device included. */
+  get savedDevicePowerSources(): DevicePowerSources { return this.maps.powerSources; }
   /** The room sensor PELS runs each on/off load on as a thermostat (`device_temperature_sources`). */
   get deviceTemperatureSources(): DeviceTemperatureSources { return this.maps.temperatureSources; }
+  /** Whether a device Homey still lists runs on this device's temperature reading. */
+  isRoomSensorInUse(id: string): boolean {
+    return Object.values(withoutDevices(this.deviceTemperatureSources, this.isMissing)).includes(id);
+  }
   get lastResortDevices(): LastResortDevices { return this.binarySwitchSettings.lastResortDevices; }
   isLastResortConfigured(deviceId: string): boolean { return Object.hasOwn(this.lastResortDevices, deviceId); }
   /** The configured relays, or `unavailable` while no read of the setting has been accepted. */
@@ -250,10 +260,12 @@ export class DeviceControlSettings {
     return this.binarySwitchSettings.readConfiguredLastResortDevices();
   }
   isMainFusePhaseMeter(id: string): boolean { return this.settings.get(MAIN_FUSE_PHASE_METER_DEVICE_ID) === id; }
-  isPowerSourceDevice(deviceId: string): boolean { return Object.values(this.maps.powerSources).includes(deviceId); }
+  isPowerSourceDevice(deviceId: string): boolean { return Object.values(this.devicePowerSources).includes(deviceId); }
 
   /** Reserve the socket as soon as its assignment has been persisted. */
-  isMeteringSocketReserved(id: string): boolean { return Object.values(this.readPowerSources()).includes(id); }
+  isMeteringSocketReserved(id: string): boolean {
+    return Object.values(withoutDevices(this.readPowerSources(), this.isMissing)).includes(id);
+  }
   get managedDevices(): BooleanMap { return this.maps.managed; }
   /** Per-device start authority; absence reads as `'unrestricted'`. */
   get deviceStartPolicies(): Readonly<Record<string, DeviceStartPolicy>> { return this.maps.startPolicies; }
@@ -276,7 +288,7 @@ export class DeviceControlSettings {
    * would flip from "all devices visible" to "only the explicit-true devices"
    * merely because settings hold opt-outs.
    */
-  isManagedFilterActive(): boolean { return this.maps.managedFilterActive; }
+  isManagedFilterActive(): boolean { return Object.keys(this.maps.managed).some((id) => this.isManaged(id)); }
   isBudgetExempt(deviceId: string): boolean { return this.maps.budgetExempt[deviceId] === true; }
   /** The owner's Electrical connection; `undefined` is Automatic, an answer rather than a gap. */
   getDevicePhaseConnection(deviceId: string): DevicePhaseConnection | undefined {
@@ -446,14 +458,10 @@ export class DeviceControlSettings {
     const driverOverrides = settings.get(DEVICE_DRIVER_OVERRIDES);
     const powerLimitSettings = this.powerLimitSettings.read();
     const managed = acceptManagedDevices(settings.get(MANAGED_DEVICES), current.managed);
-    const powerSources = this.readPowerSources();
-    const managedFilterActive = Object.entries(managed).some(([id, value]) =>
-      value === true && !Object.values(powerSources).includes(id));
     this.maps = {
       managed,
-      powerSources,
+      powerSources: this.readPowerSources(),
       temperatureSources: readTemperatureSourcesSetting(settings, current.temperatureSources),
-      managedFilterActive,
       budgetExempt: keep(settings.get(BUDGET_EXEMPT_DEVICES), isBooleanMap, current.budgetExempt),
       phaseConnections: readPhaseConnections(settings.get(DEVICE_PHASE_CONNECTIONS), current.phaseConnections),
       chargingPhases: keep(
@@ -563,7 +571,7 @@ export class DeviceControlSettings {
   }
 }
 
-function parseRecordSetting(value: unknown): Record<string, unknown> | undefined {
+export function parseRecordSetting(value: unknown): Record<string, unknown> | undefined {
   if (isPlainObjectRecord(value)) return value;
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();

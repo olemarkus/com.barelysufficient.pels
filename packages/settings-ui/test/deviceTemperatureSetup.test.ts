@@ -11,7 +11,7 @@ vi.mock('../src/ui/deviceDetail/settingsWrite.ts', () => ({ writeFreshSetting: w
 
 const entry = (overrides: Partial<DevicePowerSetupEntry> = {}): DevicePowerSetupEntry => ({
   id: 'relay', name: 'Panel heater', homeId: 'main', configured: true, sourceId: null, sourceReady: true,
-  usedBy: null, acceptsMeteringSocket: true, temperatureSource: { sourceId: null },
+  usedBy: null, acceptsMeteringSocket: true, temperatureSource: { sourceId: null, usedAsSensor: false },
   ...overrides,
 });
 
@@ -69,7 +69,7 @@ describe('room temperature sensor field', () => {
   });
 
   it.each(['main', 'constructor', null])('keeps a saved sensor from another home visible only as missing (%s)', (homeId) => {
-    renderDeviceTemperatureSetup('relay', () => setup({ homeId, temperatureSource: { sourceId: 'other-sensor' } }),
+    renderDeviceTemperatureSetup('relay', () => setup({ homeId, temperatureSource: { sourceId: 'other-sensor', usedAsSensor: false } }),
       async () => undefined);
     const options = Array.from(control().querySelectorAll('md-select-option')).map((option) => option.textContent);
     expect(options).toEqual(homeId === 'main'

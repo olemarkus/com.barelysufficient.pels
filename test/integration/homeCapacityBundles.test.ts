@@ -105,7 +105,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       getBinaryCommandConfirmationSnapshot: () => [],
       getAssociatedCar: () => undefined,
       isCarNotTakingPower: () => false,
-      evCarOfferLimits: { drawsBelowOffer: () => false, prune: () => undefined, dueRetries: () => [] },
+      evCarOfferLimits: { drawsBelowOffer: () => false, dueRetries: () => [] },
       getCarIdentificationState: () => 'not_waiting',
       getCarAssociationCarIds: () => [],
       // The mode catalog asks which devices are home batteries when it ranks.
@@ -1446,7 +1446,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       getBinaryCommandConfirmationSnapshot: () => [],
       getAssociatedCar: () => undefined,
       isCarNotTakingPower: () => false,
-      evCarOfferLimits: { drawsBelowOffer: () => false, prune: () => undefined, dueRetries: () => [] },
+      evCarOfferLimits: { drawsBelowOffer: () => false, dueRetries: () => [] },
       getCarIdentificationState: () => 'not_waiting',
       getCarAssociationCarIds: () => [],
       isBatteryDevice: () => false,

@@ -18,6 +18,7 @@
  * reading that has not been refreshed for a long time. Accepted results are
  * kept, so a missed sample only costs the cycle in progress.
  */
+import type { DeviceDataHolder } from '../ports/deviceDataHolder';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
 import type { BatteryEfficiencyMeasurement } from '../../packages/contracts/src/continuousBatteryPlan';
 import { getLogger } from '../logging/logger';
@@ -92,6 +93,12 @@ export class BatteryEfficiencyLearner {
   private readonly tracking = new Map<string, Tracking>();
   /** Persisted results once the store has been read; read lazily, and again after a failed read. */
   private cycles: BatteryEfficiencyCycles | null = null;
+  /** The measured cycles as clearable per-device data. */
+  readonly dataHolder: DeviceDataHolder = {
+    name: 'battery_efficiency_cycles',
+    deviceIds: () => (this.cycles ??= this.readStore())?.keys() ?? null,
+    clear: (ids) => this.forgetDevices(ids),
+  };
 
   constructor(
     private readonly store: BatteryEfficiencyStore,
@@ -124,6 +131,17 @@ export class BatteryEfficiencyLearner {
       roundTripEfficiency: Math.round(median([first, ...rest]) * 100) / 100,
       cycles: results.length,
     };
+  }
+
+  private forgetDevices(ids: ReadonlySet<string>): boolean {
+    this.cycles ??= this.readStore();
+    if (this.cycles === null) return false;
+    for (const deviceId of ids) this.tracking.delete(deviceId);
+    const next = new Map([...this.cycles].filter(([deviceId]) => !ids.has(deviceId)));
+    if (next.size === this.cycles.size) return true;
+    this.store.write(next);
+    this.cycles = next;
+    return true;
   }
 
   private step(deviceId: string, reading: Reading | null, nowMs: number): void {

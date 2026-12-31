@@ -328,8 +328,8 @@ describe('an on/off load on an external temperature sensor', () => {
     const setup = transport.readDevicePowerSetup();
     expect(setup?.devices.filter(({ temperatureSource }) => temperatureSource)
       .map(({ id, temperatureSource }) => ({ id, temperatureSource }))).toEqual([
-      { id: 'relay', temperatureSource: { sourceId: null } },
-      { id: 'second-relay', temperatureSource: { sourceId: null } },
+      { id: 'relay', temperatureSource: { sourceId: null, usedAsSensor: false } },
+      { id: 'second-relay', temperatureSource: { sourceId: null, usedAsSensor: false } },
     ]);
     expect(setup?.temperatureSensorsByHome).toEqual({ main: [{
       id: 'sensor', name: 'Kitchen sensor', available: true, temperatureC: 19,
@@ -363,7 +363,7 @@ describe('an on/off load on an external temperature sensor', () => {
     await initWithLiveFeed(transport);
     await seedTransportDevices(transport, [relay(), sensor(NaN)]);
     const setup = transport.readDevicePowerSetup();
-    expect(setup?.devices.find(({ id }) => id === 'relay')?.temperatureSource).toEqual({ sourceId: null });
+    expect(setup?.devices.find(({ id }) => id === 'relay')?.temperatureSource).toEqual({ sourceId: null, usedAsSensor: false });
     expect(setup?.temperatureSensorsByHome).toEqual({});
   });
 
@@ -388,7 +388,10 @@ describe('a virtual thermostat write whose relay switch got no answer', () => {
     ];
     const sentIds: string[] = [];
     const owner = new ExternalTemperatureSensors(
-      { deviceTemperatureSources: { relay: 'sensor' }, getDeviceDriverIdOverride: () => undefined },
+      {
+        deviceTemperatureSources: { relay: 'sensor' }, getDeviceDriverIdOverride: () => undefined,
+        isRoomSensorInUse: (id) => id === 'sensor',
+      },
       createVirtualThermostatStore(openUserdataDatabase(IN_MEMORY_DATABASE)),
       async (_deviceId, _on, transactionId) => { sentIds.push(transactionId); await (relayAnswers.shift() ?? (async () => {}))(); },
       undefined,

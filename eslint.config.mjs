@@ -895,11 +895,13 @@ export default tseslint.config(
   // membership is wired; no setup module that app.ts imports may take lib/home.
   // Raised 40 -> 41 for the shared diagnostics configuration reader: the entry
   // point binds the catalog and control owners for both dumps and reports.
+  // Raised 41 -> 42 for the stored device data owner: the holders it clears are
+  // owners built here, and it is attached after startup and detached first.
   {
     files: ['app.ts'],
     plugins: { 'import-x': importX },
     rules: {
-      'import-x/max-dependencies': ['error', { max: 41, ignoreTypeImports: true }],
+      'import-x/max-dependencies': ['error', { max: 42, ignoreTypeImports: true }],
     },
   },
   // The device adapter registry is, by design, the only module that imports

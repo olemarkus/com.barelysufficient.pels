@@ -5,6 +5,7 @@
  */
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { HomeyDeviceLike } from '../../utils/types';
+import type { HomeyDeviceList } from '../../ports/homeyDeviceList';
 import { isPelsInsightsDevice } from '../pelsInsightsDevice';
 import { getDeviceId } from './managerHelpers';
 import { NativeSteppedLoadCommandAdapters } from '../managerNativeSteppedCommand';
@@ -12,6 +13,7 @@ import { getDeviceAdapter } from '../deviceAdapterRegistry';
 import { PolledMeterReads } from './polledMeterReads';
 import { ExternalDevicePower } from './externalDevicePower';
 import type { DeviceTransportOptions } from './transportTypes';
+import type { DeviceFetchResult } from './managerFetch';
 import { BinarySwitchBindings, type BinarySwitchSettings } from './binarySwitchBinding';
 import type { ChargeSessionEvidence } from '../../../packages/contracts/src/evCarLink';
 import { StateOfChargeSessionHighs } from './stateOfChargeSessionHigh';
@@ -213,6 +215,24 @@ export class TransportSnapshotStore {
   /** Whether Homey's last full list holds nothing but PELS Insights. */
   listsNoDevices(): boolean {
     return this.latestRawDevices.every(isPelsInsightsDevice);
+  }
+
+  /**
+   * Homey's last full list, for a caller that judges which devices are gone;
+   * undefined when it proves nothing. A list with an entry that names no
+   * device may lack any of them, and one without a device of the home's own is
+   * what Homey answers while it starts. A device whose payload was rejected is
+   * listed, and so is a view while the device it is read from is, also when
+   * that device reports nothing for it: a view's id extends its device's id
+   * after a `~`.
+   */
+  describeHomeyDeviceList(
+    fetch: Pick<DeviceFetchResult, 'rejectedPayloads' | 'rejectedIds'>,
+  ): HomeyDeviceList | undefined {
+    if (fetch.rejectedIds.length < fetch.rejectedPayloads || this.listsNoDevices()) return undefined;
+    const names = new Map(this.latestRawDevices.map((device) => [device.id, device.name]));
+    const listed = new Set([...this.getHomeyDeviceIds(), ...fetch.rejectedIds]);
+    return { names, has: (deviceId) => listed.has(deviceId) || listed.has(deviceId.split('~', 1)[0] ?? deviceId) };
   }
 
   getDeviceMembership(deviceId: string): 'unknown' | 'present' | 'removed' {

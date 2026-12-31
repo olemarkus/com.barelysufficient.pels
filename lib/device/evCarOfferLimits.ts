@@ -65,7 +65,7 @@ export class EvCarOfferLimits {
 
   constructor(
     private readonly getChargers: () => readonly OfferResponseCharger[],
-    private readonly store: Pick<EvCarOfferLimitStore, 'read' | 'write' | 'prune'>,
+    private readonly store: Pick<EvCarOfferLimitStore, 'read' | 'write'>,
     private readonly cars: ChargingCarIdentity,
     private readonly ranges: ChargingCurrentRanges,
   ) {}
@@ -82,9 +82,6 @@ export class EvCarOfferLimits {
     const read = new Set(readDeviceIds);
     for (const charger of chargers) if (read.has(charger.id)) this.observeCharger(charger, nowMs);
   }
-
-  /** Drops the limits of cars and chargers Homey no longer lists. */
-  prune(homeyDeviceIds: ReadonlySet<string>): void { this.store.prune(homeyDeviceIds); }
 
   /**
    * The highest current per phase to offer the car on the charger: the level a

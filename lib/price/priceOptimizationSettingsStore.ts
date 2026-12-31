@@ -1,4 +1,6 @@
+import type { DeviceDataHolder } from '../ports/deviceDataHolder';
 import type { SettingsPort } from '../ports/homeyRuntime';
+import { createSettingsHolder, perDeviceMap, type SettingsHolderPort } from '../utils/settingsHolder';
 import {
   PRICE_MIN_DIFF_ORE,
   PRICE_OPTIMIZATION_ENABLED,
@@ -175,3 +177,10 @@ export function writeDevicePriceAdjustment(
   settings.set(PRICE_OPTIMIZATION_SETTINGS, { ...raw, [deviceId]: { ...entry, [encoded.field]: encoded.value } });
   return 'written';
 }
+
+/** The per-device price settings as clearable device data. */
+export const createPriceOptimizationDataHolder = (settings: SettingsHolderPort): DeviceDataHolder => (
+  createSettingsHolder(settings, PRICE_OPTIMIZATION_SETTINGS, perDeviceMap(
+    (raw) => classifyPriceOptimizationConfigMap(raw).state === 'resolved',
+  ))
+);

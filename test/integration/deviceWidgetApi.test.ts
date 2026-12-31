@@ -136,7 +136,7 @@ const overrideFixture = () => {
       { id: 'target_temperature', unit: '°C', min: 20, max: 85, value: 61, step: 0.5 },
     ],
   });
-  const deviceControlSettings = new DeviceControlSettings(settings, ignoredDeviceJournal, new TimerRegistry());
+  const deviceControlSettings = new DeviceControlSettings(settings, ignoredDeviceJournal, new TimerRegistry(), () => false);
   const app = pelsHostDouble({
     getLatestPlanSnapshotForUi: () => ({ devices: [planDevice('heater', 'Water heater')] }),
     getSettingsUiManagedDevices: () => [device],

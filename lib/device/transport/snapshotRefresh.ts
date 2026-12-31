@@ -555,6 +555,9 @@ export class SnapshotRefreshService {
     }
     // Resolve membership against this accepted read before projecting current authority.
     store.replaceLatestRawDevices(devices, fetch.devices);
+    // Before the devices are projected: a metering socket is an ordinary device
+    // again in the same read that no longer lists the device it measured.
+    this.notifications.notifyDeviceList(store.describeHomeyDeviceList(fetch));
     this.reader.chargingCurrentControl.retainDevices(devices, trustEpoch, fetch.rejectedPayloads, readAtMs);
     if (fetch.rejectedPayloads === 0) retainDeviceReadLogs(store, devices);
   }

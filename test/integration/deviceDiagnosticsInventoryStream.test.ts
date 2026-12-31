@@ -110,6 +110,7 @@ describe('full device inventory over the Homey HTTP transport', () => {
       failedIds: [],
       fetchSource: 'raw_manager_devices',
       rejectedPayloads: 1,
+      rejectedIds: ['malformed'],
     });
     expect(requests).toHaveLength(1);
   });

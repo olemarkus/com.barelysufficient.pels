@@ -2,8 +2,10 @@ import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import {
   isRecommendationVersion, normalizeRecommendationDismissals, SETUP_RECOMMENDATION_DISMISSALS,
 } from '../../packages/shared-domain/src/settings/recommendationDismissals';
+import type { DeviceDataHolder } from '../ports/deviceDataHolder';
 import type { SettingsPort } from '../ports/homeyRuntime';
 import { ApiRequestError } from '../utils/apiRequestError';
+import { createSettingsHolder, withoutEntries, type SettingsHolderPort } from '../utils/settingsHolder';
 
 const isOptionalVersion = (value: unknown): value is number | null => value === null || isRecommendationVersion(value);
 
@@ -30,3 +32,19 @@ export const acknowledgeRecommendation = (settings: SettingsPort, body: unknown)
   settings.set(SETUP_RECOMMENDATION_DISMISSALS, next);
   return next;
 };
+
+/**
+ * The dismissed cards as clearable per-device data. A card id is
+ * `<kind>:<encoded subject>`, and some subjects are not devices (a tariff, the
+ * main meter), so a dismissal alone never names a device PELS holds data for.
+ */
+export const createDismissalDataHolder = (settings: SettingsHolderPort): DeviceDataHolder => (
+  createSettingsHolder(settings, SETUP_RECOMMENDATION_DISMISSALS, {
+    accepts: isUnknownRecord,
+    deviceIds: () => [],
+    without: (stored, ids) => {
+      const subjects = new Set([...ids].map((id) => encodeURIComponent(id)));
+      return withoutEntries(stored, (cardId) => subjects.has(cardId.slice(cardId.indexOf(':') + 1)));
+    },
+  })
+);

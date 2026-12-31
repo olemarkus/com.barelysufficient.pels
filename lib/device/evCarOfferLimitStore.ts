@@ -1,5 +1,7 @@
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { getComponentLogger } from '../logging/logger';
+import type { DeviceDataHolder } from '../ports/deviceDataHolder';
+import { withoutEntries } from '../utils/settingsHolder';
 import { isAbsentSetting } from '../utils/settingsKeyList';
 import { EV_CAR_OFFER_LIMITS } from '../utils/settingsKeys';
 import type { SetupSettingsPort } from './deviceSetupSettings';
@@ -46,6 +48,15 @@ const groupOf = (subject: CarOfferSubject): { group: keyof SavedLimits; id: stri
  */
 export class EvCarOfferLimitStore {
   private saved: SavedLimits | undefined;
+  /** The limits as clearable per-device data, by car and by charger. */
+  readonly dataHolder: DeviceDataHolder = {
+    name: EV_CAR_OFFER_LIMITS,
+    deviceIds: () => {
+      const saved = this.load();
+      return saved ? [...Object.keys(saved.cars), ...Object.keys(saved.chargers)] : null;
+    },
+    clear: (ids) => this.forgetDevices(ids),
+  };
 
   constructor(private readonly settings: SetupSettingsPort) {}
 
@@ -64,16 +75,17 @@ export class EvCarOfferLimitStore {
     this.persist({ ...saved, [group]: limit ? { ...others, [id]: limit } : others });
   }
 
-  /** Drops the entries of cars and chargers Homey no longer lists. */
-  prune(homeyDeviceIds: ReadonlySet<string>): void {
+  private forgetDevices(ids: ReadonlySet<string>): boolean {
     const saved = this.load();
-    if (!saved) return;
-    const keep = (entries: Record<string, CarOfferLimit>) => Object.fromEntries(
-      Object.entries(entries).filter(([id]) => homeyDeviceIds.has(id)));
-    const next = { cars: keep(saved.cars), chargers: keep(saved.chargers) };
-    const dropped = Object.keys(next.cars).length < Object.keys(saved.cars).length
-      || Object.keys(next.chargers).length < Object.keys(saved.chargers).length;
-    if (dropped) this.persist(next);
+    if (!saved || !this.settings.set) return false;
+    const held = (id: string): boolean => ids.has(id);
+    const cars = withoutEntries(saved.cars, held);
+    const chargers = withoutEntries(saved.chargers, held);
+    if (cars === saved.cars && chargers === saved.chargers) return true;
+    const next = { cars: { ...cars }, chargers: { ...chargers } };
+    this.settings.set(EV_CAR_OFFER_LIMITS, next);
+    this.saved = next;
+    return true;
   }
 
   private persist(next: SavedLimits): void {

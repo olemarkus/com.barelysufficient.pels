@@ -13,6 +13,9 @@ import type { BatteryEfficiencyMeasurement, ContinuousBatteryPlanRead }
   from './packages/contracts/src/continuousBatteryPlan';
 import { DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG } from './packages/shared-domain/src/settings/continuousBatteryPlan';
 import Homey from 'homey';
+import {
+  createAreaProfilesHolder, createLateDataHolder, createScheduleDataHolder, createSettingsDataHolders,
+  createSmartTaskDataHolder, DeviceData } from './lib/deviceData';
 import { createMainHeatingShadowCollector } from './lib/diagnostics/heatingShadowCollector';
 import { filterDevicesForHome } from './lib/home/homeMembershipService';
 import type { LearnedPeaksByDeviceId } from './lib/device/devicePowerPeak';
@@ -83,7 +86,7 @@ import {
 import type { FlowCapabilityWrites } from './lib/flowApi/userFlows';
 import type { LastControlledStore } from './lib/plan/lastControlledStore';
 import {
-  AppServiceWiring, createAlertsTimeline, createHomeRuntimeRegistryForApp,
+  AppServiceWiring, createAlertsTimeline, createEvLearningStoresForApp, createHomeRuntimeRegistryForApp,
   createLastControlledStoreForApp, buildHomeRuntimeReadPort,
 } from './setup/appServiceWiring';
 import {
@@ -153,6 +156,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
 
   public readonly deviceControlSettings = createDeviceSettings(
     this.homey.settings, () => this.getUserdataDatabase(), this.timers,
+    (deviceId) => this.deviceData.isMissing(deviceId),
   );
   public readonly batteryManaged = new BatteryManagedSettings(this.homey.settings);
   public readonly homeModeCatalog = createHomeModeCatalog(
@@ -390,6 +394,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   private trackerStore?: TrackerStore;
   private powerCalibrationStore?: PowerCalibrationStore;
   private learnedPowerPeakStore?: LearnedPowerPeakRepository;
+  private evLearningStores?: ReturnType<typeof createEvLearningStoresForApp>;
   private lastControlledStore?: LastControlledStore;
   private acceptedFlowStores?: ReturnType<typeof createAcceptedFlowStores>;
   public readUserObjectiveStore = () => this.serviceWiring.readUserObjectiveStore();
@@ -400,6 +405,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     this.trackerStore = createTrackerStoreForApp(this.userdataDatabase);
     this.powerCalibrationStore = createPowerCalibrationStoreForApp(this.userdataDatabase);
     this.learnedPowerPeakStore = createLearnedPowerPeakStoreForApp(this.userdataDatabase);
+    this.evLearningStores = createEvLearningStoresForApp(this);
     this.lastControlledStore = createLastControlledStoreForApp(this.userdataDatabase);
     this.acceptedFlowStores = createAcceptedFlowStores(this.userdataDatabase);
     // Before the transport's first parse, so a known conflict holds built-in control back from boot.
@@ -431,6 +437,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     this.userdataDatabase = undefined;
     this.trackerStore = undefined;
     this.learnedPowerPeakStore = undefined;
+    this.evLearningStores = undefined;
     this.lastControlledStore = undefined;
     this.acceptedFlowStores = undefined;
   }
@@ -527,6 +534,30 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     timers: this.timers,
     syncHeadroomUsageObservation: (deviceId, kw) => { this.planService.syncHeadroomUsageObservation(deviceId, kw); },
   });
+  /**
+   * Everything PELS holds for a device, in the order it is cleared: its Smart
+   * task and schedules first, so neither writes for it again, then what the
+   * owner set, then what PELS has learned.
+   */
+  protected readonly deviceData = new DeviceData(
+    this.homey.settings, this.timers, () => this.getUserdataDatabase(), [
+      createSmartTaskDataHolder(this),
+      createScheduleDataHolder(() => this.scheduleService, this.homey.settings),
+      ...createSettingsDataHolders(this.homey.settings, this.deviceControlSettings, () => {
+        this.homeModeCatalog.reload();
+        this.runtime.homeRuntimeRegistry?.reloadModeCatalogs();
+      }),
+      ...this.flowBacked.dataHolders,
+      createLateDataHolder('power_calibration_devices', () => this.powerCalibrationStore?.dataHolder),
+      createLateDataHolder('ev_car_link_state', () => this.evLearningStores?.carLink.dataHolder),
+      createLateDataHolder('ev_car_offer_limits', () => this.evLearningStores?.offerLimits.dataHolder),
+      createLateDataHolder('device_phase_learning', () => this.capacityGuard?.phaseLearner.dataHolder),
+      this.batteryLearning.efficiency.dataHolder,
+      this.mainTracker.deviceProfiles,
+      createAreaProfilesHolder(this.homey.settings, () => this.runtime.homeRuntimeRegistry),
+    ],
+  );
+  public readonly readStoredDeviceData = () => this.deviceData.read();
   public readonly builtInControlFlowConflicts = new BuiltInControlFlowConflicts(
     this.shutdown,
     whileDatabaseOpen(() => this.acceptedFlowStores?.nativeConflicts),
@@ -570,14 +601,11 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     createHomeRuntimeRegistry: (membership) => createHomeRuntimeRegistryForApp(
       this, this.homeModeCatalog, membership, this.controlContests, this.meterMonthlyPeaks, this.alertsTimeline,
     ),
-    controlContests: this.controlContests,
-    alertsTimeline: this.alertsTimeline,
+    controlContests: this.controlContests, alertsTimeline: this.alertsTimeline,
     handles: this.runtime, shutdown: this.shutdown,
     teardown: this.backgroundTaskBundle.teardown,
     mainPowerSamplePipeline: this.powerSamplePipeline,
-    homeyApp: this,
-    backgroundTasks: this.backgroundTasks,
-    timers: this.timers,
+    homeyApp: this, backgroundTasks: this.backgroundTasks, timers: this.timers,
     powerTrackerHelpers: this.powerTrackerHelpers,
     planRebuildScheduler: this.planRebuildScheduler,
     observedStateEmitter: this.observedStateEmitter,
@@ -585,6 +613,8 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     observedDeviceStateProjection: this.observer,
     openUserdataStores: () => this.openUserdata(),
     closeUserdataDatabase: () => this.closeUserdataDatabase(),
+    getEvLearningStores: () => this.opened(this.evLearningStores),
+    onDeviceListAccepted: this.deviceData.observeDeviceList,
   }, this.gridTariffOwner);
   public readonly currentPriceLevels = this.serviceWiring.currentPriceLevels;
   // Smart-task (deferred-objective) preview/create/cancel/rescue + history
@@ -620,10 +650,12 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     this.homey.settings.on('set', this.scheduleSettingsChanged);
     this.homey.settings.on('unset', this.scheduleSettingsChanged);
     schedules.start();
+    this.deviceData.attach(this.homey.settings);
   }
 
   protected async stopSchedules(): Promise<void> {
     this.shutdown.stop();
+    this.deviceData.detach(this.homey.settings);
     for (const owner of [this.norwayMonthlyCapacity, this.powerHistoryRecovery]) owner.detach(this.homey.settings);
     this.homey.settings.removeListener('set', this.scheduleSettingsChanged);
     this.homey.settings.removeListener('unset', this.scheduleSettingsChanged);

@@ -23,7 +23,7 @@ describe('expected power override persistence', () => {
   const buildFlowBacked = (
     homey: Homey.App['homey'] = mockHomeyInstance as unknown as Homey.App['homey'],
   ): FlowBackedDeviceState => createFlowBackedDeviceState(homey, {
-    devicePowerSources: {}, hasSavedPowerSource: () => false, managedDevices: {}, controllableDevices: {},
+    savedDevicePowerSources: {}, hasSavedPowerSource: () => false, managedDevices: {}, controllableDevices: {},
     lastResortDevices: {}, grantLastResortDevices: () => false,
   }, {
     persistence: new SettingsRepository(homey),

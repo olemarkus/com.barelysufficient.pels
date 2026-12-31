@@ -137,6 +137,8 @@ export type DevicePowerSetupEntry = {
   temperatureSource?: {
     /** The room sensor PELS runs this on/off device on as a thermostat; null for none. */
     sourceId: string | null;
+    /** Whether PELS runs another device Homey lists on this device's temperature, so it cannot have a sensor itself. */
+    usedAsSensor: boolean;
   };
 };
 

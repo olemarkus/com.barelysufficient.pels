@@ -32,7 +32,9 @@ import { isSteppedLoadSnapshot } from '../../packages/shared-domain/src/steppedL
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import { getDebugEmitter, getLogger } from '../logging/logger';
 import { LogThrottle } from '../logging/logDedupe';
+import type { DeviceDataHolder } from '../ports/deviceDataHolder';
 import { normalizeError } from '../utils/errorUtils';
+import { withoutEntries } from '../utils/settingsHolder';
 
 const moduleLogger = getLogger('device/power-calibration-store');
 
@@ -79,6 +81,12 @@ export type IngestDeviceSnapshotOutcome = RecordSampleOutcome | null;
  */
 export class PowerCalibrationStore {
   private snapshot: PowerCalibrationSnapshot;
+  /** The calibration as clearable per-device data. */
+  readonly dataHolder: DeviceDataHolder = {
+    name: 'power_calibration_devices',
+    deviceIds: () => Object.keys(this.snapshot.devices),
+    clear: (ids) => this.forgetDevices(ids),
+  };
 
   constructor(private readonly repository: PowerCalibrationRepository) {
     this.snapshot = repository.read();
@@ -117,6 +125,15 @@ export class PowerCalibrationStore {
   prune(nowMs: number, maxAgeMs: number = DEFAULT_PRUNE_MAX_AGE_MS): void {
     const next = pruneStale(this.snapshot, maxAgeMs, nowMs);
     if (next !== this.snapshot) this.adopt(next);
+  }
+
+  private forgetDevices(ids: ReadonlySet<string>): boolean {
+    const devices = withoutEntries(this.snapshot.devices, (deviceId) => ids.has(deviceId));
+    if (devices === this.snapshot.devices) return true;
+    const next = { ...this.snapshot, devices: { ...devices } };
+    this.repository.write(next);
+    this.snapshot = next;
+    return true;
   }
 
   /**

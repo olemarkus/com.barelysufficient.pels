@@ -9,11 +9,13 @@ import {
   type LearnedPeaksByDeviceId,
 } from './devicePowerPeak';
 import { normalizeError } from '../utils/errorUtils';
+import { withoutEntries } from '../utils/settingsHolder';
 import type { Logger as PinoLogger } from '../logging/logger';
 import type { TimerRegistry } from '../utils/timerRegistry';
 import type { LearnedPowerPeakRepository } from './learnedPowerPeakStore';
 import type { DeviceControlSettings } from './deviceControlSettings';
 import type { SoleSwitchOffFall } from '../ports/soleSwitchOffFalls';
+import type { DeviceDataHolder } from '../ports/deviceDataHolder';
 
 /** Registry name for the minute retry of a read that failed. */
 const READ_RETRY_TIMER = 'learnedPeakReadRetry';
@@ -33,7 +35,27 @@ export type LearnedPowerPeakState = {
    * with (`resolveWitnessedPeakKw`); true when the peak moved.
    */
   learnFromWitnessedSwitchOff: (fall: SoleSwitchOffFall, sourceDeviceId: string) => boolean;
+  /** The peaks as clearable per-device data. */
+  dataHolder: DeviceDataHolder;
 };
+
+const createPeakDataHolder = (
+  catchUp: () => boolean, getPeaks: () => LearnedPeaksByDeviceId, getStore: () => LearnedPowerPeakRepository,
+): DeviceDataHolder => ({
+  name: 'device_power_peaks',
+  deviceIds: () => (catchUp() ? Object.keys(getPeaks()) : null),
+  clear: (ids) => {
+    if (!catchUp()) return false;
+    const peaks = getPeaks();
+    const kept = withoutEntries(peaks, (deviceId) => ids.has(deviceId));
+    if (kept === peaks) return true;
+    // The store first: a failed write keeps the peaks held, so the clear is tried again.
+    getStore().write(pruneExpiredLearnedPeaks({ ...kept }, Date.now()));
+    // eslint-disable-next-line functional/immutable-data -- The transport shares this record by reference.
+    for (const deviceId of ids) delete peaks[deviceId];
+    return true;
+  },
+});
 
 /**
  * Boot-load and write-through for the learned measured peaks.
@@ -54,7 +76,7 @@ export type LearnedPowerPeakState = {
 export function createLearnedPowerPeakState(params: {
   getStore: () => LearnedPowerPeakRepository;
   getPeaks: () => LearnedPeaksByDeviceId;
-  deviceControl: Pick<DeviceControlSettings, 'devicePowerSources'>;
+  deviceControl: Pick<DeviceControlSettings, 'savedDevicePowerSources'>;
   timers: TimerRegistry;
   getStructuredLogger: () => PinoLogger;
 }): LearnedPowerPeakState {
@@ -86,10 +108,11 @@ export function createLearnedPowerPeakState(params: {
     // Merged rather than replaced: a failed read is retried from the next write
     // and each minute until it lands, by which point the ingest path holds
     // peaks of its own.
-    const { devicePowerSources } = deviceControl;
+    // As saved: a missing device's peak still belongs to the socket it returns to.
+    const { savedDevicePowerSources } = deviceControl;
     // An old row has no proof of which meter supplied it. Retire it on a
     // known external assignment.
-    for (const [deviceId, socketId] of Object.entries(devicePowerSources)) {
+    for (const [deviceId, socketId] of Object.entries(savedDevicePowerSources)) {
       if (socketId === null) continue;
       const stored = persisted[deviceId];
       if (stored && stored.sourceDeviceId === undefined) {
@@ -99,7 +122,7 @@ export function createLearnedPowerPeakState(params: {
       const held = peaks[deviceId];
       if (held && held.sourceDeviceId === undefined) delete peaks[deviceId];
     }
-    const adopted = adoptPersistedLearnedPeaks(persisted, peaks, devicePowerSources);
+    const adopted = adoptPersistedLearnedPeaks(persisted, peaks, savedDevicePowerSources);
     // In-place: the record is shared by reference with `DeviceTransport`, which
     // took it at construction. Replacing it would leave the transport writing
     // into the old object and this one reading an orphan.
@@ -196,6 +219,7 @@ export function createLearnedPowerPeakState(params: {
   };
 
   return {
+    dataHolder: createPeakDataHolder(() => { catchUp(); return read; }, getPeaks, getStore),
     saveFromHistory,
     learnFromWitnessedSwitchOff,
     load: catchUp,

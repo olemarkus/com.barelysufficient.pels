@@ -33,11 +33,14 @@ import {
 } from './transport/stateOfCharge';
 import { hasObservedStateOfCharge } from '../../packages/shared-domain/src/stateOfChargeObservedState';
 import { normalizeError } from '../utils/errorUtils';
+import { withoutEntries } from '../utils/settingsHolder';
+import { DEVICE_EXPECTED_POWER_OVERRIDES } from '../utils/settingsKeys';
 import type { TimerRegistry } from '../utils/timerRegistry';
 import type { Logger as PinoLogger } from '../logging/logger';
 import type { DeviceTransport } from './deviceTransport';
 import type { DeviceConfigurationRead } from '../ports/deviceConfigurationRead';
 import type { SoleSwitchOffFallRecording } from '../ports/soleSwitchOffFalls';
+import type { DeviceDataHolder } from '../ports/deviceDataHolder';
 import type { DevicePersistencePort } from './devicePersistencePort';
 import type { DeviceControlSettings } from './deviceControlSettings';
 import type { FlowBackedRefreshTrigger } from './flowBackedRefreshTrigger';
@@ -102,7 +105,7 @@ export type FlowBackedDeviceStateDeps = {
   /** Rebuild the device snapshot once a learned peak moved outside a device read. */
   refreshSnapshotAfterLearnedPeak: () => Promise<void>;
   deviceControl: Pick<DeviceControlSettings,
-    | 'devicePowerSources' | 'hasSavedPowerSource' | 'managedDevices' | 'controllableDevices' | 'lastResortDevices'
+    | 'savedDevicePowerSources' | 'hasSavedPowerSource' | 'managedDevices' | 'controllableDevices' | 'lastResortDevices'
     | 'grantLastResortDevices'>;
   /** The learned peaks' store; reached once the userdata database is open. */
   getLearnedPowerPeakStore: () => LearnedPowerPeakRepository;
@@ -179,6 +182,41 @@ export class FlowBackedDeviceState {
       }),
       (deviceId) => deps.getDeviceManager()?.getSnapshotByDeviceId(deviceId)?.externalPowerSocket?.id,
     );
+  }
+
+  /** The figures this state keeps for a device, as clearable per-device data: typed, learned and measured. */
+  get dataHolders(): readonly DeviceDataHolder[] {
+    return [
+      {
+        name: DEVICE_EXPECTED_POWER_OVERRIDES,
+        deviceIds: () => (
+          this.hasReadExpectedPowerOverrides() ? Object.keys(this.deps.getExpectedPowerKwOverrides()) : null
+        ),
+        clear: (ids) => this.forgetExpectedPowerOverrides(ids),
+      },
+      this.learnedPowerPeakState.dataHolder,
+      this.powerFigureChecks.dataHolder,
+    ];
+  }
+
+  private hasReadExpectedPowerOverrides(): boolean {
+    return !this.expectedPowerOverridesUnread
+      || this.loadExpectedPowerOverrides({ authority: 'held', onOverrideChanged: () => {} });
+  }
+
+  private forgetExpectedPowerOverrides(ids: ReadonlySet<string>): boolean {
+    if (!this.hasReadExpectedPowerOverrides()) return false;
+    const overrides = this.deps.getExpectedPowerKwOverrides();
+    const kept = withoutEntries(overrides, (deviceId) => ids.has(deviceId));
+    if (kept === overrides) return true;
+    // Settings first: a failed write keeps the figures held, so the clear is tried again.
+    this.deps.persistence.saveExpectedPowerOverrides({ ...kept });
+    for (const deviceId of ids) {
+      // The shared live map is the record every reader holds.
+      delete overrides[deviceId];
+      this.unpersistedExpectedOverrideDeviceIds.delete(deviceId);
+    }
+    return true;
   }
 
   /** The capability values Flow cards reported for one device. */

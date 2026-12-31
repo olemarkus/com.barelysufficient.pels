@@ -46,7 +46,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(BASE);
   mockHomeyInstance.settings.set(MANAGED_DEVICES, { [ID]: true });
-  settings = new DeviceControlSettings(mockHomeyInstance.settings, ignoredDeviceJournal, new TimerRegistry());
+  settings = new DeviceControlSettings(mockHomeyInstance.settings, ignoredDeviceJournal, new TimerRegistry(), () => false);
   lastResortDevices = {};
   transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, {
     log: vi.fn(), error: vi.fn(), structuredLog: getLogger('test/configured-binary-switch'),

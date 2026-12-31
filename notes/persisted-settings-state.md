@@ -49,7 +49,7 @@ settings blob that must stay a blob needs.
   normaliser already salvaged at boot — unparseable data stays unparseable.
 - **Persist guard** — a 65 s interval per store (`powerCalibrationPersistGuard`
   in `setup/appPowerTracker.ts`, `evCarLinkPersistGuard` in
-  `setup/appInit/evCarLinkAccess.ts`; slightly above the 60 s debounce so the
+  `setup/appInit/wireDeviceTransport.ts`; slightly above the 60 s debounce so the
   tick after a successful write is not knife-edged out) that retries
   `persist*IfDue` while the store is dirty. Without it, a failed write or a mutation that landed inside
   the debounce sat memory-only until the next mutation or the shutdown flush —

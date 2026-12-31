@@ -45,7 +45,7 @@ import {
   buildHomeRuntimeReadPort, createHomeRuntimeRegistryForApp, wirePlanStatusRealtime,
 } from './appInit/wireHomeRuntimeRegistry';
 import {
-  buildDeviceTransport, startDeviceTransport, subscribeObservedStateProjection,
+  buildDeviceTransport, createEvLearningStoresForApp, startDeviceTransport, subscribeObservedStateProjection,
 } from './appInit/wireDeviceTransport';
 import type { HomeMembershipWiring } from './homeMembershipWiring';
 import type { AppRuntimeHandles } from './appRuntimeHandles';
@@ -99,12 +99,11 @@ const usesProductionStartupOrder = (): boolean => (
 // Re-exported so `app.ts` can build the per-home read port over the registry
 // handle it owns without taking a second module dependency — its
 // `import-x/max-dependencies` ceiling is a ratchet, and this wiring already
-// imports the factory.
-export { buildHomeRuntimeReadPort };
+// imports the factory. For the same reason: `app.ts` opens the one store every
+// home's plan runtime hydrates from, and what was learned about cars and
+// chargers, beside the other userdata stores.
+export { buildHomeRuntimeReadPort, createEvLearningStoresForApp, createLastControlledStoreForApp };
 export type { HomeRuntimeRegistry };
-// Re-exported for the same reason: `app.ts` opens the one store every home's
-// plan runtime hydrates from beside the other userdata stores.
-export { createLastControlledStoreForApp };
 export { createAlertsTimeline } from './appInit';
 
 /** Detaches the membership recompute triggers: refresh subscription + zone-tree-commit callback. */
@@ -147,6 +146,10 @@ export type AppServiceWiringDeps = {
   alertsTimeline: AlertsTimeline;
   /** First: every repository is open before any step can reach for one. */
   openUserdataStores: () => void;
+  /** What was learned about cars and chargers; opened with the userdata stores. */
+  getEvLearningStores: () => ReturnType<typeof createEvLearningStoresForApp>;
+  /** Homey answered with a full list that proves which devices it has. */
+  onDeviceListAccepted: Parameters<typeof buildDeviceTransport>[6];
   /** Last: every tracker has flushed by now, and nothing reads the file after this. */
   closeUserdataDatabase: () => void;
 };
@@ -357,11 +360,11 @@ export class AppServiceWiring {
   async initDeviceManager(): Promise<void> {
     const { ctx, handles, observedStateEmitter } = this.deps;
     const deviceManager = buildDeviceTransport(
-      ctx,
-      this.deps.homeyApp,
+      ctx, this.deps.homeyApp,
       handles.structuredLogger ?? this.installStructuredLogger().logger,
       observedStateEmitter.asDispatcher(this.deps.observedHomePower),
       this.deps.controlContests,
+      this.deps.getEvLearningStores(), this.deps.onDeviceListAccepted,
     );
     subscribeObservedStateProjection(observedStateEmitter, this.deps.observedDeviceStateProjection);
     // Areas not built yet reload their own catalogs when they are.

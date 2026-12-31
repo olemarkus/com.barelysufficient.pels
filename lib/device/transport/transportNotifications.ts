@@ -1,4 +1,7 @@
 import type { TargetDeviceSnapshot } from '../../../packages/contracts/src/types';
+import { getLogger } from '../../logging/logger';
+import type { HomeyDeviceList } from '../../ports/homeyDeviceList';
+import { normalizeError } from '../../utils/errorUtils';
 
 /** Publishes transport changes and owns the wiring subscriptions for them. */
 export class TransportNotifications {
@@ -20,9 +23,21 @@ export class TransportNotifications {
      * (`DeviceAdapter.projectRead`) leaves that view to the full read's removal.
      */
     private readonly inventoryChanged: () => void,
+    /** A full list that proves which devices Homey has (`TransportSnapshotStore.describeHomeyDeviceList`). */
+    private readonly deviceListAccepted: (list: HomeyDeviceList) => void,
   ) {}
 
   notifyInventoryChanged(): void { this.inventoryChanged(); }
+
+  /** Contained: what the listener makes of the list never costs the refresh that read it. */
+  notifyDeviceList(list: HomeyDeviceList | undefined): void {
+    if (list === undefined) return;
+    try {
+      this.deviceListAccepted(list);
+    } catch (error) {
+      getLogger('device/transport').error({ event: 'device_list_listener_failed', err: normalizeError(error) });
+    }
+  }
 
   snapshotChanged(snapshot: TargetDeviceSnapshot, nowMs: number): void {
     this.snapshotMutated(snapshot, nowMs);

@@ -254,6 +254,7 @@ export class DeviceTransport {
             (zoneId) => this.refreshService.refreshZoneTreeIfUnknown(zoneId),
             options.onDeviceInventoryRefreshed,
             () => this.refreshService.requestInventoryRefresh('view_removed'),
+            options.onDeviceListAccepted,
         );
         this.deviceSdk = new DeviceHomeySdk(
             homey,

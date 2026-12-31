@@ -11,7 +11,7 @@ import { TimerRegistry } from '../../lib/utils/timerRegistry';
 export function configuredLastResortFrom(
   settings: Pick<SettingsPort, 'get' | 'getKeys'>,
 ): ConfiguredLastResortDevices {
-  const owner = new DeviceControlSettings(settings, ignoredDeviceJournal, new TimerRegistry());
+  const owner = new DeviceControlSettings(settings, ignoredDeviceJournal, new TimerRegistry(), () => false);
   try {
     owner.reload();
   } catch {

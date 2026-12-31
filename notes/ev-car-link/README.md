@@ -116,7 +116,7 @@ is both layering-correct and what keeps vendor knowledge in the one adapter that
 | `lib/device/evCarLinkWiring.ts` | Charger-view narrowing + producer construction |
 | `lib/device/evCarLinkStore.ts` | Userdata-store persistence, written through |
 | `lib/device/observationProducers.ts` | Builds this alongside the battery and solar producers |
-| `setup/appInit/evCarLinkAccess.ts` | Builds the store on the userdata database |
+| `setup/appInit/wireDeviceTransport.ts` | Builds the store on the userdata database |
 
 ## Association and eligibility
 

@@ -38,6 +38,7 @@ import { getSteppedLoadHighestStep } from '../../packages/shared-domain/src/devi
 import { isSteppedLoadSnapshot } from '../../packages/shared-domain/src/steppedLoadObservedState';
 import { getLogger } from '../logging/logger';
 import type { SoleSwitchOffFall, SoleSwitchOffFallRecording } from '../ports/soleSwitchOffFalls';
+import type { DeviceDataHolder } from '../ports/deviceDataHolder';
 import { normalizeError } from '../utils/errorUtils';
 import { learnedPeakForSource, resolveLearnedPeakKw } from './devicePowerPeak';
 import {
@@ -191,6 +192,12 @@ export class PowerFigureChecks implements SoleSwitchOffFallRecording {
   private falls: HomeMeterFallsByDeviceId | null = null;
   /** Said once per run of failures, not on every device-list read. */
   private readFailureLogged = false;
+  /** The falls as clearable per-device data. */
+  readonly dataHolder: DeviceDataHolder = {
+    name: 'device_home_meter_falls',
+    deviceIds: () => this.loadFalls()?.keys() ?? null,
+    clear: (ids) => this.forgetDevices(ids),
+  };
 
   constructor(
     private readonly getRepository: () => HomeMeterFallRepository,
@@ -242,6 +249,16 @@ export class PowerFigureChecks implements SoleSwitchOffFallRecording {
       const check = this.read(device, nowMs);
       return check ? [{ deviceId: device.id, deviceName: device.name, ...check }] : [];
     });
+  }
+
+  private forgetDevices(ids: ReadonlySet<string>): boolean {
+    const falls = this.loadFalls();
+    if (falls === null) return false;
+    const next = new Map([...falls].filter(([deviceId]) => !ids.has(deviceId)));
+    if (next.size === falls.size) return true;
+    this.getRepository().write(next);
+    this.falls = next;
+    return true;
   }
 
   private loadFalls(): HomeMeterFallsByDeviceId | null {
