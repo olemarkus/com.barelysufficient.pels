@@ -4,7 +4,7 @@
 // The Fri Nettleie file (under `tariffer/`) that holds each Norwegian grid
 // company's tariff, by organisasjonsnummer. PELS fetches it live.
 //
-// Generated: 2026-11-01 | Operators: 77
+// Generated: 2026-12-31 | Operators: 78
 // Source: Fri Nettleie (https://github.com/kraftsystemet/fri-nettleie), CC-BY-4.0.
 // GLN→organisasjonsnr mapping from Elhub reference data.
 
@@ -41,13 +41,14 @@ export const FRI_NETTLEIE_FILE_BY_ORGNR: Readonly<Record<string, string>> = {
   "923819177": "snett.yml",
   "923833706": "lysna.yml",
   "923934138": "bomlokraftnett.yml",
+  "923993355": "area-alle.yml",
   "924004150": "havnett.yml",
   "924330678": "netera.yml",
   "924527994": "breheim.yml",
   "924619260": "sygnir.yml",
   "924862602": "denett.yml",
-  "924868759": "area-lega.yml",
-  "924934867": "area-luostejok.yml",
+  "924868759": "area-alle.yml",
+  "924934867": "area-alle.yml",
   "924940379": "stannum.yml",
   "925017809": "rknett.yml",
   "925067911": "rnett.yml",
