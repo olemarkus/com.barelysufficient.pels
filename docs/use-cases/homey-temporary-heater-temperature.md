@@ -58,10 +58,10 @@ Use this when something other than PELS should set the temperature for a while, 
 *Figure 1. PELS leaves the thermostat's temperature alone for 60 minutes, then takes it back.*
 
 1. Add **This Flow is started**, or any other trigger.
-2. Add **Set response to temperature changes made elsewhere**, with **Keep the new temperature**.
+2. Add **Set what happens when a device's temperature changes outside PELS**, with **Keep the new temperature**.
 3. Add the thermostat's own **Set the temperature** card.
 4. Add a delay of the length you want.
-5. Add **Set response to temperature changes made elsewhere** again, with **Return to mode target**.
+5. Add **Set what happens when a device's temperature changes outside PELS** again, with **Return to mode target**.
 
 When the last card runs, PELS plans again immediately and sets the thermostat to the target of whichever mode is active. If PELS is limiting the thermostat at that moment, it goes to its limit temperature first and on to the mode target when the limit ends.
 
