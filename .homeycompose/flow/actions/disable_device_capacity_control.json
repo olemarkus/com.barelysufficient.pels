@@ -6,7 +6,7 @@
     "en": "Disable power-limit control for [[device]]"
   },
   "hint": {
-    "en": "Keep PELS from limiting or resuming this device."
+    "en": "Keep PELS from limiting or resuming this device while power-limit control is disabled."
   },
   "args": [
     {

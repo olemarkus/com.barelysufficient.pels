@@ -6,7 +6,7 @@
     "en": "Charge [[device]] to [[target_percent]] % by [[ready_by]]"
   },
   "hint": {
-    "en": "Charges the car to the chosen level. Each run adds one task, so use a recurring Flow to repeat it."
+    "en": "PELS plans charging from the device settings and prices, within any enabled power limits and, unless you allow more, any enabled daily budget. The smart task auto-disables once the deadline passes; run this card from a recurring Flow (e.g. when the EV is plugged in) to re-arm it for the next session."
   },
   "args": [
     {

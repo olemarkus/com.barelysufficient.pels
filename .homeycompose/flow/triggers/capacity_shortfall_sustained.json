@@ -18,7 +18,7 @@
     }
   ],
   "hint": {
-    "en": "Fires when PELS has had no more devices to limit for the chosen time, so manual action is needed. The [[home]] tag names the affected area."
+    "en": "Fires when PELS expects a peak demand target breach for the chosen time and has no more devices to limit, so manual action is needed. If power comes from a Flow, report it every 30 seconds. A gap longer than a minute restarts the wait. The [[home]] tag names the affected area."
   },
   "tokens": [
     {
