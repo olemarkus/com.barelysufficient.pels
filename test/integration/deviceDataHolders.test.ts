@@ -2,6 +2,8 @@
 // place, and the owners that hold their rows in memory and write them again.
 import type { UserdataDatabase } from '../../lib/store/userdataDatabase';
 import { openUserdataDatabase } from '../../lib/store/userdataDatabase';
+import { BatteryManagedSettings } from '../../lib/battery/batteryControlSettings';
+import { createBatteryDataHolders } from '../../lib/battery/batteryDataHolders';
 import { createDeviceControlDataHolders } from '../../lib/device/deviceControlDataHolders';
 import { createPowerCalibrationRepository, PowerCalibrationStore } from '../../lib/device/devicePowerCalibrationStore';
 import { createEvCarLinkRepository, createPersistedEvCarLinkAccess } from '../../lib/device/evCarLinkStore';
@@ -58,6 +60,28 @@ describe('per-device settings maps', () => {
     expect([...holderOf('ev_car_associations').deviceIds() ?? []]).toContain('gone');
     expect(holderOf('ev_car_associations').clear(GONE)).toBe(true);
     expect(settings.get('ev_car_associations')).toEqual({ charger: left });
+  });
+});
+
+describe('the Managed choice of a home battery', () => {
+  it('stays off once cleared, and is not cleared while an older install still has to store it', () => {
+    const settings = new MockSettings();
+    settings.set('battery_control_devices', { gone: false, kept: true });
+    const managed = new BatteryManagedSettings(settings);
+    const holder = createBatteryDataHolders(settings).find(({ name }) => name === 'battery_control_devices')!;
+    const batteries = { status: 'resolved', deviceIds: new Set(['gone', 'kept']) } as const;
+
+    expect(holder.clear(GONE)).toBe(false);
+    expect(settings.get('battery_control_devices')).toEqual({ gone: false, kept: true });
+
+    managed.keepExistingBatteries(batteries);
+    expect(holder.clear(GONE)).toBe(true);
+    managed.keepExistingBatteries(batteries);
+
+    expect(settings.get('battery_control_devices')).toEqual({ kept: true });
+    managed.reload();
+    expect([managed.isManaged('gone'), managed.isManaged('kept')]).toEqual([false, true]);
+    expect(settings.get('battery_managed_choices_settled')).toBe(true);
   });
 });
 

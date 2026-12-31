@@ -52,6 +52,15 @@ const withManaged = (devices: BatteryControlDevices, deviceIds: Iterable<string>
   ...devices,
 });
 
+/**
+ * Whether every stored choice is the owner's own. Until then a battery without
+ * an entry is about to be stored as managed (`keepExistingBatteries`).
+ */
+export const areManagedChoicesSettled = (settings: Pick<SettingsPort, 'getKeys'>): boolean => {
+  const keyList = readSettingsKeyList(settings);
+  return keyList.status === 'resolved' && keyList.keys.includes(BATTERY_MANAGED_CHOICES_SETTLED);
+};
+
 const readStoredMap = (settings: SettingsPort, keys: readonly string[]): BatteryControlDevicesRead => {
   if (!keys.includes(BATTERY_CONTROL_DEVICES)) return { status: 'resolved', devices: NEVER_WRITTEN };
   try {
