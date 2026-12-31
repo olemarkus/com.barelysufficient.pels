@@ -354,7 +354,7 @@ When a device has no power reading of its own, a metering socket it is plugged i
 
 The socket must report power, be in the same home as the device, and not be managed by PELS. Each socket can measure one device. While it measures a device, PELS never switches the socket, and the socket's card says which device it measures. PELS limits the device through the device's own switch or temperature.
 
-If the socket stops reporting, PELS stops limiting the device until the socket reports again. When you remove a device from Homey, its socket becomes free for another device at once. PELS keeps the device's own setup for 30 days, in case it comes back.
+If the socket stops reporting, PELS stops limiting the device until the socket reports again. When you remove a device from Homey, its socket becomes free for another device at once. PELS keeps the rest of the device's setup for 30 days. If the same device returns before then, it gets its socket back unless another device has taken it.
 
 ### Run an on/off heater on a room sensor {#room-sensor}
 
@@ -394,7 +394,7 @@ If the relay starts reporting its own power, PELS still turns back on a relay it
 
 A figure entered in **Power when running** in earlier versions becomes the relay's **Maximum power** when PELS starts, if the relay has no power reading and **Power-limit control** is on. With **Power-limit control** off, the figure fills in **Maximum power** when you turn it on.
 
-When you remove a device from Homey, PELS keeps its setup for 30 days, then [clears it](#settings-advanced). A device that comes back before that works as it did.
+When you remove a device from Homey, PELS keeps its setup for 30 days, then [clears it](#settings-advanced). If the same device returns before that, its setup still applies. A device you add to Homey again is a new device and needs its own setup.
 
 ### Missing a device?
 
@@ -584,8 +584,8 @@ Advanced is for diagnostics, cleanup, and expert tuning.
 | **Debug logging** | Turns on the log streams for the scenarios you are investigating. |
 | **Diagnostics reports** | **Send a daily diagnostics report**, or **Send a report on specific events**, to the developer. |
 | **Reset usage history** | Clears hourly samples, daily totals, and weekday/weekend averages. |
-| **Clear device data** | Clears the selected device's settings, what PELS has learned about it, its schedules and its Smart task. The list also names devices no longer in Homey and when they left. PELS clears a device by itself 30 days after it leaves Homey. |
-| **Clear devices not in Homey** | Clears the same for every device no longer in Homey, without waiting for the 30 days. |
+| **Clear device data** | Clears the selected device's settings, what PELS has learned about it, its schedules and its Smart task. This can't be undone. A device still in Homey starts over as if it were new. The list includes devices no longer in Homey, with the day PELS first saw them missing. A device you no longer allow for PELS counts as not in Homey. PELS clears a device by itself 30 days after it first sees it missing. |
+| **Clear devices not in Homey** | Clears the same for every device not in Homey, without waiting for the 30 days. The button shows how many there are. |
 | **Device log** | Writes a selected Homey device payload to the app logs for inspection. |
 
 **Background usage reserve** and **Managed device flexibility** are edited in the Budget page's Adjust view (Budget shaping section), reachable from the Budget page header or the **Daily budget** row in Settings. Only change them if you understand the tradeoff — they can materially change when devices are limited and resumed.

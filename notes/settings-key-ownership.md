@@ -686,17 +686,25 @@ never overwritten.
 `lib/deviceData/` clears everything PELS holds for a device in one operation.
 Each owner of per-device data offers a `DeviceDataHolder` (`lib/ports/deviceDataHolder.ts`):
 the ids it holds, and how it forgets some of them, from memory and from its
-store. A plain map with no copy in memory uses the generic holder in
-`lib/utils/settingsHolder.ts`. The holders are the only list of per-device
-keys and tables; **a new per-device key or table gets a holder**, and the
-settings page never writes these keys to clear them.
+store. `lib/deviceData/deviceDataHolders.ts` lists them all. A plain map with no
+copy in memory uses the generic holder in `lib/utils/settingsHolder.ts`. The
+holders are the only list of per-device keys and tables; **a new per-device key
+or table gets a holder**, and the settings page never writes these keys to clear
+them.
 
 The operation runs for two reasons, through the same call:
 
-- 30 days after a device left Homey's full device list. Only a list that proves
-  the device is gone counts, never one with a rejected payload or built from
-  Insights. The userdata table `device_presence` holds each device's last name
-  and when it went missing; a device that returns has the time removed.
+- 30 days after PELS first saw a device missing from Homey's full device list.
+  Only a list that proves the device is gone counts: never one built from
+  Insights, nor one with a rejected payload whose device id cannot be read. A
+  rejected payload with a readable id counts its device as listed. The userdata
+  table `device_presence` holds each device's last name and when it went
+  missing; a device that returns has the time removed. `device_presence_lists`
+  holds the time of the latest full list. A Homey can start with its clock weeks
+  behind and have it corrected minutes later, so while the clock reads more than
+  an hour before that list, or before a stored missing date, PELS dates no
+  device, changes no date and clears nothing. A device that returns still has
+  its time removed.
 - When the owner asks. The page writes `device_data_clear_request`
   (`{ id, deviceIds }`, `packages/shared-domain/src/settings/deviceDataClear.ts`);
   the runtime takes and unsets it, and a request left from an earlier run is
