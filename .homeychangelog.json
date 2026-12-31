@@ -1123,5 +1123,8 @@
   },
   "3.65.5": {
     "en": "New grid tariff for Area Nett from 1 January. A charger now stops at the car's own charge limit when that is lower than the level set in PELS, and Overview names the car's limit. When a charger refuses to lower its current or stop, PELS limits the next device sooner.\n\nA Heatit thermostat that is switched off keeps its temperature settings in PELS. A device without a value in Homey now appears on Devices, with what is missing and how to get it working."
+  },
+  "3.66.0": {
+    "en": "PELS Insights lets you choose its readings when you add the device, and change them later with Repair. Flow cards now say peak demand target and have clearer titles and shorter hints. Your existing Flows keep working. PELS also has a new icon.\n\nSmart tasks now plan around the most power your other devices have actually used, instead of assuming they all run at full power. A car can charge faster in the cheapest hours."
   }
 }
