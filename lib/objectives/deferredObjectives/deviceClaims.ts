@@ -2,9 +2,16 @@ import { resolveHighestObjectiveAdmissionPowerKw } from './objectiveSteps';
 import {
   buildOrdinaryLoad, narrowTaskBookings, resolveTaskPriorityHold, type CoordinatedDeferredObjective,
 } from './priorityAllocation';
+import { resolveTaskRemainingWork } from './taskCompletion';
 import type { TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationInputs';
 import type { TaskEvaluationReport } from './taskEvaluationReport';
 import type { DeferredObjectivePriorityReservation } from './types';
+
+/**
+ * What a device may draw beyond its reservations: nothing, what it has used at
+ * that hour before, or its maximum step.
+ */
+type UnbookedLoad = 'none' | 'ordinary' | 'maximum';
 
 type ClaimTask = Pick<CoordinatedDeferredObjective,
   'deviceId' | 'device' | 'objective' | 'reservationEligible' | 'commitment'>;
@@ -16,19 +23,19 @@ type ClaimTask = Pick<CoordinatedDeferredObjective,
  * their draw. A user goal holds the device outside those bookings while it
  * governs, unless it leaves the device to draw at its everyday settings there
  * (`DrawsBetweenBookings`). Its device contributes nothing more once its
- * reservations are withdrawn. Either accounts for the device's load. A goal still waiting for
- * its plan accounts for nothing unless it is itself withdrawn, so its device
- * keeps its own reserve for the tasks below (`HigherRankedLoad`). With no user goal holding
- * the device, a goal that governs with bookings keeps the device's ordinary
- * load around them, user goal and preparation alike. A user goal's last booking
- * takes the device past its everyday target, so that load ends there.
+ * reservations are withdrawn. Either accounts for the device's load. A goal with work
+ * left and no plan accounts for nothing unless it is itself withdrawn, so its device
+ * holds its maximum step against the tasks below (`DevicePowerReserves.holdMaximum`).
+ * With no user goal holding the device, a goal that governs with bookings keeps
+ * the device's ordinary load around them, user goal and preparation alike. A user
+ * goal's last booking takes the device past its everyday target, so that load ends there.
  */
 export function resolveDeviceClaims(
   report: TaskEvaluationReport, task: ClaimTask,
   readers: Pick<TaskEvaluationReaders, 'isReservationSuppressed'>,
   { nowMs, drawsBetweenBookings }: Pick<TaskEvaluationSnapshot, 'nowMs' | 'drawsBetweenBookings'>,
   reservationEndMs: number, serveLiveRelease: boolean,
-): { reservations: DeferredObjectivePriorityReservation[]; loadAccountedFor: boolean } {
+): { reservations: DeferredObjectivePriorityReservation[]; unbookedLoad: UnbookedLoad } {
   const { goals, diagnostic } = report;
   const { device } = task;
   const holds = goals.map(({ objective, diagnostic: { evaluation } }) => (
@@ -57,8 +64,13 @@ export function resolveDeviceClaims(
     // A user goal holds the device in a booking it gives up; a preparation leaves the mode in charge.
     serveLiveRelease && !userGoverns,
   );
-  return {
-    reservations: [...bookings, ...ordinary],
-    loadAccountedFor: ordinaryPowerKw !== null || userHolds,
+  const unplanned = goals.some(({ objective, diagnostic: { evaluation } }, index) => (
+    evaluation.planning.kind !== 'allocated' && objective.deadlineAtMs > nowMs && !holds[index]!.suppressed
+    && resolveTaskRemainingWork(evaluation.completion) !== 'none'
+  ));
+  const unbookedLoad = (): UnbookedLoad => {
+    if (ordinaryPowerKw !== null || userHolds) return 'none';
+    return unplanned ? 'maximum' : 'ordinary';
   };
+  return { reservations: [...bookings, ...ordinary], unbookedLoad: unbookedLoad() };
 }

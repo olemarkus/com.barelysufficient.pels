@@ -324,7 +324,11 @@ are heavy at once.
 It applies to every metered device PELS controls, whatever its kind. A device
 above with a Smart task of its own counts by that task's bookings and the ordinary
 load around them instead
-(`notes/deferred-load-objectives/feasibility-floor-vs-climbed-band.md`). A
+(`notes/deferred-load-objectives/feasibility-floor-vs-climbed-band.md`). While that
+task has work left and no plan, because its rate is still being learned, a reading is
+missing, or it waits for prices or its planning turn, the device counts its maximum
+step: it may run on whatever power is free, which its history does not show
+(`DevicePowerReserves.holdMaximum`). A
 last-resort device and every other load PELS does not control stay in the
 background forecast, which Smart tasks and the daily budget share.
 

@@ -228,6 +228,15 @@ describe('higher-ranked load with learned history', () => {
     expect(power(NEXT_HOUR + 2 * 3_600_000)).toBe(5);
   });
 
+  it('reserves the maximum step of a device whose own task has no plan, for the tasks after it', () => {
+    const deviceById = new Map([['tank', device('tank', 3)]]);
+    const reserves = new DevicePowerReserves(deviceById, { read: () => uses(() => 0.25) }, NOW);
+    const [before] = reserves.of(['tank']);
+    reserves.holdMaximum('tank');
+    expect(reserves.of(['tank']).map(({ powerKwAt }) => powerKwAt(NEXT_HOUR))).toEqual([3]);
+    expect(before?.powerKwAt(NEXT_HOUR)).toBe(0.25);
+  });
+
   it('keeps each task the devices above it, also after the walk has passed on', () => {
     const deviceById = new Map([['first', device('first', 1)], ['second', device('second', 2)]]);
     const load = higherLoadOf(deviceById);

@@ -66,7 +66,10 @@ export const sumUnbookedPower = (devices: readonly DevicePowerReserve[]): Unbook
   };
 };
 
-/** One evaluation's reserves: a device has the same one whether it ranks above or below a task. */
+/**
+ * One evaluation's reserves: a device has the same one whether it ranks above or
+ * below a task, unless its own task has no plan (`holdMaximum`).
+ */
 export class DevicePowerReserves {
   private readonly byDevice = new Map<string, DevicePowerReserve>();
 
@@ -81,6 +84,15 @@ export class DevicePowerReserves {
     return deviceIds.flatMap((id) => (
       this.deviceById.get(id)?.control.commandAuthority === false ? [] : [this.reserveOf(id)]
     ));
+  }
+
+  /**
+   * Reserves this device's maximum step for the tasks still to be planned. Its
+   * own task has work left and no plan, so it may run on whatever power is free,
+   * and what it has used before does not show how much that is.
+   */
+  holdMaximum(deviceId: string): void {
+    this.byDevice.set(deviceId, resolveReserve(this.deviceById.get(deviceId), { kind: 'unavailable' }, this.nowMs));
   }
 
   private reserveOf(deviceId: string): DevicePowerReserve {
