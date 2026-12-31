@@ -57,6 +57,7 @@ describe('Clear device data', () => {
     vi.clearAllMocks();
     document.body.innerHTML = `
       <md-filled-select id="advanced-device-select"></md-filled-select>
+      <small id="advanced-device-load-error" hidden></small>
       <md-outlined-button id="advanced-device-clear"></md-outlined-button>
       <md-outlined-button id="advanced-device-clear-missing"></md-outlined-button>`;
   });
@@ -96,7 +97,7 @@ describe('Clear device data', () => {
     runtime([LISTED, TANK, NAMELESS]);
     await openAdvanced();
     clearMissing().click();
-    await vi.waitFor(() => expect(clearMissing().textContent).toBe('Tap again to clear 2'));
+    await vi.waitFor(() => expect(clearMissing().textContent).toBe('Tap again to clear 2 devices'));
     clearMissing().click();
     await vi.waitFor(() => expect(toast.showToast).toHaveBeenCalledWith('Cleared 2 devices not in Homey.', 'ok'));
     expect(homey.setSetting.mock.calls[0]?.[1]).toMatchObject({ deviceIds: ['tank', 'old-1'] });
@@ -123,7 +124,7 @@ describe('Clear device data', () => {
     await openAdvanced();
     runtime([LISTED, TANK]);
     clearMissing().click();
-    await vi.waitFor(() => expect(clearMissing().textContent).toBe('Tap again to clear 1'));
+    await vi.waitFor(() => expect(clearMissing().textContent).toBe('Tap again to clear 1 device'));
     clearMissing().click();
     await vi.waitFor(() => expect(toast.showToast).toHaveBeenCalledWith('Cleared 1 device not in Homey.', 'ok'));
     expect(homey.setSetting.mock.calls[0]?.[1]).toMatchObject({ deviceIds: ['tank'] });
@@ -148,9 +149,49 @@ describe('Clear device data', () => {
     expect([select(), clearOne(), clearMissing()].map(({ disabled }) => disabled)).toEqual([true, true, true]);
     fail(new Error('Homey unavailable'));
     await expect(opened).rejects.toThrow('Homey unavailable');
-    expect(labels()).toEqual(['Could not load devices. Reopen this page to try again.']);
+    expect(labels()).toEqual(['Could not load devices']);
+    expect(element('advanced-device-load-error').hidden).toBe(false);
     expect([select(), clearOne(), clearMissing()].map(({ disabled }) => disabled)).toEqual([true, true, true]);
     expect(clearMissing().textContent).toBe('Clear devices not in Homey');
+
+    runtime([LISTED]);
+    const { refreshAdvancedDevices } = await import('../src/ui/advanced.ts');
+    await refreshAdvancedDevices();
+    expect(labels()).toEqual(['Select a device', 'Heater']);
+    expect(element('advanced-device-load-error').hidden).toBe(true);
+  });
+
+  it('waits for a second tap on one button at a time', async () => {
+    runtime([LISTED, TANK]);
+    await openAdvanced();
+    select().value = 'heater';
+    clearOne().click();
+    clearMissing().click();
+    await vi.waitFor(() => expect(clearMissing().textContent).toBe('Tap again to clear 1 device'));
+    expect(clearOne().textContent).toBe('Clear device data');
+    clearOne().click();
+    expect(clearOne().textContent).toBe('Tap again to confirm');
+    expect(clearMissing().textContent).toBe('Clear devices not in Homey (1)');
+    expect(homey.setSetting).not.toHaveBeenCalled();
+  });
+
+  it('is ready again when Homey never says which devices are missing', async () => {
+    runtime([TANK]);
+    await openAdvanced();
+    vi.useFakeTimers();
+    try {
+      homey.callApi.mockImplementation(() => new Promise(() => {}));
+      clearMissing().click();
+      expect(clearMissing().disabled).toBe(true);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(toast.showToastError).toHaveBeenCalledWith(expect.objectContaining({
+        message: 'Homey did not answer. Try again in a moment.',
+      }), 'Could not check which devices are missing.');
+      expect(clearMissing().disabled).toBe(false);
+      expect(clearMissing().textContent).toBe('Clear devices not in Homey (1)');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps asking after a read that failed', async () => {
