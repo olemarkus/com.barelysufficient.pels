@@ -270,9 +270,9 @@ export default class PriceService {
       this.skipGridTariffWithoutCompany();
       return;
     }
-    const { countyCode, tariffGroup, organizationNumber } = settings;
+    const { tariffGroup, organizationNumber } = settings;
     const outcome = await refreshGridTariff(
-      { countyCode, tariffGroup, organizationNumber },
+      { tariffGroup, organizationNumber },
       () => this.norwaySchemeSettings.organizationNumber,
       this.priceDataStore,
       this.getTimeZone(),

@@ -69,16 +69,6 @@ type GridTariffRow = {
   energyFeeIncVat: number;
 };
 
-const formatDateInOslo = (date: Date): string => {
-  const formatter = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Europe/Oslo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
-  return formatter.format(date);
-};
-
 const getHourInOslo = (date: Date): number => {
   const formatter = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/Oslo',
@@ -86,39 +76,6 @@ const getHourInOslo = (date: Date): number => {
     hour12: false,
   });
   return parseInt(formatter.format(date), 10);
-};
-
-const subtractMonths = (date: Date, months: number): Date => {
-  const target = new Date(date);
-  const day = target.getDate();
-  target.setDate(1);
-  target.setMonth(target.getMonth() - months);
-  const daysInMonth = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
-  target.setDate(Math.min(day, daysInMonth));
-  return target;
-};
-
-const buildExpectedGridTariffDates = (baseDate: Date): {
-  today: string;
-  yesterday: string;
-  week: string;
-  month: string;
-  tomorrow: string;
-} => {
-  const tomorrowDate = new Date(baseDate);
-  tomorrowDate.setDate(tomorrowDate.getDate() + 1);
-  const yesterdayDate = new Date(baseDate);
-  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-  const weekDate = new Date(baseDate);
-  weekDate.setDate(weekDate.getDate() - 7);
-  const monthDate = subtractMonths(baseDate, 1);
-  return {
-    today: formatDateInOslo(baseDate),
-    yesterday: formatDateInOslo(yesterdayDate),
-    week: formatDateInOslo(weekDate),
-    month: formatDateInOslo(monthDate),
-    tomorrow: formatDateInOslo(tomorrowDate),
-  };
 };
 
 // Mock response data structures based on real API responses
@@ -157,63 +114,6 @@ const mockHvakosterStrommenResponse = [
     EXR: 11.5,
     time_start: '2025-12-01T08:00:00+01:00',
     time_end: '2025-12-01T09:00:00+01:00',
-  },
-];
-
-const mockNveGridTariffResponse = [
-  {
-    datoId: '2025-12-01T00:00:00',
-    time: 0,
-    tariffgruppe: 'Husholdning',
-    kundegruppe: 'Eksempelkunde 4 (sommer)/6 (vinter) kW, 20 000kWh',
-    konsesjonar: 'ELVIA AS',
-    organisasjonsnr: '980489698',
-    fylkeNr: '03',
-    fylke: 'Oslo',
-    harMva: true,
-    harForbruksavgift: true,
-    fastleddEks: 244.0,
-    energileddEks: 19.12,
-    effekttrinnFraKw: 5.0,
-    effekttrinnTilKw: 10.0,
-    fastleddInk: 305.0,
-    energileddInk: 35.79,
-  },
-  {
-    datoId: '2025-12-01T00:00:00',
-    time: 1,
-    tariffgruppe: 'Husholdning',
-    kundegruppe: 'Eksempelkunde 4 (sommer)/6 (vinter) kW, 20 000kWh',
-    konsesjonar: 'ELVIA AS',
-    organisasjonsnr: '980489698',
-    fylkeNr: '03',
-    fylke: 'Oslo',
-    harMva: true,
-    harForbruksavgift: true,
-    fastleddEks: 244.0,
-    energileddEks: 15.5,
-    effekttrinnFraKw: 5.0,
-    effekttrinnTilKw: 10.0,
-    fastleddInk: 305.0,
-    energileddInk: 29.8,
-  },
-  {
-    datoId: '2025-12-01T00:00:00',
-    time: 6,
-    tariffgruppe: 'Husholdning',
-    kundegruppe: 'Eksempelkunde 4 (sommer)/6 (vinter) kW, 20 000kWh',
-    konsesjonar: 'ELVIA AS',
-    organisasjonsnr: '980489698',
-    fylkeNr: '03',
-    fylke: 'Oslo',
-    harMva: true,
-    harForbruksavgift: true,
-    fastleddEks: 244.0,
-    energileddEks: 30.25,
-    effekttrinnFraKw: 5.0,
-    effekttrinnTilKw: 10.0,
-    fastleddInk: 305.0,
-    energileddInk: 50.12,
   },
 ];
 
@@ -709,9 +609,20 @@ describe('Spot price fetching', () => {
   });
 });
 
-// A grid company with no Fri Nettleie file, so it is priced from NVE (NVE is mocked).
-const NVE_ONLY_ORGNR = '900000001';
-const NVE_ONLY_COUNTY = '40';
+// A grid company's Fri Nettleie file with one open-ended rate for every hour.
+const flatTariffFile = (rate: number) => ({
+  ok: true,
+  status: 200,
+  text: async () => [
+    'tariffer:',
+    '  - kundegrupper:',
+    '      - husholdning',
+    '    energiledd:',
+    `      grunnpris: ${rate}`,
+    "    gyldig_fra: '2020-01-01'",
+    '',
+  ].join('\n'),
+});
 
 describe('Grid tariff fetching', () => {
   beforeEach(() => {
@@ -726,59 +637,18 @@ describe('Grid tariff fetching', () => {
     vi.clearAllTimers();
   });
 
-  it('fetches and stores grid tariff data from NVE API', async () => {
-    const heater = new MockDevice('dev-1', 'Heater', ['target_temperature', 'onoff']);
-    setMockDrivers({
-      driverA: new MockDriver('driverA', [heater]),
-    });
-
-    // A grid company Fri Nettleie does not cover is priced from NVE.
-    mockHomeyInstance.settings.set('nettleie_fylke', NVE_ONLY_COUNTY);
-    mockHomeyInstance.settings.set('nettleie_orgnr', NVE_ONLY_ORGNR);
-    mockHomeyInstance.settings.set('nettleie_tariffgruppe', 'Husholdning');
-
-    // Mock fetch response
-    (httpRequestStub as Mock).mockResolvedValue({
-      ok: true,
-      json: async () => mockNveGridTariffResponse,
-    });
-
-    const app = createApp();
-    await app.onInit();
-
-    // Trigger grid tariff refresh
-    refreshGridTariffNow(app);
-    await flushPromises();
-
-    // Check that grid tariff data was stored
-    // Today's and tomorrow's tariff, each dated with the day it was asked for.
-    const gridTariffData = getStoredPriceCacheForTests('grid_tariff') as Array<Record<string, unknown>>;
-    expect(Array.isArray(gridTariffData)).toBe(true);
-    expect(gridTariffData.length).toBe(6);
-    expect(new Set(gridTariffData.map((entry) => entry.dateKey)).size).toBe(2);
-
-    // Check data structure
-    const firstEntry = gridTariffData[0];
-    expect(firstEntry).toHaveProperty('time', 0);
-    expect(firstEntry).toHaveProperty('energyFeeExVat', 19.12);
-    expect(firstEntry).toHaveProperty('energyFeeIncVat', 35.79);
-    // The fixed fee is per capacity step and nothing reads it; it is not stored.
-    expect(firstEntry).not.toHaveProperty('fixedFeeExVat');
-    expect(firstEntry).toHaveProperty('dateKey');
-  });
-
   it('drops the stored tariff once the owner clears the grid company', async () => {
     // Choosing another county clears the grid company: the tariff stored for
     // the old one must not stay in the prices.
-    mockHomeyInstance.settings.set('nettleie_fylke', NVE_ONLY_COUNTY);
-    mockHomeyInstance.settings.set('nettleie_orgnr', NVE_ONLY_ORGNR);
+    mockHomeyInstance.settings.set('nettleie_fylke', '03');
+    mockHomeyInstance.settings.set('nettleie_orgnr', '980489698');
     mockHomeyInstance.settings.set('nettleie_tariffgruppe', 'Husholdning');
-    (httpRequestStub as Mock).mockResolvedValue({ ok: true, json: async () => mockNveGridTariffResponse });
+    (httpRequestStub as Mock).mockResolvedValue(flatTariffFile(20));
     const app = createApp();
     await app.onInit();
     refreshGridTariffNow(app);
     await flushPromises();
-    expect(getStoredPriceCacheForTests('grid_tariff')).toHaveLength(6);
+    expect(getStoredPriceCacheForTests('grid_tariff')).toHaveLength(48);
 
     mockHomeyInstance.settings.set('nettleie_fylke', '55');
     mockHomeyInstance.settings.set('nettleie_orgnr', '');
@@ -789,17 +659,20 @@ describe('Grid tariff fetching', () => {
   });
 
   it('discards a tariff fetched for a grid company the owner has since cleared', async () => {
-    mockHomeyInstance.settings.set('nettleie_fylke', NVE_ONLY_COUNTY);
-    mockHomeyInstance.settings.set('nettleie_orgnr', NVE_ONLY_ORGNR);
+    mockHomeyInstance.settings.set('nettleie_fylke', '03');
+    mockHomeyInstance.settings.set('nettleie_orgnr', '980489698');
     mockHomeyInstance.settings.set('nettleie_tariffgruppe', 'Husholdning');
-    (httpRequestStub as Mock).mockResolvedValue({ ok: true, json: async () => [] });
+    (httpRequestStub as Mock).mockResolvedValue({ ok: false, status: 503 });
+    const { setAllowConsoleError } = require('../setup.ts');
+    setAllowConsoleError(true);
     const app = createApp();
     await app.onInit();
     await flushPromises();
+    setAllowConsoleError(false);
 
-    // NVE answers the old company's request only after the owner moved county.
-    let answerNve: (value: unknown) => void = () => undefined;
-    (httpRequestStub as Mock).mockImplementation(() => new Promise((resolve) => { answerNve = resolve; }));
+    // The old company's file arrives only after the owner moved county.
+    let answerFile: (value: unknown) => void = () => undefined;
+    (httpRequestStub as Mock).mockImplementation(() => new Promise((resolve) => { answerFile = resolve; }));
     refreshGridTariffNow(app);
     await flushPromises();
     mockHomeyInstance.settings.set('nettleie_fylke', '55');
@@ -807,9 +680,7 @@ describe('Grid tariff fetching', () => {
     // The settings page refreshes the tariff after clearing the company.
     refreshGridTariffNow(app);
     await flushPromises();
-    // Tomorrow's tariff, asked for once today's arrives, is answered at once.
-    (httpRequestStub as Mock).mockResolvedValue({ ok: true, json: async () => mockNveGridTariffResponse });
-    answerNve({ ok: true, json: async () => mockNveGridTariffResponse });
+    answerFile(flatTariffFile(20));
     await flushPromises();
 
     expect(getStoredPriceCacheForTests('grid_tariff') ?? []).toEqual([]);
@@ -836,7 +707,7 @@ describe('Grid tariff fetching', () => {
     expect(httpRequestStub.mock.calls.filter(([url]) => !isSpotPriceUrl(url))).toEqual([]);
   });
 
-  it('stores nothing when NVE fails for a company Fri Nettleie does not cover', async () => {
+  it('asks nothing and stores nothing for a company Fri Nettleie does not cover', async () => {
     const heater = new MockDevice('dev-1', 'Heater', ['target_temperature', 'onoff']);
     setMockDrivers({
       driverA: new MockDriver('driverA', [heater]),
@@ -867,6 +738,7 @@ describe('Grid tariff fetching', () => {
     // No fallback available and nothing cached → nothing stored.
     const gridTariffData = getStoredPriceCacheForTests('grid_tariff') as Array<Record<string, unknown>>;
     expect(gridTariffData).toBeNull();
+    expect(httpRequestStub.mock.calls.filter(([url]) => !isSpotPriceUrl(url))).toEqual([]);
   });
 
   it('clears stale fallback data when the operator no longer has a fallback', async () => {
@@ -909,148 +781,6 @@ describe('Grid tariff fetching', () => {
 
     // Stale fallback for the wrong operator is cleared, not left serving.
     expect(getStoredPriceCacheForTests('grid_tariff')).toEqual([]);
-  });
-
-  it('uses correct URL format with encoded parameters', async () => {
-    const heater = new MockDevice('dev-1', 'Heater', ['target_temperature', 'onoff']);
-    setMockDrivers({
-      driverA: new MockDriver('driverA', [heater]),
-    });
-
-    mockHomeyInstance.settings.set('nettleie_fylke', NVE_ONLY_COUNTY);
-    mockHomeyInstance.settings.set('nettleie_orgnr', NVE_ONLY_ORGNR);
-    mockHomeyInstance.settings.set('nettleie_tariffgruppe', 'Hytter og fritidshus');
-
-    let capturedUrl = '';
-    (httpRequestStub as Mock).mockImplementation((url: string) => {
-      capturedUrl = url;
-      return Promise.resolve({
-        ok: true,
-        json: async () => [],
-      });
-    });
-
-    const app = createApp();
-    await app.onInit();
-
-    refreshGridTariffNow(app);
-    await flushPromises();
-
-    // Check URL contains correct parameters
-    expect(capturedUrl).toContain('nettleietariffer.dataplattform.nve.no');
-    expect(capturedUrl).toContain(`FylkeNr=${NVE_ONLY_COUNTY}`);
-    expect(capturedUrl).toContain(`OrganisasjonsNr=${NVE_ONLY_ORGNR}`);
-    // URLSearchParams uses + for spaces, which is valid URL encoding
-    expect(capturedUrl).toMatch(/Tariffgruppe=Hytter(\+|%20)og(\+|%20)fritidshus/);
-  });
-
-  it('falls back to earlier dates and stops after successful response', async () => {
-    const heater = new MockDevice('dev-1', 'Heater', ['target_temperature', 'onoff']);
-    setMockDrivers({
-      driverA: new MockDriver('driverA', [heater]),
-    });
-
-    mockHomeyInstance.settings.set('nettleie_fylke', NVE_ONLY_COUNTY);
-    mockHomeyInstance.settings.set('nettleie_orgnr', NVE_ONLY_ORGNR);
-    mockHomeyInstance.settings.set('nettleie_tariffgruppe', 'Hytter og fritidshus');
-
-    const now = new Date(2026, 0, 3, 12, 0, 0);
-    const MockDate = mockDateAt(now);
-    const originalDate = global.Date;
-    global.Date = MockDate;
-
-    try {
-      const { today, yesterday, week, tomorrow } = buildExpectedGridTariffDates(now);
-      const requestedDates: string[] = [];
-      (httpRequestStub as Mock).mockImplementation((url: string) => {
-        const date = new URL(url).searchParams.get('ValgtDato') ?? '';
-        requestedDates.push(date);
-        const payload = date === week ? mockNveGridTariffResponse : [];
-        return Promise.resolve({
-          ok: true,
-          json: async () => payload,
-        });
-      });
-
-      const app = createApp();
-      await app.onInit();
-      requestedDates.length = 0;
-      (httpRequestStub as Mock).mockClear();
-
-      refreshGridTariffNow(app);
-      await flushPromises();
-
-      // Tomorrow is asked for once, with no earlier-date fallback of its own.
-      expect(requestedDates).toEqual([today, yesterday, week, tomorrow]);
-      const gridTariffData = getStoredPriceCacheForTests('grid_tariff') as Array<Record<string, unknown>>;
-      expect(Array.isArray(gridTariffData)).toBe(true);
-      expect(gridTariffData.length).toBe(mockNveGridTariffResponse.length);
-    } finally {
-      global.Date = originalDate;
-    }
-  });
-
-  describe('NVE stand-in days', () => {
-    // NVE's tariff for a day: 26.6 on 06-22, 14.6 otherwise.
-    const nveDay = (date: string) => Array.from({ length: 24 }, (_, time) => ({
-      datoId: `${date}T00:00:00`,
-      time,
-      energileddEks: time >= 6 && time < 22 ? 26.6 : 14.6,
-      energileddInk: time >= 6 && time < 22 ? 33.25 : 18.25,
-    }));
-
-    // `forced` is the settings page's refresh; otherwise the refresh at startup.
-    const refreshAt = async (now: Date, answer: (date: string) => unknown[], forced = true) => {
-      mockHomeyInstance.settings.set('nettleie_fylke', NVE_ONLY_COUNTY);
-      mockHomeyInstance.settings.set('nettleie_orgnr', NVE_ONLY_ORGNR);
-      mockHomeyInstance.settings.set('nettleie_tariffgruppe', 'Husholdning');
-      const originalDate = global.Date;
-      global.Date = mockDateAt(now);
-      try {
-        (httpRequestStub as Mock).mockImplementation((url: string) => {
-          const date = new URL(url).searchParams.get('ValgtDato') ?? '';
-          return Promise.resolve({ ok: true, json: async () => answer(date) });
-        });
-        const app = createApp();
-        await app.onInit();
-        if (forced) refreshGridTariffNow(app);
-        await flushPromises();
-      } finally {
-        global.Date = originalDate;
-      }
-      return getStoredPriceCacheForTests('grid_tariff') as Array<{ dateKey: string; time: number; energyFeeExVat: number }>;
-    };
-
-    const feeAt = (rows: Array<{ dateKey: string; time: number; energyFeeExVat: number }>, date: string, time: number) => (
-      rows.find((row) => row.dateKey.startsWith(date) && row.time === time)?.energyFeeExVat
-    );
-
-    it('keeps an earlier day standing in for today as NVE serves it', async () => {
-      // Monday with nothing from NVE for Monday: Sunday's tariff stands in.
-      const rows = await refreshAt(
-        new Date(2026, 9, 26, 14, 0, 0),
-        (date) => (date === '2026-10-26' ? [] : nveDay(date)),
-      );
-      expect(feeAt(rows, '2026-10-25', 12)).toBe(26.6);
-    });
-
-    it('keeps the cached tariff for today over an earlier day standing in for it', async () => {
-      const cachedMonday = Array.from({ length: 24 }, (_, time) => ({
-        time,
-        energyFeeExVat: time >= 6 && time < 22 ? 26.6 : 14.6,
-        energyFeeIncVat: time >= 6 && time < 22 ? 33.25 : 18.25,
-        dateKey: '2026-10-26T00:00:00',
-      }));
-      seedStoredPriceCacheForTests('grid_tariff', cachedMonday);
-      const rows = await refreshAt(
-        new Date(2026, 9, 26, 14, 0, 0),
-        (date) => (date === '2026-10-26' ? [] : nveDay(date)),
-        false,
-      );
-      expect(rows.filter((row) => row.dateKey.startsWith('2026-10-26'))).toEqual(cachedMonday);
-      expect(rows.some((row) => row.dateKey.startsWith('2026-10-25'))).toBe(false);
-      expect(feeAt(rows, '2026-10-27', 12)).toBe(26.6);
-    });
   });
 
   describe('Fri Nettleie', () => {
@@ -1132,13 +862,13 @@ tariffer:
     const FRIDAY = new Date(2026, 9, 30, 14, 0, 0);
     const MONDAY = new Date(2026, 10, 2, 14, 0, 0);
     const liveFile = () => textResponse(elviaFile);
-    const failingNve = { ok: false, status: 500, statusText: 'Internal Server Error' };
+    const failed = { ok: false, status: 500, statusText: 'Internal Server Error' };
 
     const feeAt = (rows: Array<{ dateKey: string; time: number; energyFeeExVat: number }>, date: string, time: number) => (
       rows.find((row) => row.dateKey.startsWith(date) && row.time === time)?.energyFeeExVat
     );
 
-    it('prices a covered grid company on its live file, tomorrow on its own period, without asking NVE', async () => {
+    it('prices a covered grid company on its live file, tomorrow on its own period, asking only Fri Nettleie', async () => {
       const requested: string[] = [];
       // Monday 2026-11-02; the new period starts Tuesday.
       const rows = await refreshElviaAt(new Date(2026, 10, 2, 14, 0, 0), (url) => {
@@ -1177,7 +907,7 @@ tariffer:
 
     // The refresh as the price service runs it, on its own store, with what it
     // logs recorded.
-    const createDirectRefresh = (countyCode = '03', organizationNumber = '980489698') => {
+    const createDirectRefresh = (organizationNumber = '980489698') => {
       const store = createPriceDataStore(createInMemoryPriceCache());
       const warn = vi.fn();
       const sinks = {
@@ -1190,7 +920,7 @@ tariffer:
         (httpRequestStub as Mock).mockImplementation((url: string) => Promise.resolve(respond(url)));
         try {
           return await refreshGridTariff(
-            { countyCode, organizationNumber, tariffGroup: 'Husholdning' },
+            { organizationNumber, tariffGroup: 'Husholdning' },
             () => organizationNumber, store, 'Europe/Oslo', sinks, forceRefresh,
           );
         } finally {
@@ -1222,12 +952,12 @@ tariffer:
     it.each(['923993355', '924868759', '924934867'])(
       'moves %s onto the Area Nett price list the day it starts, keeping the stored tariff until then',
       async (organizationNumber) => {
-        const { store, refresh } = createDirectRefresh('56', organizationNumber);
+        const { store, refresh } = createDirectRefresh(organizationNumber);
         const stored = Array.from({ length: 24 }, (_, time) => ({
           time, energyFeeExVat: 22.9, energyFeeIncVat: 28.63, dateKey: '2026-12-31T00:00:00',
         }));
         store.writeNettleie(stored);
-        // Only the price list that starts on 1 January; NVE has nothing.
+        // Only the price list that starts on 1 January.
         const respond = (url: string) => (
           url.endsWith('/tariffer/area-alle.yml')
             ? textResponse([
@@ -1242,7 +972,7 @@ tariffer:
               "    gyldig_fra: '2027-01-01'",
               '',
             ].join('\n'))
-            : { ok: true, json: async () => [] }
+            : failed
         );
 
         await refresh(new Date('2026-12-31T20:00:00+01:00'), respond);
@@ -1256,21 +986,21 @@ tariffer:
       },
     );
 
-    it('keeps a stored fallback while every source is down and none is saved, until a forced refresh', async () => {
+    it('keeps a stored fallback while Fri Nettleie is down and none is saved, until a forced refresh', async () => {
       // An install that held the bundled tariff snapshot, on its first boot with
-      // Fri Nettleie down and nothing saved; NVE has nothing either.
+      // Fri Nettleie down and nothing saved.
       const { store, refresh } = createDirectRefresh();
       const fallback = Array.from({ length: 24 }, (_, time) => ({
         time, energyFeeExVat: 30.99, energyFeeIncVat: 38.74, dateKey: '2026-11-02T00:00:00', source: 'fallback',
       }));
       store.writeNettleie(fallback);
 
-      await expect(refresh(MONDAY, () => failingNve)).resolves.toBe('unchanged');
+      await expect(refresh(MONDAY, () => failed)).resolves.toBe('unchanged');
       expect(store.readNettleie()).toEqual(fallback);
 
       // A change of grid company forces the refresh: the fallback may be the
       // previous company's.
-      await expect(refresh(MONDAY, () => failingNve, true)).resolves.toBe('rebuild');
+      await expect(refresh(MONDAY, () => failed, true)).resolves.toBe('rebuild');
       expect(store.readNettleie()).toEqual([]);
     });
 
@@ -1336,19 +1066,20 @@ tariffer:
       expect(rows.every((row) => row.source === undefined)).toBe(true);
     });
 
-    it('prices from NVE when the live file fails and none is saved', async () => {
-      const rows = await refreshElviaAt(MONDAY, (url) => (
-        url.includes('nve.no')
-          ? { ok: true, json: async () => mockNveGridTariffResponse }
-          : failingNve
-      ));
-      expect(rows.length).toBeGreaterThan(0);
-      expect(rows.every((row) => row.source === undefined)).toBe(true);
-      expect(rows[0]).toHaveProperty('energyFeeExVat', 19.12);
+    it('stores nothing when the live file fails and none is saved', async () => {
+      expect(await refreshElviaAt(MONDAY, () => failed)).toBeNull();
     });
 
-    it('stores nothing when the live file and NVE both fail and none is saved', async () => {
-      expect(await refreshElviaAt(MONDAY, () => failingNve)).toBeNull();
+    it('drops the previous company\'s tariff when the new company\'s file cannot be fetched', async () => {
+      const { store, refresh } = createDirectRefresh();
+      store.writeNettleie(Array.from({ length: 24 }, (_, time) => ({
+        time, energyFeeExVat: 11.11, energyFeeIncVat: 13.89, dateKey: '2026-11-02T00:00:00',
+      })));
+      store.writeFriNettleieFile({
+        organizationNumber: '923993355', file: 'area-alle.yml', text: elviaFile, fetchedAt: '2026-11-02T06:00:00Z',
+      });
+      await expect(refresh(MONDAY, () => failed, true)).resolves.toBe('rebuild');
+      expect(store.readNettleie()).toEqual([]);
     });
 
     it('keeps a live tariff cached for today when the live file fails', async () => {
@@ -1363,78 +1094,6 @@ tariffer:
     });
   });
 
-  it('keeps real cached tariff data when all NVE attempts are empty', async () => {
-    const heater = new MockDevice('dev-1', 'Heater', ['target_temperature', 'onoff']);
-    setMockDrivers({
-      driverA: new MockDriver('driverA', [heater]),
-    });
-
-    mockHomeyInstance.settings.set('nettleie_fylke', NVE_ONLY_COUNTY);
-    mockHomeyInstance.settings.set('nettleie_orgnr', NVE_ONLY_ORGNR);
-    mockHomeyInstance.settings.set('nettleie_tariffgruppe', 'Hytter og fritidshus');
-
-    // A real (non-fallback) cache from an earlier successful fetch. Its old date
-    // means the top-level cache check misses, so NVE is retried; once every
-    // attempt comes back empty, this real cache must be preserved (not replaced
-    // by a fallback).
-    const realCache = [{
-      time: 0,
-      energyFeeExVat: 11.11,
-      energyFeeIncVat: 13.89,
-      fixedFeeExVat: 0,
-      fixedFeeIncVat: 0,
-      dateKey: '2020-01-01T00:00:00',
-    }];
-    seedStoredPriceCacheForTests('grid_tariff', realCache);
-
-    const now = new Date(2026, 0, 3, 12, 0, 0);
-    const MockDate = mockDateAt(now);
-    const originalDate = global.Date;
-    global.Date = MockDate;
-
-    // Capture console.error calls with a local spy (setup.ts spy not reachable via require)
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      const { today, yesterday, week, month } = buildExpectedGridTariffDates(now);
-      const requestedDates: string[] = [];
-      (httpRequestStub as Mock).mockImplementation((url: string) => {
-        const date = new URL(url).searchParams.get('ValgtDato') ?? '';
-        requestedDates.push(date);
-        return Promise.resolve({
-          ok: true,
-          json: async () => [],
-        });
-      });
-
-      const app = createApp();
-      await app.onInit();
-      requestedDates.length = 0;
-      (httpRequestStub as Mock).mockClear();
-
-      refreshGridTariffNow(app);
-      await flushPromises();
-
-      expect(requestedDates).toEqual([today, yesterday, week, month]);
-      const errorCalls = errorSpy.mock.calls;
-      const cachedCall = errorCalls.find(([message]) => (
-        typeof message === 'string'
-        && message.includes('Keeping cached tariff data (no live tariff)')
-      ));
-      expect(cachedCall).toBeTruthy();
-      const payload = cachedCall?.[1] as { attempts?: Array<{ label: string; date: string }> } | undefined;
-      expect(payload?.attempts).toEqual([
-        { label: 'today', date: today },
-        { label: 'yesterday', date: yesterday },
-        { label: 'week', date: week },
-        { label: 'month', date: month },
-      ]);
-      // The real cache is preserved untouched — not overwritten by the fallback.
-      expect(getStoredPriceCacheForTests('grid_tariff')).toEqual(realCache);
-    } finally {
-      errorSpy.mockRestore();
-      global.Date = originalDate;
-    }
-  });
 });
 
 describe('Price data structures', () => {
@@ -1449,26 +1108,6 @@ describe('Price data structures', () => {
     expect(typeof entry.time_start).toBe('string');
   });
 
-  it('NVE grid tariff response has expected fields', () => {
-    const entry = mockNveGridTariffResponse[0];
-    expect(entry).toHaveProperty('datoId');
-    expect(entry).toHaveProperty('time');
-    expect(entry).toHaveProperty('tariffgruppe');
-    expect(entry).toHaveProperty('konsesjonar');
-    expect(entry).toHaveProperty('organisasjonsnr');
-    expect(entry).toHaveProperty('fylkeNr');
-    expect(entry).toHaveProperty('fylke');
-    expect(entry).toHaveProperty('harMva');
-    expect(entry).toHaveProperty('harForbruksavgift');
-    expect(entry).toHaveProperty('fastleddEks');
-    expect(entry).toHaveProperty('energileddEks');
-    expect(entry).toHaveProperty('fastleddInk');
-    expect(entry).toHaveProperty('energileddInk');
-    expect(entry).toHaveProperty('effekttrinnFraKw');
-    expect(entry).toHaveProperty('effekttrinnTilKw');
-    expect(typeof entry.time).toBe('number');
-    expect(typeof entry.energileddInk).toBe('number');
-  });
 });
 
 describe('Price optimization', () => {
