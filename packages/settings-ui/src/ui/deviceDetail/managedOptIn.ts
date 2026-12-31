@@ -1,5 +1,6 @@
 import type { ChargerPhasePresets, ChargerPhasePresetsRead } from '../../../../contracts/src/settingsUi/devices.ts';
 import { ensureChargerPhasePresetsRead } from '../chargerPhasePresets.ts';
+import { takeOverManagedSocket } from '../devicePowerSetupWrites.ts';
 import { isCurrentManagedControlIntent } from '../managedControlIntent.ts';
 import { state } from '../state.ts';
 import { applyManagedOptInControlMode } from './targetPowerConfig.ts';
@@ -24,6 +25,7 @@ export async function applyManagedOptIn(
 ): Promise<void> {
   const isCurrent = () => isCurrentManagedControlIntent(deviceId, generation);
   if (!isCurrent()) return;
+  await takeOverManagedSocket(deviceId);
   await applyManagedOptInControlMode(deviceId, presets, refreshDevice);
   // A later toggle on either surface can cancel opt-in during any write.
   if (!isCurrent()) return;

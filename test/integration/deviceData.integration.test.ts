@@ -348,4 +348,26 @@ describe('stored device data on the booted app', () => {
     expect(socketUser()).toBe(KEPT);
     expect(mockHomeyInstance.settings.get('device_power_sources')).toEqual({ [KEPT]: 'socket' });
   });
+
+  it('keeps a freed socket managed when the device it measured returns', async () => {
+    const socket = homeyDevice(
+      { id: 'socket', name: 'Socket', class: 'socket' }, { onoff: true, measure_power: 100 },
+      new Date(START_MS).toISOString(),
+    );
+    mockHomeyInstance.settings.set('device_power_sources', { [GONE]: 'socket' });
+    listed = { ...homeyWith(), socket };
+    const app = await boot();
+    await readList(app);
+
+    // What the page saves when the socket is set to Managed: the kept entry goes with it.
+    mockHomeyInstance.settings.set('managed_devices', { socket: true });
+    mockHomeyInstance.settings.set('device_power_sources', {});
+    await settle();
+    listed = { ...homeyWith(GONE), socket };
+    await readList(app);
+
+    expect(app.deviceControlSettings.isManaged('socket')).toBe(true);
+    expect(app.deviceControlSettings.isMeteringSocketReserved('socket')).toBe(false);
+    expect(app.deviceManager.getSnapshot().map(({ id }) => id)).toContain('socket');
+  });
 });

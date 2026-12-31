@@ -44,3 +44,36 @@ describe('saving a metering socket', () => {
     expect(homey.__settingsStore[DEVICE_POWER_SOURCES]).toEqual({ other: 'plug' });
   });
 });
+
+describe('turning on Managed for a metering socket', () => {
+  beforeEach(() => { vi.resetModules(); });
+
+  const manage = async (read: DevicePowerSetupRead, stored: Record<string, string | null>) => {
+    const homey = createHomeyMock({ settings: { [DEVICE_POWER_SOURCES]: stored } });
+    const { setHomeyClient } = await import('../src/ui/homey.ts');
+    setHomeyClient(homey);
+    const { acceptDevicePowerSetup } = await import('../src/ui/devicePowerSetupSockets.ts');
+    acceptDevicePowerSetup(read);
+    const [{ applyManagedOptIn }, { beginManagedControlIntent }] = await Promise.all([
+      import('../src/ui/deviceDetail/managedOptIn.ts'), import('../src/ui/managedControlIntent.ts'),
+    ]);
+    await applyManagedOptIn('plug', beginManagedControlIntent('plug'), {}, vi.fn(), vi.fn());
+    return homey;
+  };
+
+  it('takes the socket over from a device Homey no longer has', async () => {
+    const homey = await manage(setup([entry('other', { configured: true })], null), { gone: 'plug', other: null });
+    expect(homey.__settingsStore[DEVICE_POWER_SOURCES]).toEqual({ other: null });
+  });
+
+  it('leaves the assignment of a device Homey lists', async () => {
+    const other = entry('other', { configured: true, sourceId: 'plug' });
+    const homey = await manage(setup([other], 'other'), { other: 'plug' });
+    expect(homey.__settingsStore[DEVICE_POWER_SOURCES]).toEqual({ other: 'plug' });
+  });
+
+  it('writes nothing for a socket no assignment names', async () => {
+    const homey = await manage(setup([], null), { other: 'another-plug' });
+    expect(homey.set).not.toHaveBeenCalledWith(DEVICE_POWER_SOURCES, expect.anything(), expect.anything());
+  });
+});

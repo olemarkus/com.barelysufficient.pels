@@ -10,7 +10,11 @@ import { CONTROLLABLE_DEVICES, DEVICE_BINARY_SWITCHES, DEVICE_POWER_SOURCES, LAS
 import {
   createSerializedAsyncRunner, readRecordSettingStrict, writeFreshSetting,
 } from './deviceDetail/settingsWrite.ts';
+import { readDevicePowerSetup } from './devicePowerSetupSockets.ts';
+import { getSettingFresh } from './homey.ts';
+import { logSettingsError } from './logging.ts';
 import { state } from './state.ts';
+import { showToastError } from './toast.ts';
 
 const writeDeviceSetup = createSerializedAsyncRunner();
 
@@ -19,6 +23,24 @@ const isFreeSocket = ({ devices, meteringSockets }: DevicePowerSetupRead, id: st
   [...devices, ...meteringSockets].some((device) => device.id === id && device.usedBy === null)
 );
 
+/** Drops the assignments kept for devices Homey no longer has, for the sockets that are free. */
+const withoutMissingUsers = (
+  setup: DevicePowerSetupRead, current: DevicePowerSources, socketIds: readonly (string | null)[],
+): DevicePowerSources => {
+  const free = new Set(socketIds.filter((id) => isFreeSocket(setup, id)));
+  return Object.fromEntries(Object.entries(current).filter(([id, socketId]) => (
+    !free.has(socketId) || setup.devices.some((device) => device.id === id)
+  )));
+};
+
+const POWER_SOURCE_WRITE = {
+  key: DEVICE_POWER_SOURCES,
+  context: 'device setup',
+  logMessage: 'Failed to save device power source',
+  toastMessage: 'Could not save the power source.',
+  readFresh: readDevicePowerSources,
+};
+
 /**
  * Save a device's metering socket. An assignment kept for a device Homey no
  * longer has gives way to this one, so the device keeps the socket when the
@@ -26,29 +48,41 @@ const isFreeSocket = ({ devices, meteringSockets }: DevicePowerSetupRead, id: st
  */
 const persistPowerSource = (
   setup: DevicePowerSetupRead, entry: DevicePowerSetupEntry, source: string | null,
-) => {
-  const accepted = Object.fromEntries(setup.devices.flatMap((device) => (
+) => writeFreshSetting<DevicePowerSources>({
+  ...POWER_SOURCE_WRITE,
+  fallbackValue: Object.fromEntries(setup.devices.flatMap((device) => (
     device.configured ? [[device.id, device.sourceId]] : []
-  )));
-  return writeFreshSetting<DevicePowerSources>({
-    key: DEVICE_POWER_SOURCES,
-    context: 'device setup',
-    logMessage: 'Failed to save device power source',
-    toastMessage: 'Could not save the power source.',
-    fallbackValue: accepted,
-    readFresh: readDevicePowerSources,
-    mutate: (current) => {
-      const released = new Set([source, entry.id].filter((id) => isFreeSocket(setup, id)));
-      const previous = Object.entries(current).filter(([id, assignment]) => (
-        (id !== source || assignment !== null)
-        && (!released.has(assignment) || setup.devices.some((device) => device.id === id))
-      ));
-      const next = readDevicePowerSources({ ...Object.fromEntries(previous), [entry.id]: source });
-      if (!next) throw new Error('This device or socket is already used in another power source assignment.');
-      return next;
-    },
-  });
-};
+  ))),
+  mutate: (current) => {
+    const previous = Object.entries(withoutMissingUsers(setup, current, [source, entry.id]))
+      .filter(([id, assignment]) => id !== source || assignment !== null);
+    const next = readDevicePowerSources({ ...Object.fromEntries(previous), [entry.id]: source });
+    if (!next) throw new Error('This device or socket is already used in another power source assignment.');
+    return next;
+  },
+});
+
+/**
+ * A free socket the owner turns Managed on for stays managed: the assignment
+ * kept for a device Homey no longer has gives way, as it does when another
+ * device is given the socket.
+ */
+export const takeOverManagedSocket = (socketId: string): Promise<void> => writeDeviceSetup(async () => {
+  const setup = readDevicePowerSetup();
+  if (!isFreeSocket(setup, socketId)) return;
+  try {
+    const current = readDevicePowerSources(await getSettingFresh(DEVICE_POWER_SOURCES));
+    if (!current || !Object.values(current).includes(socketId)) return;
+    await writeFreshSetting<DevicePowerSources>({
+      ...POWER_SOURCE_WRITE,
+      fallbackValue: current,
+      mutate: (latest) => withoutMissingUsers(setup, latest, [socketId]),
+    });
+  } catch (error) {
+    await logSettingsError(POWER_SOURCE_WRITE.logMessage, error, POWER_SOURCE_WRITE.context);
+    await showToastError(error, POWER_SOURCE_WRITE.toastMessage);
+  }
+});
 
 const persistBinarySwitch = (
   entries: readonly DevicePowerSetupEntry[], entry: DevicePowerSetupEntry, switchId: string | null,
