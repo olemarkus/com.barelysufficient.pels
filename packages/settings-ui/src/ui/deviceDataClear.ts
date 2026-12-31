@@ -18,6 +18,20 @@ import { createRequestId } from './requestId.ts';
 const STORED_DEVICE_DATA_URI = `${SETTINGS_UI_DEVICES_PATH}?${DEVICE_DATA_QUERY_PARAM}=${DEVICE_DATA_QUERY_STORED}`;
 const POLL_INTERVAL_MS = 1000;
 const CLEAR_WAIT_MS = 60_000;
+const READ_WAIT_MS = 20_000;
+
+/** Undefined once the wait is over: Homey may never answer a call. */
+const within = async <T>(waitMs: number, work: Promise<T>): Promise<T | undefined> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), waitMs);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 const readStoredDeviceData = async (): Promise<StoredDeviceDataRead> => {
   const payload = await callApi<SettingsUiStoredDeviceDataPayload>('GET', STORED_DEVICE_DATA_URI);
@@ -26,7 +40,11 @@ const readStoredDeviceData = async (): Promise<StoredDeviceDataRead> => {
 };
 
 /** The devices PELS holds data for, those Homey no longer has included. */
-export const readStoredDevices = async (): Promise<StoredDevice[]> => (await readStoredDeviceData()).devices;
+export const readStoredDevices = async (): Promise<StoredDevice[]> => {
+  const read = await within(READ_WAIT_MS, readStoredDeviceData());
+  if (!read) throw new Error('Homey did not answer. Try again in a moment.');
+  return read.devices;
+};
 
 const formatDay = (atMs: number): string => new Intl.DateTimeFormat('en-GB', {
   day: 'numeric', month: 'long', timeZone: getHomeyTimezone() ?? undefined,
@@ -56,18 +74,9 @@ const waitForClear = async (requestId: string, deadline: number): Promise<Stored
 /** Resolves with the devices still held once the runtime has cleared everything it holds for these. */
 export const clearDeviceData = async (deviceIds: string[]): Promise<StoredDevice[]> => {
   const request: DeviceDataClearRequest = { id: createRequestId(), deviceIds };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // Ends the wait even when Homey never answers a call.
-  const timeout = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), CLEAR_WAIT_MS);
-  });
   const deadline = Date.now() + CLEAR_WAIT_MS;
-  try {
-    const cleared = setSetting(DEVICE_DATA_CLEAR_REQUEST, request).then(() => waitForClear(request.id, deadline));
-    const devices = await Promise.race([cleared, timeout]);
-    if (devices) return devices;
-  } finally {
-    clearTimeout(timer);
-  }
+  const cleared = setSetting(DEVICE_DATA_CLEAR_REQUEST, request).then(() => waitForClear(request.id, deadline));
+  const devices = await within(CLEAR_WAIT_MS, cleared);
+  if (devices) return devices;
   throw new Error('PELS has not confirmed the clearing yet. Reopen this page to check the device list.');
 };

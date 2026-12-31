@@ -200,6 +200,7 @@ export const priorityBatteryNote = document.getElementById('priority-battery-not
 export const electricityPricesSurface = document.querySelector('#electricity-prices-surface') as HTMLElement;
 export const priceAwareDevicesSurface = document.querySelector('#price-aware-devices-surface') as HTMLElement;
 export const advancedDeviceSelect = document.querySelector('#advanced-device-select') as MdFilledSelectElement;
+export const advancedDeviceLoadError = document.querySelector('#advanced-device-load-error') as HTMLElement;
 export const advancedDeviceClearButton = document.querySelector('#advanced-device-clear') as MdButtonElement;
 export const advancedDeviceClearMissingButton = document.querySelector(
   '#advanced-device-clear-missing',

@@ -2,6 +2,7 @@ import { createSelectOption } from './materialSelectOption.ts';
 import {
   advancedDeviceClearButton,
   advancedDeviceClearMissingButton,
+  advancedDeviceLoadError,
   advancedDeviceSelect,
   advancedApiDeviceSelect,
   advancedApiDeviceRefreshButton,
@@ -40,6 +41,7 @@ const renderDevicePlaceholder = (text: string) => {
 
 const renderStoredDevices = (devices: StoredDevice[]) => {
   storedDevices = devices;
+  advancedDeviceLoadError.hidden = true;
   const selected = devices.some(({ deviceId }) => deviceId === advancedDeviceSelect.value)
     ? advancedDeviceSelect.value : '';
   const options = devices
@@ -56,11 +58,17 @@ const renderStoredDevices = (devices: StoredDevice[]) => {
 /** Read from the runtime, which knows what it holds, each time the page opens. */
 const refreshStoredDevices = async (): Promise<void> => {
   if (!advancedDeviceSelect) return;
-  if (!storedDevices) renderDevicePlaceholder('Loading devices…');
+  if (!storedDevices) {
+    renderDevicePlaceholder('Loading devices…');
+    advancedDeviceLoadError.hidden = true;
+  }
   try {
     renderStoredDevices(await readStoredDevices());
   } catch (error) {
-    if (!storedDevices) renderDevicePlaceholder('Could not load devices. Reopen this page to try again.');
+    if (!storedDevices) {
+      renderDevicePlaceholder('Could not load devices');
+      advancedDeviceLoadError.hidden = false;
+    }
     throw error;
   }
 };
@@ -193,7 +201,8 @@ const requestClearMissingConfirmation = (deviceIds: string[]) => {
   if (!advancedDeviceClearMissingButton) return;
   missingToClear = deviceIds;
   advancedDeviceClearMissingButton.classList.add('confirming');
-  advancedDeviceClearMissingButton.textContent = `Tap again to clear ${deviceIds.length}`;
+  const noun = deviceIds.length === 1 ? 'device' : 'devices';
+  advancedDeviceClearMissingButton.textContent = `Tap again to clear ${deviceIds.length} ${noun}`;
   if (missingConfirmTimeout) clearTimeout(missingConfirmTimeout);
   missingConfirmTimeout = setTimeout(() => {
     resetClearMissingConfirmation();
@@ -251,6 +260,7 @@ const runClear = async (
 };
 
 const confirmClearMissing = async () => {
+  resetClearConfirmation();
   setClearButtonBusy(advancedDeviceClearMissingButton, true);
   try {
     renderStoredDevices(await readStoredDevices());
@@ -280,6 +290,7 @@ export const initAdvancedDeviceCleanupHandlers = (reload: () => Promise<void>) =
       return;
     }
     if (!advancedDeviceClearButton.classList.contains('confirming')) {
+      resetClearMissingConfirmation();
       requestClearConfirmation();
       return;
     }
