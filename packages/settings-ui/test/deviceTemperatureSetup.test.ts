@@ -96,4 +96,18 @@ describe('room temperature sensor field', () => {
     expect(write).toHaveBeenCalledWith(expect.objectContaining({ key: DEVICE_TEMPERATURE_SOURCES }));
     expect(await write.mock.results[0]?.value).toEqual({ relay: 'aqara' });
   });
+
+  it('drops a device Homey no longer has that ran on the device now getting a sensor', async () => {
+    const saved: object[] = [];
+    write.mockImplementation(async ({ mutate }: { mutate: (current: object) => object }) => {
+      saved.push(mutate({ gone: 'relay', other: 'netatmo' }));
+      return true;
+    });
+    renderDeviceTemperatureSetup('relay', () => setup(), async () => undefined);
+    const select = control<MdFilledSelect>();
+    select.value = 'aqara';
+    select.dispatchEvent(new Event('change'));
+    control('-save').click();
+    await vi.waitFor(() => expect(saved).toEqual([{ other: 'netatmo', relay: 'aqara' }]));
+  });
 });

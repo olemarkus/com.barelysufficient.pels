@@ -61,6 +61,11 @@ export function withTemperatureSource(
   return valid;
 }
 
+/** The saved map without the devices Homey no longer has that ran on `sensorId`: it gets a sensor of its own. */
+const withoutSensor = (current: DeviceTemperatureSources, sensorId: string): DeviceTemperatureSources => (
+  Object.fromEntries(Object.entries(current).filter(([, id]) => id !== sensorId))
+);
+
 function readHomeSensors(
   catalog: DevicePowerSetupRead['temperatureSensorsByHome'], homeId: string | null,
 ): readonly DeviceTemperatureSensor[] {
@@ -141,7 +146,10 @@ class TemperatureSourceForm {
         toastMessage: 'Could not save the room temperature sensor.',
         fallbackValue: {},
         readFresh: readDeviceTemperatureSources,
-        mutate: (current) => withTemperatureSource(current, deviceId, sensorId),
+        mutate: (current) => withTemperatureSource(
+          entry.temperatureSource?.usedAsSensor === false ? withoutSensor(current, deviceId) : current,
+          deviceId, sensorId,
+        ),
       });
       if (saved) await this.refresh();
       if (saved && this.deviceId === deviceId) this.draft = undefined;

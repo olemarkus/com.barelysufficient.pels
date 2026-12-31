@@ -421,7 +421,7 @@ class DevicePowerSetupForm {
     this.render();
     try {
       const draft = { ...acceptedDraft(entry), lastResort: false, maximum: '' };
-      if (await persistDeviceSetup(readDevicePowerSetup().devices, entry, draft)) {
+      if (await persistDeviceSetup(readDevicePowerSetup(), entry, draft)) {
         await applyManagedOptInLimit(entry.id, () => {}, () => true);
       }
       this.clearDraft();
@@ -457,7 +457,7 @@ class DevicePowerSetupForm {
     const maximum = !current.source && current.lastResort ? Number(current.maximum) : undefined;
     const submitted = { ...current, lastResort: maximum !== undefined, maximum: maximum?.toString() ?? '' };
     // The Power-limit switch turned off turns that setting off too; other forms leave it alone.
-    const saved = await persistDeviceSetup(readDevicePowerSetup().devices, entry, submitted)
+    const saved = await persistDeviceSetup(readDevicePowerSetup(), entry, submitted)
       && (!this.powerLimitSwitch || submitted.lastResort || state.controllableMap[entry.id] !== true
         || await persistPowerLimitControl(entry.id, false));
     if (saved) {

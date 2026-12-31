@@ -1,4 +1,4 @@
-import type { DevicePowerSetupEntry } from '../../../contracts/src/settingsUi/devices.ts';
+import type { DevicePowerSetupEntry, DevicePowerSetupRead } from '../../../contracts/src/settingsUi/devices.ts';
 import { readDevicePowerSources, type DevicePowerSources }
   from '../../../shared-domain/src/settings/devicePowerSources.ts';
 import { readDeviceBinarySwitches, type DeviceBinarySwitches }
@@ -14,10 +14,20 @@ import { state } from './state.ts';
 
 const writeDeviceSetup = createSerializedAsyncRunner();
 
+/** A socket no device Homey lists is measured by. One Homey no longer has may still name it in the saved map. */
+const isFreeSocket = ({ devices, meteringSockets }: DevicePowerSetupRead, id: string | null): boolean => (
+  [...devices, ...meteringSockets].some((device) => device.id === id && device.usedBy === null)
+);
+
+/**
+ * Save a device's metering socket. An assignment kept for a device Homey no
+ * longer has gives way to this one, so the device keeps the socket when the
+ * other returns.
+ */
 const persistPowerSource = (
-  entries: readonly DevicePowerSetupEntry[], entry: DevicePowerSetupEntry, source: string | null,
+  setup: DevicePowerSetupRead, entry: DevicePowerSetupEntry, source: string | null,
 ) => {
-  const accepted = Object.fromEntries(entries.flatMap((device) => (
+  const accepted = Object.fromEntries(setup.devices.flatMap((device) => (
     device.configured ? [[device.id, device.sourceId]] : []
   )));
   return writeFreshSetting<DevicePowerSources>({
@@ -28,7 +38,11 @@ const persistPowerSource = (
     fallbackValue: accepted,
     readFresh: readDevicePowerSources,
     mutate: (current) => {
-      const previous = Object.entries(current).filter(([id, assignment]) => id !== source || assignment !== null);
+      const released = new Set([source, entry.id].filter((id) => isFreeSocket(setup, id)));
+      const previous = Object.entries(current).filter(([id, assignment]) => (
+        (id !== source || assignment !== null)
+        && (!released.has(assignment) || setup.devices.some((device) => device.id === id))
+      ));
       const next = readDevicePowerSources({ ...Object.fromEntries(previous), [entry.id]: source });
       if (!next) throw new Error('This device or socket is already used in another power source assignment.');
       return next;
@@ -77,23 +91,23 @@ const persistLastResort = (
 export type SetupDraft = { source: string; switchId: string; lastResort: boolean; maximum: string };
 
 async function persistPhysicalControls(
-  entries: readonly DevicePowerSetupEntry[], entry: DevicePowerSetupEntry, draft: SetupDraft,
+  setup: DevicePowerSetupRead, entry: DevicePowerSetupEntry, draft: SetupDraft,
 ): Promise<boolean> {
   const { source, switchId } = draft;
-  if ((entry.binarySwitchId ?? '') !== switchId && !await persistBinarySwitch(entries, entry, switchId || null)) {
+  if ((entry.binarySwitchId ?? '') !== switchId && !await persistBinarySwitch(setup.devices, entry, switchId || null)) {
     return false;
   }
   const changedSource = !entry.configured || (entry.sourceId ?? '') !== source;
-  return !changedSource || Boolean(await persistPowerSource(entries, entry, source || null));
+  return !changedSource || Boolean(await persistPowerSource(setup, entry, source || null));
 }
 
 export const persistDeviceSetup = (
-  entries: readonly DevicePowerSetupEntry[], entry: DevicePowerSetupEntry, draft: SetupDraft,
+  setup: DevicePowerSetupRead, entry: DevicePowerSetupEntry, draft: SetupDraft,
 ) => writeDeviceSetup(async () => {
   const { source, lastResort, maximum } = draft;
-  if (!await persistPhysicalControls(entries, entry, draft)) return false;
+  if (!await persistPhysicalControls(setup, entry, draft)) return false;
   const maximumW = !source && lastResort ? Number(maximum) : undefined;
-  return entry.lastResortMaximumW === maximumW || Boolean(await persistLastResort(entries, entry, maximumW));
+  return entry.lastResortMaximumW === maximumW || Boolean(await persistLastResort(setup.devices, entry, maximumW));
 });
 
 /** Save a device's Power-limit control, as its device page's last-resort switch does. */
