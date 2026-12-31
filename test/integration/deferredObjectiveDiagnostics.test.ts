@@ -3878,12 +3878,17 @@ describe('buildDeferredObjectiveDiagnostics — planning at the forecast room', 
     devices?: ObjectivePlanDeviceFixture[];
     rescue?: Record<string, string>;
     deviceHourlyEnergy?: TaskEvaluationFixture['deviceHourlyEnergy'];
+    heaterTask?: boolean;
   }) => buildDeferredObjectiveDiagnostics({
     ...(params.deviceHourlyEnergy ? { deviceHourlyEnergy: params.deviceHourlyEnergy } : {}),
     devices: params.devices ?? [charger()],
-    settings: objectiveRosterFor(buildSettings({
-      deadlineLocalTime: '23:00', targetPercent: 80, ...(params.rescue ? { rescue: params.rescue } : {}),
-    })),
+    settings: objectiveRosterFor({ objectivesByDeviceId: {
+      ...buildSettings({
+        deadlineLocalTime: '23:00', targetPercent: 80, ...(params.rescue ? { rescue: params.rescue } : {}),
+      }).objectivesByDeviceId,
+      ...(params.heaterTask
+        ? { 'heater-low': buildTemperatureSettings({ deadlineLocalTime: '23:00' }).objectivesByDeviceId['heater-1'] } : {}),
+    } }),
     powerTracker: buildPowerTracker({ objectiveProfiles: { 'ev-1': {
       ...buildPowerTracker().objectiveProfiles!['ev-1']!,
       kwhPerUnit: { sampleCount: 4, mean: 0.75, m2: 0, min: 0.75, max: 0.75, confidence: 'medium', lastUpdatedMs: NOW_MS },
@@ -3892,7 +3897,7 @@ describe('buildDeferredObjectiveDiagnostics — planning at the forecast room', 
       'houseLoadKWh' in params ? params.houseLoadKWh : Array.from({ length: 24 }, () => 2.5),
     ),
     powerLimits: powerLimits({ enabled: false, limitKw: 10, marginKw: 0.2 }, 17.25),
-  }).find((diagnostic) => diagnostic.deviceId === 'ev-1');
+  }, params.heaterTask ? { kind: 'preview', candidateDeviceId: 'ev-1' } : undefined).find((diagnostic) => diagnostic.deviceId === 'ev-1');
   const bookedSteps = (diagnostic: ReturnType<typeof run>) => (readDiagnosticPlan(diagnostic)?.plannedBuckets ?? [])
     .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
     .map((bucket) => [new Date(bucket.startMs).getUTCHours(), bucket.availableStepId]);
@@ -3934,6 +3939,25 @@ describe('buildDeferredObjectiveDiagnostics — planning at the forecast room', 
     }));
     expect(booked).toEqual(expect.arrayContaining([[20, '12a'], [21, '16a']]));
     expect(booked.filter(([hour]) => hour !== 20).every(([, step]) => step === '16a')).toBe(true);
+  });
+
+  it('leaves a device above its maximum step while its own task has no plan', () => {
+    // Nothing is learned of the heater's rate, so its task runs on free power:
+    // 13.89 kW less 6.5 kW leaves 10 A, although it has never used more than 0.5 kW.
+    const booked = bookedSteps(run({
+      devices: [charger({ priority: 2 }), buildTemperatureDevice({
+        id: 'heater-low', currentTemperature: 40, expectedPowerKw: 6.5, priority: 1,
+        steppedLoadProfile: { steps: [{ id: 'off', planningPowerW: 0 }, { id: 'on', planningPowerW: 6500 }] },
+      })],
+      heaterTask: true,
+      deviceHourlyEnergy: { read: (id) => (id === 'heater-low'
+        ? {
+          kind: 'learned_hours', hourAt: () => ({ meanKWh: 0.25, observedHours: 14 }), highestKWhAt: () => 0.5,
+          measuredHoursAt: () => [], meteredDays: [],
+        } : { kind: 'insufficient_history' }) },
+    }));
+    expect(booked.length).toBeGreaterThan(0);
+    expect(booked.every(([, step]) => step === '10a')).toBe(true);
   });
 });
 

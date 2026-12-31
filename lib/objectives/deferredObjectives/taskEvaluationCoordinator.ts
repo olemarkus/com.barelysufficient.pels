@@ -179,7 +179,8 @@ export function buildDeferredObjectiveTaskResults(
   const reserveForLowerTasks = (task: CoordinatedDeferredObjective, report: TaskEvaluationReport) => {
     const claims = resolveDeviceClaims(report, task, readers, snapshot, reservationEndMs, serveLiveRelease);
     reservations.push(...claims.reservations);
-    if (claims.loadAccountedFor) knownLoadHigherDeviceIds.add(task.deviceId);
+    if (claims.unbookedLoad === 'none') knownLoadHigherDeviceIds.add(task.deviceId);
+    if (claims.unbookedLoad === 'maximum') reserves.holdMaximum(task.deviceId);
     if (claims.reservations.length > 0 && isFreshTaskEvaluation(report.diagnostic.evaluation)) {
       higherTaskBootstrapped = true;
     }
