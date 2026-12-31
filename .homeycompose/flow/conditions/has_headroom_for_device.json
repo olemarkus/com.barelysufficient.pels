@@ -24,6 +24,6 @@
     }
   ],
   "hint": {
-    "en": "Checks whether your home has room for the device to use this much power."
+    "en": "Checks for the requested power. PELS waits about 60 seconds after limiting the device and asks for more room after a failed restart."
   }
 }

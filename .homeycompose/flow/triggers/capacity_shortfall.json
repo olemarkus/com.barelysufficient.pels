@@ -7,7 +7,7 @@
   },
   "args": [],
   "hint": {
-    "en": "Fires when PELS has no more devices to limit, so manual action is needed. The [[home]] tag names the affected area."
+    "en": "Fires when PELS expects a peak demand target breach and has no more devices to limit, so manual action is needed. The [[home]] tag names the affected area."
   },
   "tokens": [
     {
