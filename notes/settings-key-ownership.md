@@ -704,8 +704,8 @@ The operation runs for two reasons, through the same call:
   table `device_presence` holds each device's last name and how long PELS has
   seen it missing; a device that returns has that time removed. A Homey can
   start with its clock weeks behind and have it corrected minutes later, so the
-  time is counted on the process's own clock, saved once an hour and at
-  shutdown, and never taken from two dates. Time PELS is not running does not
+  time is counted on the process's own clock, saved once an hour and on a clean
+  stop, and never taken from two dates. Time PELS is not running does not
   count. Once a device is due, the hourly count asks for a new full list, and
   that list clears it. The day shown in settings is worked out from the time
   counted.

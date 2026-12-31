@@ -186,6 +186,22 @@ describe('how long stored device data is kept for a device missing from Homey', 
     expect([...held]).toEqual([]);
   });
 
+  it('starts at nothing for a device that was back while the store could not be read', async () => {
+    const { holder, held } = heldIn('settings', 'tank');
+    let data = start(holder);
+    await listAt(data, START_MS, WITHOUT_TANK);
+    await vi.advanceTimersByTimeAsync(20 * DAY_MS);
+    data.detach(settings);
+
+    data = start(holder);
+    vi.spyOn(database, 'transaction').mockImplementationOnce(() => { throw new Error('disk I/O error'); });
+    await listAt(data, Date.now(), WITH_TANK);
+    await listAt(data, Date.now() + DAY_MS, WITHOUT_TANK);
+    expect(sinceOf(data)).toEqual({ state: 'missing', sinceMs: Date.now() });
+    await listAt(data, Date.now() + MISSING_DEVICE_RETENTION_MS - 1, WITHOUT_TANK);
+    expect([...held]).toEqual(['tank']);
+  });
+
   it('asks Homey for a new list once a device is due, and clears on that list alone', async () => {
     const { holder, held } = heldIn('settings', 'tank', 'floor');
     const data = start(holder);

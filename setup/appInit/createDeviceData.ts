@@ -7,5 +7,5 @@ export const createDeviceDataForApp = (
   ...owners: Parameters<typeof createDeviceDataHolders> extends [unknown, ...infer Rest] ? Rest : never
 ): DeviceData => new DeviceData(
   app.homey.settings, app.timers, () => app.getUserdataDatabase(), createDeviceDataHolders(app, ...owners),
-  () => app.refreshTargetDevicesSnapshot(),
+  () => app.refreshTargetDevicesSnapshot({ fast: true, emitFlowBackedRefresh: false, recordHomeyEnergySample: false }),
 );

@@ -78,7 +78,7 @@ export class DevicePresence {
       return {
         deviceId,
         ...(name === undefined ? {} : { name }),
-        presence: this.presenceOf(deviceId, missingForMs === undefined ? undefined : nowMs - missingForMs),
+        presence: this.presenceOf(deviceId, missingForMs === undefined ? undefined : Math.round(nowMs - missingForMs)),
       };
     });
   }
@@ -103,17 +103,23 @@ export class DevicePresence {
     return { ...named, missingForMs: 0 };
   }
 
-  /** The records, with the time since the last count added to each device this run's last list lacks. */
+  /**
+   * The records as this run's last list has them: the time since the last count
+   * added to each device it lacks, and no time left on one it has. The latter
+   * matters when the store could not be read as that list was observed.
+   */
   private count(): PresenceRecords | null {
     const nowMs = performance.now();
     const elapsedMs = nowMs - this.countedAtMs;
     this.countedAtMs = nowMs;
     const records = this.loadRecords();
     if (records === null) return null;
-    this.records = new Map([...records].map(([deviceId, record]) => [
-      deviceId, record.missingForMs === undefined || !this.isMissing(deviceId)
-        ? record : { ...record, missingForMs: record.missingForMs + elapsedMs },
-    ]));
+    if (this.lastList === undefined) return records;
+    this.records = new Map([...records].map(([deviceId, record]) => {
+      const { missingForMs, ...named } = record;
+      if (missingForMs === undefined) return [deviceId, record];
+      return [deviceId, this.isMissing(deviceId) ? { ...named, missingForMs: missingForMs + elapsedMs } : named];
+    }));
     return this.records;
   }
 
