@@ -213,11 +213,12 @@ itself: it takes the configured relays from DeviceControlSettings
 owner still holds, and it waits while that owner has accepted no read yet.
 
 The four device setup maps (`device_power_sources`, `last_resort_devices`,
-`device_binary_switches`, `device_temperature_sources`) are also pruned by DeviceControlSettings: an entry
-keyed by a device missing from Homey's full device list is removed, so a
-deleted or re-paired device stops reserving its metering socket. An entry whose
-socket is missing stays, so its device keeps showing the saved choice as
-unavailable.
+`device_binary_switches`, `device_temperature_sources`) keep the entry of a
+device missing from Homey's full device list, as every per-device key does (see
+"Clearing a device's data"). Its metering socket is free at once: DeviceControlSettings
+does not count the missing device as the socket's user, and saving the socket
+for another device drops the kept entry. An entry whose socket is missing stays,
+so its device keeps showing the saved choice as unavailable.
 
 `capacity_priorities` belongs to `packages/shared-domain/src/settings/modePriorities.ts`.
 Its reader rejects an invalid catalog and retains the last good preferences.
@@ -678,8 +679,34 @@ resolves on the charger, its confirmation or its match, and otherwise for the
 charger, for any car PELS has not identified. A guest car confirmed as the
 standing car saves to the standing car's entry. A malformed entry is withheld
 and dropped at the next write; a listed key that reads as malformed or throws is
-never overwritten. Entries of cars and chargers Homey no longer lists are
-pruned.
+never overwritten.
+
+## Clearing a device's data
+
+`lib/deviceData/` clears everything PELS holds for a device in one operation.
+Each owner of per-device data offers a `DeviceDataHolder` (`lib/ports/deviceDataHolder.ts`):
+the ids it holds, and how it forgets some of them, from memory and from its
+store. A plain map with no copy in memory uses the generic holder in
+`lib/utils/settingsHolder.ts`. The holders are the only list of per-device
+keys and tables; **a new per-device key or table gets a holder**, and the
+settings page never writes these keys to clear them.
+
+The operation runs for two reasons, through the same call:
+
+- 30 days after a device left Homey's full device list. Only a list that proves
+  the device is gone counts, never one with a rejected payload or built from
+  Insights. The userdata table `device_presence` holds each device's last name
+  and when it went missing; a device that returns has the time removed.
+- When the owner asks. The page writes `device_data_clear_request`
+  (`{ id, deviceIds }`, `packages/shared-domain/src/settings/deviceDataClear.ts`);
+  the runtime takes and unsets it, and a request left from an earlier run is
+  never carried out. The page reads the devices held and the outcome from
+  `/ui_devices?deviceData=stored`.
+
+A map that is malformed or cannot be read is left as it is and reported as not
+cleared. A missing device is then tried again at a later full list. Live control
+state, activity history and Flow scan caches are not cleared: they end by
+themselves.
 
 ## Charging phases
 
