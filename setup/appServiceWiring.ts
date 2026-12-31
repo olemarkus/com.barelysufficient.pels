@@ -72,7 +72,7 @@ import {
   ExternalOffHoldDetection, invalidateOwningHomeRebuildSuppression, syncOwningHomeLivePlanState,
   syncExternalOffHoldForObservation, observeOwningHomeDeviceEvidence, canDeviceChangeOwningHomeActionableLoad,
 } from './appObservedControlStateRuntime';
-export { createHomeRuntimeRegistryForApp };
+export { createHomeRuntimeRegistryForApp, type HomeRuntimeRegistry };
 
 type HomeMembershipService = HomeMembershipWiring['service'];
 
@@ -103,7 +103,6 @@ const usesProductionStartupOrder = (): boolean => (
 // home's plan runtime hydrates from, and what was learned about cars and
 // chargers, beside the other userdata stores.
 export { buildHomeRuntimeReadPort, createEvLearningStoresForApp, createLastControlledStoreForApp };
-export type { HomeRuntimeRegistry };
 export { createAlertsTimeline, createDeviceDataForApp } from './appInit';
 
 /** Detaches the membership recompute triggers: refresh subscription + zone-tree-commit callback. */
