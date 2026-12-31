@@ -1,7 +1,7 @@
 import { refreshMonthlyCapacityLimits } from './norwayMonthlyCapacityActions.ts';
 import { refreshActivityHistory } from './activityHistory.ts';
 import { ALERTS_PAGE, refreshAlerts } from './alerts.ts';
-import { refreshAdvancedDeviceLogger } from './advanced.ts';
+import { refreshAdvancedDevices } from './advanced.ts';
 import { refreshSupportReport } from './supportReport.ts';
 import { refreshDeviceSupportPicker } from './deviceSupportPicker.ts';
 import { currentSetupJourney, type SetupJourneyStep } from './setupJourneyState.ts';
@@ -93,8 +93,9 @@ const refreshHomeSettingsPanel = (tabId: string): void => {
 
 // Panels whose activation is one logged refresh. Weather refreshes the insight
 // picker's validity lines (a no-op while its flag is off); the web app page
-// fills in this Homey's link; Advanced loads its Homey device picker, a full
-// device list no other page needs, on the first visit instead of every boot.
+// fills in this Homey's link; Advanced loads its two device pickers, which no
+// other page needs: Homey's full list on the first visit, and the devices PELS
+// holds data for on every visit.
 const SINGLE_REFRESH_PANELS: Record<string, { refresh: () => Promise<void>; failure: string }> = {
   activity: { refresh: refreshActivityHistory, failure: 'Failed to refresh activity history' },
   // A conflict or smart task row leads to its device only while it is listed.
@@ -105,7 +106,7 @@ const SINGLE_REFRESH_PANELS: Record<string, { refresh: () => Promise<void>; fail
     },
     failure: 'Failed to refresh alerts',
   },
-  advanced: { refresh: refreshAdvancedDeviceLogger, failure: 'Failed to load Homey devices' },
+  advanced: { refresh: refreshAdvancedDevices, failure: 'Failed to load the Advanced device lists' },
   'report-problem': { refresh: refreshSupportReport, failure: 'Failed to load report form' },
   'device-support': { refresh: refreshDeviceSupportPicker, failure: 'Failed to load Homey devices' },
   deadlines: { refresh: refreshDeadlinesList, failure: 'Failed to load deadlines list' },

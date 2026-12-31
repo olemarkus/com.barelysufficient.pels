@@ -8,6 +8,7 @@ import {
 } from '../../../shared-domain/src/settings/devicePowerHistoryImport.ts';
 import { setupControl } from './devicePowerSetupMarkup.ts';
 import { getSettingFresh, setSetting, sleep } from './homey.ts';
+import { createRequestId } from './requestId.ts';
 
 type ImportSource = Pick<DevicePowerHistoryImportRequest, 'deviceId' | 'sourceDeviceId'>;
 type ImportButton = HTMLElement & { disabled: boolean };
@@ -22,16 +23,6 @@ const OUTCOME_TEXT: Record<DevicePowerHistoryImportOutcome, string> = {
   save_failed: 'PELS couldn’t save the imported running power. Try again.',
 };
 const UNCONFIRMED_IMPORT = 'PELS couldn’t confirm the import. Refresh devices to check the running power.';
-
-function requestId(): string {
-  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
-  const octets = Array.from(crypto.getRandomValues(new Uint8Array(16)), (octet, index) => {
-    if (index === 6) return (octet & 0x0f) | 0x40;
-    return index === 8 ? (octet & 0x3f) | 0x80 : octet;
-  });
-  const hex = octets.map((octet) => octet.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
 
 async function waitForImport(
   request: DevicePowerHistoryImportRequest,
@@ -53,7 +44,7 @@ async function importHistory(source: ImportSource): Promise<DevicePowerHistoryIm
     timer = window.setTimeout(() => resolve(undefined), IMPORT_WAIT_MS);
   });
   try {
-    return await Promise.race([waitForImport({ kind: 'request', id: requestId(), ...source }), timeout]);
+    return await Promise.race([waitForImport({ kind: 'request', id: createRequestId(), ...source }), timeout]);
   } catch {
     return undefined;
   } finally {

@@ -201,8 +201,8 @@ export const electricityPricesSurface = document.querySelector('#electricity-pri
 export const priceAwareDevicesSurface = document.querySelector('#price-aware-devices-surface') as HTMLElement;
 export const advancedDeviceSelect = document.querySelector('#advanced-device-select') as MdFilledSelectElement;
 export const advancedDeviceClearButton = document.querySelector('#advanced-device-clear') as MdButtonElement;
-export const advancedDeviceClearUnknownButton = document.querySelector(
-  '#advanced-device-clear-unknown',
+export const advancedDeviceClearMissingButton = document.querySelector(
+  '#advanced-device-clear-missing',
 ) as MdButtonElement;
 export const advancedApiDeviceSelect = document.querySelector('#advanced-api-device-select') as MdFilledSelectElement;
 export const advancedApiDeviceRefreshButton = document.querySelector(

@@ -6,6 +6,7 @@ import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.t
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 import { getHomeScope, subscribeToHomeScope } from './homeScope.ts';
 import { getApiReadModel, invalidateApiCache, setSetting } from './homey.ts';
+import { createRequestId } from './requestId.ts';
 
 let busy = false;
 let generation = 0;
@@ -68,23 +69,12 @@ const poll = async (requestId: string, run: number): Promise<void> => {
   }
 };
 
-const recoveryRequestId = (): string => {
-  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
-  const octets = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte, index) => {
-    if (index === 6) return ((byte & 0x0f) | 0x40).toString(16);
-    const value = index === 8 ? (byte & 0x3f) | 0x80 : byte;
-    return value.toString(16).padStart(2, '0');
-  });
-  return [octets.slice(0, 4), octets.slice(4, 6), octets.slice(6, 8), octets.slice(8, 10), octets.slice(10)]
-    .map((group) => group.join('')).join('-');
-};
-
 export const recoverPowerHistory = async (): Promise<void> => {
   if (!onMain() || busy || latestRead.state === 'running') return;
   const run = ++generation;
   busy = true; statusText = 'Requesting hourly history recovery…'; paint();
   try {
-    const id = recoveryRequestId();
+    const id = createRequestId();
     await setSetting(POWER_HISTORY_RECOVERY_REQUEST, { id });
     await poll(id, run);
   } catch {

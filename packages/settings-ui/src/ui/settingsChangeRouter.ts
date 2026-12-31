@@ -116,6 +116,8 @@ import {
   refreshRecommendationSurfaces,
   SETUP_RECOMMENDATION_DISMISSALS,
 } from './recommendations.ts';
+import { EV_SMART_TASK_SETTINGS } from '../../../shared-domain/src/settings/evSmartTaskSettings.ts';
+import { loadEvSmartTaskSettings } from './deviceDetail/evSmartTaskSettings.ts';
 import { loadDeviceControlProfiles } from './deviceControlProfiles.ts';
 import { reloadSetupIntentIfChanged } from './setupIntent.ts';
 import { reloadSetupMessageIfChanged } from './setupMessage.ts';
@@ -602,6 +604,7 @@ const DEVICE_SETTING_RELOADERS: Readonly<Record<string, { load: () => Promise<vo
     load: () => loadEvChargingSessionSmoothingSettings().then(refreshModeAndDeviceControls),
     failure: 'Failed to load charging session settings',
   },
+  [EV_SMART_TASK_SETTINGS]: { load: loadEvSmartTaskSettings, failure: 'Failed to load car Smart task settings' },
   [EV_CHARGE_TARGET_SETTINGS]: { load: loadEvChargeTargetSettings, failure: 'Failed to load charge target settings' },
   [EV_CAR_CURRENT_LIMITS]: {
     load: () => loadEvCarCurrentLimits().then(refreshModeAndDeviceControls),
@@ -620,10 +623,7 @@ const DEVICE_SETTING_RELOADERS: Readonly<Record<string, { load: () => Promise<vo
     load: () => loadDeviceControlProfiles().then(refreshRecommendationSurfaces),
     failure: 'Failed to load device control profiles',
   },
-  [DEVICE_TARGET_POWER_CONFIGS]: {
-    load: loadDeviceControlProfiles,
-    failure: 'Failed to load device control profiles',
-  },
+  [DEVICE_TARGET_POWER_CONFIGS]: { load: loadDeviceControlProfiles, failure: 'Failed to load device control profiles' },
   [DEVICE_POWER_CONTROL_MODES]: {
     load: () => loadDeviceControlProfiles().then(refreshRecommendationSurfaces),
     failure: 'Failed to load device control choices',

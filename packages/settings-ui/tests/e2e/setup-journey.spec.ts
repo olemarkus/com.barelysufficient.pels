@@ -1001,7 +1001,8 @@ test('a Homey without devices says so instead of offering support or warning abo
   for (const url of ['/?page=settings/devices', '/?page=settings/devices&setup=devices', '/?page=settings/devices&setup=goals']) {
     await page.goto(url);
     await expect(page.locator('#no-homey-devices')).toHaveText(
-      'Homey has no devices yet. Add devices in Homey, and they show up here.',
+      'Homey lists no devices for PELS. Add devices in Homey. '
+      + 'If your Homey lets you choose which devices an app can use, allow them for PELS.',
     );
     await expect(page.locator('#missing-device-card')).toBeHidden();
     await expect(page.locator('#empty-state')).toBeHidden();

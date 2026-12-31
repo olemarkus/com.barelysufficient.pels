@@ -2156,7 +2156,15 @@
       power: buildPowerPayload(),
       prices: buildPricesPayload(),
     }),
-    'GET /ui_devices': (_body, query) => scopedDevicesHandler(query, {
+    'GET /ui_devices': (_body, query) => (query?.deviceData === 'stored' ? {
+      // The devices PELS holds data for; a clear asked for has been carried out.
+      storedDeviceData: {
+        devices: settings.ui_stored_devices ?? (settings.target_devices_snapshot || [])
+          .map(({ id, name }) => ({ deviceId: id, name, presence: { state: 'listed' } })),
+        clear: settings.device_data_clear_request
+          ? { state: 'done', requestId: settings.device_data_clear_request.id } : { state: 'idle' },
+      },
+    } : scopedDevicesHandler(query, {
       // The Main home's schedules ride this payload, as in production. None by
       // default; a spec that needs some serves its own (`schedules.spec.ts`).
       schedules: settings.ui_devices_schedules ?? { ok: true, data: {
@@ -2181,7 +2189,7 @@
       // true by default; a spec seeds false for the home that has panels but
       // whose whole-home net never goes negative.
       surplusPoolReachable: settings.ui_devices_surplus_pool_reachable ?? true,
-    }),
+    })),
     'GET /ui_plan': (_body, query) => scopedPlanHandler(query, {
       plan: buildPlanPayload(),
     }),

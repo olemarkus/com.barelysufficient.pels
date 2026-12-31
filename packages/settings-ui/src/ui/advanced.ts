@@ -1,26 +1,18 @@
 import { createSelectOption } from './materialSelectOption.ts';
 import {
   advancedDeviceClearButton,
-  advancedDeviceClearUnknownButton,
+  advancedDeviceClearMissingButton,
   advancedDeviceSelect,
   advancedApiDeviceSelect,
   advancedApiDeviceRefreshButton,
   advancedApiDeviceLogButton,
 } from './dom.ts';
 import { callApi } from './homey.ts';
-import { renderDevices } from './devices.ts';
-import { renderPriorities } from './modes.ts';
-import { renderPriceConfigDevices } from './priceConfig.ts';
 import { showToast, showToastError } from './toast.ts';
 import { logSettingsError } from './logging.ts';
-import { state } from './state.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
-import {
-  clearDeviceSettings,
-  clearMultipleDeviceSettings,
-  resolveDeviceOptionsFromSettings,
-  resolveUnknownDeviceIdsFromSettings,
-} from './advancedDeviceDataPurge.ts';
+import type { StoredDevice } from '../../../contracts/src/storedDeviceData.ts';
+import { clearDeviceData, readStoredDevices, storedDeviceLabel } from './deviceDataClear.ts';
 
 type HomeyApiDevice = {
   id: string;
@@ -30,54 +22,40 @@ type HomeyApiDevice = {
 
 export { createSelectOption } from './materialSelectOption.ts';
 
-let lastAdvancedDeviceOptionsSignature: string | null = null;
+let storedDevices: StoredDevice[] = [];
+let clearing = false;
 
-const renderAdvancedDeviceOptions = () => {
-  if (!advancedDeviceSelect) return;
-  const devices = resolveDeviceOptionsFromSettings();
-  const unknownIds = resolveUnknownDeviceIdsFromSettings();
-  // `devices-updated` fires on every power/state tick, but the device *set*
-  // rarely changes. Rebuilding the <md-select> options on every tick closes the
-  // menu mid-selection and resets the user's choice, so skip when unchanged.
-  // Capture the RAW `device.name` (not the trimmed `formatDisplayDeviceName`
-  // label): the transform is pure, so the raw value is the true cache key and a
-  // genuine rename still busts the memo. Sort by id so the signature tracks the
-  // device *set*, not the settings-map key order — a pure reorder must not bust
-  // the memo and close an open menu (the render already sorts by name).
-  const signature = JSON.stringify({
-    devices: devices
-      .map((device) => ({ id: device.id, name: device.name }))
-      .sort((left, right) => left.id.localeCompare(right.id))
-      .map(({ id, name }) => [id, name]),
-    unknown: [...unknownIds].sort(),
-  });
-  if (signature === lastAdvancedDeviceOptionsSignature) return;
-  lastAdvancedDeviceOptionsSignature = signature;
-  advancedDeviceSelect.replaceChildren(
-    createSelectOption('', devices.length ? 'Select a device' : 'No devices in settings', true),
-  );
-  advancedDeviceSelect.disabled = devices.length === 0;
-  advancedDeviceSelect.value = '';
-  if (advancedDeviceClearButton) {
-    advancedDeviceClearButton.disabled = devices.length === 0;
-  }
-  if (advancedDeviceClearUnknownButton) {
-    updateUnknownDevicesButton(unknownIds);
-  }
+const missingDevices = (): StoredDevice[] => storedDevices.filter(({ presence }) => presence.state === 'missing');
 
-  devices
-    .slice()
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .forEach((device) => {
-      advancedDeviceSelect.appendChild(createSelectOption(device.id, formatDisplayDeviceName(device.name)));
-    });
+const renderStoredDevices = (devices: StoredDevice[]) => {
+  storedDevices = devices;
+  if (advancedDeviceSelect) {
+    const selected = devices.some(({ deviceId }) => deviceId === advancedDeviceSelect.value)
+      ? advancedDeviceSelect.value : '';
+    const options = devices
+      .map((device) => ({ id: device.deviceId, label: storedDeviceLabel(device) }))
+      .sort((left, right) => left.label.localeCompare(right.label));
+    advancedDeviceSelect.replaceChildren(
+      createSelectOption('', devices.length ? 'Select a device' : 'No device data stored', selected === ''),
+      ...options.map(({ id, label }) => createSelectOption(id, label, id === selected)),
+    );
+    advancedDeviceSelect.value = selected;
+  }
+  renderClearControls();
 };
 
-const refreshUiAfterDeviceCleanup = () => {
-  renderDevices(state.latestDevices);
-  renderPriorities(state.latestDevices);
-  renderPriceConfigDevices();
-  renderAdvancedDeviceOptions();
+/** Read from the runtime, which knows what it holds, each time the page opens and after a clear. */
+const refreshStoredDevices = async (): Promise<void> => {
+  if (!advancedDeviceSelect) return;
+  try {
+    renderStoredDevices(await readStoredDevices());
+  } catch (error) {
+    if (storedDevices.length === 0) {
+      advancedDeviceSelect.replaceChildren(createSelectOption('', 'Could not load devices', true));
+      renderClearControls();
+    }
+    throw error;
+  }
 };
 
 const resolveApiDeviceLabel = (device: HomeyApiDevice) => {
@@ -107,23 +85,22 @@ const renderApiDeviceOptions = (devices: HomeyApiDevice[]) => {
     });
 };
 
-const setClearButtonBusy = (busy: boolean) => {
-  if (!advancedDeviceClearButton) return;
-  advancedDeviceClearButton.disabled = busy;
-  advancedDeviceClearButton.classList.toggle('is-busy', busy);
-  advancedDeviceClearButton.textContent = busy ? 'Clearing...' : 'Clear device data';
-};
-
-const getUnknownButtonLabel = (count: number) => (
-  count > 0 ? `Clear unknown devices (${count})` : 'Clear unknown devices'
+const getMissingButtonLabel = (count: number) => (
+  count > 0 ? `Clear devices not in Homey (${count})` : 'Clear devices not in Homey'
 );
 
-const setClearUnknownButtonBusy = (busy: boolean) => {
-  if (!advancedDeviceClearUnknownButton) return;
-  const count = resolveUnknownDeviceIdsFromSettings().length;
-  advancedDeviceClearUnknownButton.disabled = busy || count === 0;
-  advancedDeviceClearUnknownButton.classList.toggle('is-busy', busy);
-  advancedDeviceClearUnknownButton.textContent = busy ? 'Clearing...' : getUnknownButtonLabel(count);
+const renderClearControls = () => {
+  if (advancedDeviceSelect) advancedDeviceSelect.disabled = clearing || storedDevices.length === 0;
+  if (advancedDeviceClearButton) {
+    advancedDeviceClearButton.disabled = clearing || storedDevices.length === 0;
+  }
+  const missing = missingDevices().length;
+  if (advancedDeviceClearMissingButton) {
+    advancedDeviceClearMissingButton.disabled = clearing || missing === 0;
+    if (!clearing && !advancedDeviceClearMissingButton.classList.contains('confirming')) {
+      advancedDeviceClearMissingButton.textContent = getMissingButtonLabel(missing);
+    }
+  }
 };
 
 const setApiDeviceButtonsBusy = (busy: boolean) => {
@@ -169,8 +146,7 @@ const refreshApiDevices = async (showSuccessToast = true) => {
 };
 
 let confirmTimeout: ReturnType<typeof setTimeout> | null = null;
-let unknownConfirmTimeout: ReturnType<typeof setTimeout> | null = null;
-let devicesUpdatedListenerRegistered = false;
+let missingConfirmTimeout: ReturnType<typeof setTimeout> | null = null;
 let confirmCleanupRegistered = false;
 
 const resetClearConfirmation = () => {
@@ -193,39 +169,24 @@ const requestClearConfirmation = () => {
   }, 5000);
 };
 
-const resetClearUnknownConfirmation = () => {
-  if (!advancedDeviceClearUnknownButton) return;
-  advancedDeviceClearUnknownButton.classList.remove('confirming');
-  advancedDeviceClearUnknownButton.textContent = getUnknownButtonLabel(resolveUnknownDeviceIdsFromSettings().length);
-  if (unknownConfirmTimeout) {
-    clearTimeout(unknownConfirmTimeout);
-    unknownConfirmTimeout = null;
+const resetClearMissingConfirmation = () => {
+  if (!advancedDeviceClearMissingButton) return;
+  advancedDeviceClearMissingButton.classList.remove('confirming');
+  advancedDeviceClearMissingButton.textContent = getMissingButtonLabel(missingDevices().length);
+  if (missingConfirmTimeout) {
+    clearTimeout(missingConfirmTimeout);
+    missingConfirmTimeout = null;
   }
 };
 
-const requestClearUnknownConfirmation = (count: number) => {
-  if (!advancedDeviceClearUnknownButton) return;
-  advancedDeviceClearUnknownButton.classList.add('confirming');
-  advancedDeviceClearUnknownButton.textContent = count > 0
-    ? `Tap again to clear ${count}`
-    : 'Tap again to confirm';
-  if (unknownConfirmTimeout) clearTimeout(unknownConfirmTimeout);
-  unknownConfirmTimeout = setTimeout(() => {
-    resetClearUnknownConfirmation();
+const requestClearMissingConfirmation = (count: number) => {
+  if (!advancedDeviceClearMissingButton) return;
+  advancedDeviceClearMissingButton.classList.add('confirming');
+  advancedDeviceClearMissingButton.textContent = `Tap again to clear ${count}`;
+  if (missingConfirmTimeout) clearTimeout(missingConfirmTimeout);
+  missingConfirmTimeout = setTimeout(() => {
+    resetClearMissingConfirmation();
   }, 5000);
-};
-
-const updateUnknownDevicesButton = (unknownIds: string[]) => {
-  if (!advancedDeviceClearUnknownButton) return;
-  const count = unknownIds.length;
-  advancedDeviceClearUnknownButton.disabled = count === 0;
-  if (count === 0) {
-    resetClearUnknownConfirmation();
-    return;
-  }
-  if (!advancedDeviceClearUnknownButton.classList.contains('confirming')) {
-    advancedDeviceClearUnknownButton.textContent = getUnknownButtonLabel(count);
-  }
 };
 
 const clearAllConfirmTimeouts = () => {
@@ -233,9 +194,9 @@ const clearAllConfirmTimeouts = () => {
     clearTimeout(confirmTimeout);
     confirmTimeout = null;
   }
-  if (unknownConfirmTimeout) {
-    clearTimeout(unknownConfirmTimeout);
-    unknownConfirmTimeout = null;
+  if (missingConfirmTimeout) {
+    clearTimeout(missingConfirmTimeout);
+    missingConfirmTimeout = null;
   }
 };
 
@@ -247,19 +208,49 @@ const registerConfirmCleanup = () => {
   }
 };
 
-export const initAdvancedDeviceCleanupHandlers = () => {
-  if (!advancedDeviceClearButton || !advancedDeviceSelect) return;
-  if (!devicesUpdatedListenerRegistered) {
-    document.addEventListener('devices-updated', () => {
-      renderAdvancedDeviceOptions();
-    });
-    devicesUpdatedListenerRegistered = true;
+type ClearRun = {
+  button: typeof advancedDeviceClearButton;
+  resetButton: () => void;
+  deviceIds: string[];
+  done: string;
+  failed: string;
+};
+
+const runClear = async (run: ClearRun, reload: () => Promise<void>) => {
+  const { button, resetButton, deviceIds, done, failed } = run;
+  clearing = true;
+  button.classList.add('is-busy');
+  button.textContent = 'Clearing...';
+  renderClearControls();
+  try {
+    let failure: unknown = null;
+    await clearDeviceData(deviceIds).catch((error: unknown) => { failure = error; });
+    // Read again after a failure too: what could be cleared is gone.
+    await Promise.all([reload(), refreshStoredDevices()]).catch((error: unknown) => (
+      logSettingsError('Failed to read the settings again after clearing device data', error, 'advancedDeviceCleanup')
+    ));
+    if (failure === null) {
+      await showToast(done, 'ok');
+      return;
+    }
+    await logSettingsError(failed, failure, 'advancedDeviceCleanup');
+    await showToastError(failure, failed);
+  } finally {
+    clearing = false;
+    button.classList.remove('is-busy');
+    resetButton();
+    renderClearControls();
   }
+};
+
+/** `reload` reads the page's own copies of the settings again once a clear has changed them. */
+export const initAdvancedDeviceCleanupHandlers = (reload: () => Promise<void>) => {
+  if (!advancedDeviceClearButton || !advancedDeviceSelect) return;
   registerConfirmCleanup();
 
   advancedDeviceClearButton.addEventListener('click', async () => {
-    const deviceId = advancedDeviceSelect.value;
-    if (!deviceId) {
+    const device = storedDevices.find(({ deviceId }) => deviceId === advancedDeviceSelect.value);
+    if (!device) {
       await showToast('Select a device first.', 'warn');
       return;
     }
@@ -268,51 +259,33 @@ export const initAdvancedDeviceCleanupHandlers = () => {
       return;
     }
     resetClearConfirmation();
-    const device = state.latestDevices.find((entry) => entry.id === deviceId);
-    const deviceLabel = device ? formatDisplayDeviceName(device.name) : `device ${deviceId}`;
-
-    try {
-      setClearButtonBusy(true);
-      await clearDeviceSettings(deviceId);
-      refreshUiAfterDeviceCleanup();
-      await showToast(`Cleared PELS data for ${deviceLabel}.`, 'ok');
-    } catch (error) {
-      await logSettingsError('Failed to clear device data', error, 'advancedDeviceCleanup');
-      await showToastError(error, 'Failed to clear device data.');
-    } finally {
-      setClearButtonBusy(false);
-    }
+    await runClear({
+      button: advancedDeviceClearButton,
+      resetButton: resetClearConfirmation,
+      deviceIds: [device.deviceId],
+      done: `Cleared PELS data for ${
+        device.name === undefined ? `device ${device.deviceId}` : formatDisplayDeviceName(device.name)}.`,
+      failed: 'Failed to clear device data.',
+    }, reload);
   });
+  advancedDeviceSelect.addEventListener('change', resetClearConfirmation);
 
-  advancedDeviceClearUnknownButton?.addEventListener('click', async () => {
-    const unknownIds = resolveUnknownDeviceIdsFromSettings();
-    if (unknownIds.length === 0) {
-      await showToast('No unknown devices to clear.', 'warn');
+  advancedDeviceClearMissingButton?.addEventListener('click', async () => {
+    const deviceIds = missingDevices().map(({ deviceId }) => deviceId);
+    if (deviceIds.length === 0) return;
+    if (!advancedDeviceClearMissingButton.classList.contains('confirming')) {
+      requestClearMissingConfirmation(deviceIds.length);
       return;
     }
-    if (!advancedDeviceClearUnknownButton.classList.contains('confirming')) {
-      requestClearUnknownConfirmation(unknownIds.length);
-      return;
-    }
-    resetClearUnknownConfirmation();
-
-    try {
-      setClearUnknownButtonBusy(true);
-      await clearMultipleDeviceSettings(unknownIds);
-      refreshUiAfterDeviceCleanup();
-      const suffix = unknownIds.length === 1 ? '' : 's';
-      await showToast(`Cleared ${unknownIds.length} unknown device${suffix}.`, 'ok');
-    } catch (error) {
-      await logSettingsError('Failed to clear unknown devices', error, 'advancedDeviceCleanup');
-      await showToastError(error, 'Failed to clear unknown devices.');
-    } finally {
-      setClearUnknownButtonBusy(false);
-    }
+    resetClearMissingConfirmation();
+    await runClear({
+      button: advancedDeviceClearMissingButton,
+      resetButton: resetClearMissingConfirmation,
+      deviceIds,
+      done: `Cleared ${deviceIds.length} device${deviceIds.length === 1 ? '' : 's'} not in Homey.`,
+      failed: 'Failed to clear devices not in Homey.',
+    }, reload);
   });
-};
-
-export const refreshAdvancedDeviceCleanup = () => {
-  renderAdvancedDeviceOptions();
 };
 
 export const initAdvancedDeviceLoggerHandlers = () => {
@@ -363,4 +336,9 @@ export const refreshAdvancedDeviceLogger = async () => {
     return;
   }
   await refreshApiDevices(false);
+};
+
+/** The Advanced page opened: both of its device pickers load. */
+export const refreshAdvancedDevices = async (): Promise<void> => {
+  await Promise.all([refreshStoredDevices(), refreshAdvancedDeviceLogger()]);
 };

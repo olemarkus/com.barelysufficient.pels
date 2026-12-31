@@ -19,7 +19,6 @@ import {
   refreshPlanPower,
   resetPlanSurfaceForScopeChange,
 } from './plan.ts';
-import { refreshAdvancedDeviceCleanup } from './advanced.ts';
 import {
   getPowerUsageFromRead,
   markUsagePanelPendingForScopeChange,
@@ -209,7 +208,6 @@ const renderLatestDevices = (devices: Awaited<ReturnType<typeof getTargetDevices
   renderPriorities(devices);
   renderDevices(devices);
   renderPriceConfigDevices();
-  refreshAdvancedDeviceCleanup();
   // The Overview's cards are DEVICE rows, so a new device list is a reason to
   // repaint it — the plan alone no longer determines what it shows. Without
   // this, a device list that arrives after the plan leaves the Overview blank
