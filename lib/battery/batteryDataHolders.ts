@@ -7,7 +7,7 @@ import type { DeviceDataHolder } from '../ports/deviceDataHolder';
 import { createSettingsHolder, perDeviceMap, type SettingsHolderPort } from '../utils/settingsHolder';
 import { BATTERY_CONTROL_DEVICES } from '../utils/settingsKeys';
 
-/** A cleared battery is Managed again, as every battery PELS has no choice for is. */
+/** A cleared battery starts over like one its owner has made no choice for. */
 export const createBatteryDataHolders = (settings: SettingsHolderPort): DeviceDataHolder[] => [
   createSettingsHolder(settings, BATTERY_CONTROL_DEVICES, perDeviceMap(
     (raw) => parseBatteryControlDevices(raw) !== null,
