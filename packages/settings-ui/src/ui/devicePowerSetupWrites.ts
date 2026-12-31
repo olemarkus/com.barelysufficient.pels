@@ -67,16 +67,18 @@ const persistPowerSource = (
  * kept for a device Homey no longer has gives way, as it does when another
  * device is given the socket.
  */
-export const takeOverManagedSocket = (socketId: string): Promise<void> => writeDeviceSetup(async () => {
+export const takeOverManagedSocket = (
+  socketId: string, isStillWanted: () => boolean,
+): Promise<void> => writeDeviceSetup(async () => {
   const setup = readDevicePowerSetup();
   if (!isFreeSocket(setup, socketId)) return;
   try {
     const current = readDevicePowerSources(await getSettingFresh(DEVICE_POWER_SOURCES));
-    if (!current || !Object.values(current).includes(socketId)) return;
+    if (!isStillWanted() || !current || !Object.values(current).includes(socketId)) return;
     await writeFreshSetting<DevicePowerSources>({
       ...POWER_SOURCE_WRITE,
       fallbackValue: current,
-      mutate: (latest) => withoutMissingUsers(setup, latest, [socketId]),
+      mutate: (latest) => (isStillWanted() ? withoutMissingUsers(setup, latest, [socketId]) : latest),
     });
   } catch (error) {
     await logSettingsError(POWER_SOURCE_WRITE.logMessage, error, POWER_SOURCE_WRITE.context);

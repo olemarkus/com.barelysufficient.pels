@@ -37,6 +37,7 @@ describe('how long stored device data is kept for a device missing from Homey', 
   let settings: MockSettings;
   let logs: LoggerCapture;
   let running: DeviceData[] = [];
+  let readFullDeviceList: () => Promise<void>;
 
   beforeEach(() => {
     vi.useFakeTimers({ now: START_MS });
@@ -44,6 +45,7 @@ describe('how long stored device data is kept for a device missing from Homey', 
     settings = new MockSettings();
     logs = captureLogger('info');
     running = [];
+    readFullDeviceList = vi.fn(async () => {});
   });
 
   afterEach(() => {
@@ -54,19 +56,20 @@ describe('how long stored device data is kept for a device missing from Homey', 
   });
 
   const start = (...holders: DeviceDataHolder[]) => {
-    const data = new DeviceData(settings, new TimerRegistry(), () => database, holders);
+    const data = new DeviceData(settings, new TimerRegistry(), () => database, holders, () => readFullDeviceList());
     data.attach(settings);
     running.push(data);
     return data;
   };
+  /** The time until `ms` passes, then Homey answers with `list`. */
   const listAt = async (data: DeviceData, ms: number, list: HomeyDeviceList) => {
-    vi.setSystemTime(ms);
+    await vi.advanceTimersByTimeAsync(ms - Date.now());
     data.observeDeviceList(list);
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(0);
   };
   const request = async (...deviceIds: string[]) => {
     settings.set(DEVICE_DATA_CLEAR_REQUEST, { id: REQUEST_ID, deviceIds });
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(0);
   };
 
   it('keeps everything until the device has been missing for 30 days, then clears it', async () => {
@@ -107,125 +110,110 @@ describe('how long stored device data is kept for a device missing from Homey', 
     expect([...held]).toEqual([]);
   });
 
-  it('keeps the name and the date across a restart, and clears only on a list of its own', async () => {
-    const { holder, held } = heldIn('settings', 'tank');
-    const before = start(holder);
-    await listAt(before, START_MS, WITH_TANK);
-    await listAt(before, START_MS + 1, WITHOUT_TANK);
-    before.detach(settings);
-
-    vi.setSystemTime(START_MS + 1 + MISSING_DEVICE_RETENTION_MS);
-    const after = start(holder);
-    await vi.advanceTimersByTimeAsync(1);
-    // Homey has not answered this run yet.
-    expect(after.read().devices).toEqual([{ deviceId: 'tank', name: 'Tank', presence: { state: 'listed' } }]);
-    expect([...held]).toEqual(['tank']);
-
-    await listAt(after, START_MS + MISSING_DEVICE_RETENTION_MS, WITHOUT_TANK);
-    expect(after.read().devices).toEqual([
-      { deviceId: 'tank', name: 'Tank', presence: { state: 'missing', sinceMs: START_MS + 1 } },
-    ]);
-    await listAt(after, START_MS + 1 + MISSING_DEVICE_RETENTION_MS, WITHOUT_TANK);
-    expect([...held]).toEqual([]);
-  });
-
-  const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+  const HOUR_MS = 60 * 60 * 1000;
+  const DAY_MS = 24 * HOUR_MS;
   const sinceOf = (data: DeviceData) => (
     data.read().devices.find(({ deviceId }) => deviceId === 'tank')?.presence
   );
 
-  it('names no date before the clock is set', async () => {
+  it('keeps the name and the time counted across a restart, and clears only on a list of its own', async () => {
     const { holder, held } = heldIn('settings', 'tank');
-    const data = start(holder);
-    await listAt(data, Date.UTC(1970, 0, 2), WITHOUT_TANK);
-    expect(data.isMissing('tank')).toBe(true);
-    expect(data.read().devices).toEqual([{ deviceId: 'tank', presence: { state: 'missing' } }]);
-    await listAt(data, START_MS, WITHOUT_TANK);
-    await listAt(data, START_MS + MISSING_DEVICE_RETENTION_MS - 1, WITHOUT_TANK);
+    const before = start(holder);
+    await listAt(before, START_MS, WITH_TANK);
+    await listAt(before, START_MS + 1, WITHOUT_TANK);
+    await vi.advanceTimersByTimeAsync(MISSING_DEVICE_RETENTION_MS);
+    before.detach(settings);
+
+    const after = start(holder);
+    await vi.advanceTimersByTimeAsync(2 * HOUR_MS);
+    // Homey has not answered this run yet.
+    expect(after.read().devices).toEqual([{ deviceId: 'tank', name: 'Tank', presence: { state: 'listed' } }]);
     expect([...held]).toEqual(['tank']);
-    await listAt(data, START_MS + MISSING_DEVICE_RETENTION_MS, WITHOUT_TANK);
+
+    await listAt(after, Date.now(), WITHOUT_TANK);
     expect([...held]).toEqual([]);
   });
 
-  it.each([false, true])('keeps a date while the clock is behind and after it is corrected (restart: %s)', async (restart) => {
+  it('does not count the time PELS is not running', async () => {
     const { holder, held } = heldIn('settings', 'tank');
     let data = start(holder);
     await listAt(data, START_MS, WITHOUT_TANK);
+    await vi.advanceTimersByTimeAsync(DAY_MS);
     data.detach(settings);
-    // Homey starts six weeks behind.
-    vi.setSystemTime(START_MS - 6 * WEEK_MS);
+    await vi.advanceTimersByTimeAsync(2 * MISSING_DEVICE_RETENTION_MS);
     data = start(holder);
-    await listAt(data, START_MS - 6 * WEEK_MS, WITHOUT_TANK);
-    expect(sinceOf(data)).toEqual({ state: 'missing', sinceMs: START_MS });
-    if (restart) {
-      data.detach(settings);
-      data = start(holder);
-    }
-    await listAt(data, START_MS + 60_000, WITHOUT_TANK);
-    expect(sinceOf(data)).toEqual({ state: 'missing', sinceMs: START_MS });
+    await listAt(data, Date.now(), WITHOUT_TANK);
+    expect(sinceOf(data)).toEqual({ state: 'missing', sinceMs: Date.now() - DAY_MS });
+    await listAt(data, Date.now() + MISSING_DEVICE_RETENTION_MS - DAY_MS - 1, WITHOUT_TANK);
     expect([...held]).toEqual(['tank']);
-    await listAt(data, START_MS + MISSING_DEVICE_RETENTION_MS, WITHOUT_TANK);
+    await listAt(data, Date.now() + 1, WITHOUT_TANK);
     expect([...held]).toEqual([]);
   });
 
-  it.each([false, true])(
-    'gives a device first missed on a clock behind the full 30 days from its correction (restart: %s)',
-    async (restart) => {
-      const { holder, held } = heldIn('settings', 'tank');
-      let data = start(holder);
-      await listAt(data, START_MS, WITH_TANK);
-      data.detach(settings);
-      vi.setSystemTime(START_MS - 6 * WEEK_MS);
-      data = start(holder);
-      await listAt(data, START_MS - 6 * WEEK_MS, WITHOUT_TANK);
-      expect(data.isMissing('tank')).toBe(true);
-      expect(data.read().devices).toEqual([{ deviceId: 'tank', name: 'Tank', presence: { state: 'missing' } }]);
-      if (restart) {
-        data.detach(settings);
-        data = start(holder);
-      }
-      const correctedMs = START_MS + 60_000;
-      await listAt(data, correctedMs, WITHOUT_TANK);
-      expect(sinceOf(data)).toEqual({ state: 'missing', sinceMs: correctedMs });
-      await listAt(data, correctedMs + MISSING_DEVICE_RETENTION_MS - 1, WITHOUT_TANK);
-      expect([...held]).toEqual(['tank']);
-      await listAt(data, correctedMs + MISSING_DEVICE_RETENTION_MS, WITHOUT_TANK);
-      expect([...held]).toEqual([]);
-    },
-  );
-
-  it('takes a device back while the clock is behind', async () => {
+  it('loses at most an hour of the time counted when PELS is stopped without notice', async () => {
     const { holder } = heldIn('settings', 'tank');
-    const data = start(holder);
-    await listAt(data, START_MS, WITHOUT_TANK);
-    await listAt(data, START_MS - WEEK_MS, WITH_TANK);
-    expect(sinceOf(data)).toEqual({ state: 'listed' });
-    const goneAgainMs = START_MS + MISSING_DEVICE_RETENTION_MS;
-    await listAt(data, goneAgainMs, WITHOUT_TANK);
-    expect(sinceOf(data)).toEqual({ state: 'missing', sinceMs: goneAgainMs });
+    await listAt(start(holder), START_MS, WITHOUT_TANK);
+    await vi.advanceTimersByTimeAsync(5 * HOUR_MS + 1);
+    const after = start(holder);
+    await listAt(after, Date.now(), WITHOUT_TANK);
+    expect(sinceOf(after)).toEqual({ state: 'missing', sinceMs: Date.now() - 5 * HOUR_MS });
   });
 
-  it('clears nothing when a due clear runs on a clock set back in the meantime', async () => {
+  // Homey starts with its clock behind, and has it corrected while PELS runs or after a restart.
+  it.each([
+    { behindMs: 42 * DAY_MS, restart: false }, { behindMs: 42 * DAY_MS, restart: true },
+    { behindMs: START_MS, restart: false }, { behindMs: -400 * DAY_MS, restart: false },
+  ])('gives a device the full 30 days whatever the clock is corrected by: %o', async ({ behindMs, restart }) => {
+    const { holder, held } = heldIn('settings', 'tank');
+    vi.setSystemTime(START_MS - behindMs);
+    let data = start(holder);
+    await listAt(data, Date.now(), WITHOUT_TANK);
+    await vi.advanceTimersByTimeAsync(60_000);
+    if (restart) {
+      data.detach(settings);
+      data = start(holder);
+      await listAt(data, Date.now(), WITHOUT_TANK);
+    }
+    vi.setSystemTime(START_MS);
+    await listAt(data, START_MS, WITHOUT_TANK);
+    expect([...held]).toEqual(['tank']);
+    const sinceMs = START_MS - 60_000;
+    expect(sinceOf(data)).toEqual({ state: 'missing', sinceMs });
+
+    await listAt(data, sinceMs + MISSING_DEVICE_RETENTION_MS - 1, WITHOUT_TANK);
+    expect([...held]).toEqual(['tank']);
+    await listAt(data, sinceMs + MISSING_DEVICE_RETENTION_MS, WITHOUT_TANK);
+    expect([...held]).toEqual([]);
+  });
+
+  it('asks Homey for a new list once a device is due, and clears on that list alone', async () => {
+    const { holder, held } = heldIn('settings', 'tank', 'floor');
+    const data = start(holder);
+    await listAt(data, START_MS, WITHOUT_TANK);
+    await vi.advanceTimersByTimeAsync(MISSING_DEVICE_RETENTION_MS - 1);
+    expect(readFullDeviceList).not.toHaveBeenCalled();
+
+    readFullDeviceList = vi.fn(async () => { throw new Error('Homey unavailable'); });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(readFullDeviceList).toHaveBeenCalledOnce();
+    expect([...held]).toEqual(['tank', 'floor']);
+
+    readFullDeviceList = vi.fn(async () => { data.observeDeviceList(WITHOUT_TANK); });
+    await vi.advanceTimersByTimeAsync(HOUR_MS + 1);
+    expect([...held]).toEqual(['floor']);
+    await vi.advanceTimersByTimeAsync(DAY_MS);
+    expect(readFullDeviceList).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a device that the new list has again', async () => {
     const { holder, held } = heldIn('settings', 'tank');
     const data = start(holder);
+    readFullDeviceList = vi.fn(async () => { data.observeDeviceList(WITH_TANK); });
     await listAt(data, START_MS, WITHOUT_TANK);
-    vi.setSystemTime(START_MS + MISSING_DEVICE_RETENTION_MS);
-    data.observeDeviceList(WITHOUT_TANK);
-    vi.setSystemTime(START_MS + 1);
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(MISSING_DEVICE_RETENTION_MS + 1);
+    expect(readFullDeviceList).toHaveBeenCalledOnce();
     expect([...held]).toEqual(['tank']);
-  });
-
-  it('saves the time of the latest list once an hour while nothing else changes', async () => {
-    const { holder } = heldIn('settings', 'tank');
-    const data = start(holder);
-    const savedMs = () => database.prepare('SELECT time_json FROM device_presence_lists').all()
-      .map((row) => JSON.parse(String(row.time_json)).atMs);
-    await listAt(data, START_MS, WITH_TANK);
-    await listAt(data, START_MS + 60 * 60 * 1000 - 1, WITH_TANK);
-    expect(savedMs()).toEqual([START_MS]);
-    await listAt(data, START_MS + 60 * 60 * 1000, WITH_TANK);
-    expect(savedMs()).toEqual([START_MS + 60 * 60 * 1000]);
+    expect(sinceOf(data)).toEqual({ state: 'listed' });
   });
 
   it('clears the other stores when a Smart task cannot be cancelled, and tries again at the next list', async () => {

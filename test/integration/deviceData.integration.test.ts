@@ -195,6 +195,8 @@ describe('stored device data on the booted app', () => {
   let directory = '';
   let location = '';
   let listed: Record<string, HomeyDeviceLike> = {};
+  /** Time that passed without its timers running: a month of device polls is not what this is about. */
+  let skippedMs = 0;
   /** What the owner logged, by event. */
   let events: Record<string, unknown>[] = [];
 
@@ -206,6 +208,9 @@ describe('stored device data on the booted app', () => {
       ],
       now: START_MS,
     });
+    skippedMs = 0;
+    const readMonotonicMs = performance.now.bind(performance);
+    vi.spyOn(performance, 'now').mockImplementation(() => readMonotonicMs() + skippedMs);
     events = [];
     resetMockHomey();
     setMockDrivers({});
@@ -243,7 +248,10 @@ describe('stored device data on the booted app', () => {
     await app.refreshTargetDevicesSnapshot();
     await settle();
   };
-  const at = (ms: number) => { vi.setSystemTime(ms); };
+  const skip = (ms: number) => {
+    skippedMs += ms;
+    vi.setSystemTime(Date.now() + ms);
+  };
   const heldIds = (app: App) => app.readStoredDeviceData().devices.map(({ deviceId }) => deviceId);
   const seed = () => {
     seedSettings();
@@ -271,7 +279,7 @@ describe('stored device data on the booted app', () => {
 
     listed = homeyWith();
     await readList(automatic);
-    at(START_MS + 31 * DAY_MS);
+    skip(31 * DAY_MS);
     await readList(automatic);
     expect(taskIds(automatic)).toEqual([KEPT]);
     await readList(automatic);
@@ -280,13 +288,13 @@ describe('stored device data on the booted app', () => {
 
     resetMockHomey();
     setMockDrivers({});
-    at(START_MS);
+    vi.setSystemTime(START_MS);
     listed = homeyWith(GONE);
     location = path.join(directory, 'manual.sqlite');
     seed();
     const manual = await boot();
     await readList(manual);
-    at(START_MS + 31 * DAY_MS);
+    skip(31 * DAY_MS);
     listed = homeyWith();
     await readList(manual);
     expect(heldIds(manual)).toContain(GONE);

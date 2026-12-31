@@ -25,7 +25,8 @@ export async function applyManagedOptIn(
 ): Promise<void> {
   const isCurrent = () => isCurrentManagedControlIntent(deviceId, generation);
   if (!isCurrent()) return;
-  await takeOverManagedSocket(deviceId);
+  await takeOverManagedSocket(deviceId, isCurrent);
+  if (!isCurrent()) return;
   await applyManagedOptInControlMode(deviceId, presets, refreshDevice);
   // A later toggle on either surface can cancel opt-in during any write.
   if (!isCurrent()) return;
