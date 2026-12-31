@@ -3,7 +3,6 @@
 #advanced-panel
 #budget-panel
 #budget-redesign-adjust-view
-#budget-redesign-mode-toggle
 #deadline-plan-panel
 #deadlines-history-root
 #device-card-list

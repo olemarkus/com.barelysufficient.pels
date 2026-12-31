@@ -1077,14 +1077,16 @@
           <div class="form-grid">
             <div class="field">
               <span class="field__label pels-text-settings-label" id="advanced-device-select-label">Device</span>
-              <md-filled-select id="advanced-device-select" aria-label="Device"></md-filled-select>
-              <small class="field__hint">Devices PELS has stored data for, including those no longer in Homey.</small>
+              <md-filled-select id="advanced-device-select" aria-label="Device" disabled></md-filled-select>
+              <small class="field__hint">Devices PELS has stored data for, including those removed from Homey or no longer allowed for PELS.</small>
+            </div>
+            <p class="muted">Clears the device’s settings, what PELS has learned about it, its schedules and its Smart task. This can’t be undone. A device still in Homey starts over as if it were new. PELS clears a device by itself when it has been gone from Homey for 30 days.</p>
+            <div class="inline-actions">
+              <md-outlined-button type="button" id="advanced-device-clear" disabled>Clear device data</md-outlined-button>
             </div>
             <div class="inline-actions">
-              <md-outlined-button type="button" id="advanced-device-clear">Clear device data</md-outlined-button>
               <md-outlined-button type="button" id="advanced-device-clear-missing" disabled>Clear devices not in Homey</md-outlined-button>
             </div>
-            <p class="muted">Clears the device’s settings, what PELS has learned about it, its schedules and its Smart task. PELS does this by itself 30 days after a device leaves Homey.</p>
           </div>
         </div>
       </details>
