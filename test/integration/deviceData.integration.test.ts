@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import api from '../../api';
 import { mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
 import { homeyDevice } from '../helpers/homeyDevicePayload';
 import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
@@ -291,7 +292,13 @@ describe('stored device data on the booted app', () => {
     expect(heldIds(manual)).toContain(GONE);
     mockHomeyInstance.settings.set(DEVICE_DATA_CLEAR_REQUEST, { id: REQUEST_ID, deviceIds: [GONE] });
     await settle();
-    expect(manual.readStoredDeviceData().clear).toEqual({ state: 'done', requestId: REQUEST_ID });
+    // The page's read of it: the devices read answers with this alone, and only when asked.
+    const homey = mockHomeyInstance as never;
+    const { storedDeviceData } = await api.ui_devices({ homey, query: { deviceData: 'stored' } });
+    expect(storedDeviceData).toEqual(manual.readStoredDeviceData());
+    expect(storedDeviceData?.clear).toEqual({ state: 'done', requestId: REQUEST_ID });
+    expect(storedDeviceData?.devices.map(({ deviceId }) => deviceId)).not.toContain(GONE);
+    expect(await api.ui_devices({ homey })).not.toHaveProperty('storedDeviceData');
     expect(mockHomeyInstance.settings.getKeys()).not.toContain(DEVICE_DATA_CLEAR_REQUEST);
     await readList(manual);
     expect(taskIds(manual)).toEqual([KEPT]);

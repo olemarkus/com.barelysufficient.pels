@@ -9,6 +9,7 @@ import {
 } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { SETTINGS_UI_POWER_PATH } from '../../../contracts/src/settingsUi/paths.ts';
 import { getApiReadModel, invalidateApiCache, setSetting } from './homey.ts';
+import { createRequestId } from './requestId.ts';
 import { getHomeScope, subscribeToHomeScope } from './homeScope.ts';
 import { state } from './state.ts';
 import { classifyNorwayMonthlyCapacity } from './norwayMonthlyCapacityRead.ts';
@@ -78,17 +79,6 @@ export const updateMonthlyCapacityUsage = (next: SettingsUiPowerPayload, stamp =
   paint();
 };
 
-const monthlyRequestId = (): string => {
-  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
-  const octets = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte, index) => {
-    if (index === 6) return ((byte & 0x0f) | 0x40).toString(16).padStart(2, '0');
-    const value = index === 8 ? (byte & 0x3f) | 0x80 : byte;
-    return value.toString(16).padStart(2, '0');
-  });
-  return [octets.slice(0, 4), octets.slice(4, 6), octets.slice(6, 8), octets.slice(8, 10), octets.slice(10)]
-    .map((group) => group.join('')).join('-');
-};
-
 const actionStillCurrent = (run: number): boolean => (
   run === generation && getHomeScope().selectedHomeId === MAIN_HOME_ID
 );
@@ -115,7 +105,7 @@ export const sendMonthlyCapacityAction = async (action: 'apply' | 'cancel'): Pro
   const run = ++generation;
   busy = true; message = ''; readError = false; paint();
   try {
-    const id = monthlyRequestId();
+    const id = createRequestId();
     let request: NorwayCapacityChoiceRequest = { id, action: 'cancel' };
     if (action === 'apply') {
       if (read.state !== 'ready' || read.advice.state !== 'suggestion' || !read.advice.actionable) return;

@@ -115,6 +115,12 @@ export const invalidateSettingCache = (key: string) => {
   bootstrapServedSettingKeys.delete(key);
 };
 
+/** Every cached setting is read again from the store on its next use. */
+export const invalidateAllSettingCaches = () => {
+  settingsCache.clear();
+  bootstrapServedSettingKeys.clear();
+};
+
 export const primeApiCache = <T>(uri: string, value: T) => {
   apiCache.set(uri, value);
 };

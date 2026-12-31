@@ -1,7 +1,5 @@
-import { loadEvSmartTaskSettings } from './deviceDetail/evSmartTaskSettings.ts';
 import { scrollSettingsAnchorWhenVisible } from './settingsAnchor.ts';
 import { initPowerHistoryRecovery } from './powerHistoryRecovery.ts';
-import { loadEvCarCurrentLimits, loadEvChargerCurrentLimits } from './deviceDetail/chargingCurrentLimits.tsx';
 import { initCapacityTariffControls } from './capacityTariffControls.ts';
 import { bindMainFuseControls } from './mainFuseControls.ts';
 import { initAreaSimulationBannerNavigation } from './simulationBannerNavigation.ts';
@@ -108,17 +106,13 @@ import {
 import { initWeatherInsight } from './weatherInsight.ts';
 import {
   initDeviceDetailHandlers, closeDeviceDetail, openDeviceDetailAt,
-  loadDeviceExpectedPowerOverrides,
-  loadEvBoostSettings, loadEvChargingSessionSmoothingSettings,
-  loadEvChargeTargetSettings, loadEvCarAssociations,
-  loadShedBehaviors, loadTemperatureBoostSettings,
 } from './deviceDetail/index.ts';
 import {
   initRecommendationSurfaces, loadRecommendationData, refreshRecommendationSurfaces,
 } from './recommendations.ts';
 import { onOverviewSetupChange, readOverviewSetupAction } from './overviewSetup.ts';
 import { loadDeferredObjectiveSettings, readSmartTaskReport } from './deferredObjectiveSettings.ts';
-import { loadDeviceControlProfiles } from './deviceControlProfiles.ts';
+import { loadDeviceSettings, reloadAfterDeviceDataClear } from './deviceSettingsLoad.ts';
 import {
   initAdvancedDeviceCleanupHandlers,
   initAdvancedDeviceLoggerHandlers,
@@ -398,7 +392,7 @@ const initAdvancedHandlers = () => {
   });
 
   initPowerHistoryRecovery();
-  initAdvancedDeviceCleanupHandlers();
+  initAdvancedDeviceCleanupHandlers(reloadAfterDeviceDataClear);
   initAdvancedDeviceLoggerHandlers();
 };
 
@@ -435,15 +429,7 @@ const loadInitialData = async (bootstrap: SettingsUiBootstrap | null) => {
     loadCapacitySettings(),
     loadBudgetAdjust(),
     loadStaleDataStatus(),
-    loadDeviceControlProfiles(),
-    loadShedBehaviors(),
-    loadTemperatureBoostSettings(),
-    loadEvBoostSettings(), loadEvChargingSessionSmoothingSettings(), loadEvSmartTaskSettings(),
-    loadEvChargeTargetSettings(),
-    loadDeviceExpectedPowerOverrides(),
-    loadEvCarAssociations(),
-    loadEvCarCurrentLimits(),
-    loadEvChargerCurrentLimits(),
+    loadDeviceSettings(),
     // The recorder can still be starting during the first bootstrap read.
     state.smartTaskReport ?? loadDeferredObjectiveSettings().catch((error) => (
       logSettingsError('Failed to load the Smart task roster', error, 'boot')

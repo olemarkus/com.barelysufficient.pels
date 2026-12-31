@@ -5,6 +5,7 @@ export const DEVICE_DATA_CLEAR_REQUEST = 'device_data_clear_request';
 
 /** `?deviceData=stored` on the devices read: the devices PELS holds data for, and the last clear's outcome. */
 export const DEVICE_DATA_QUERY_PARAM = 'deviceData';
+export const DEVICE_DATA_QUERY_STORED = 'stored';
 
 export type DeviceDataClearRequest = { id: string; deviceIds: string[] };
 

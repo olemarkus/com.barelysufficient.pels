@@ -44,8 +44,9 @@ export type DeviceReads = {
     /**
      * Run `prune` with every device in Homey's last full device list, tracked or
      * not: a device PELS cannot read or control right now is still listed, and
-     * per-device data is dropped only for a device missing from it. Nothing is
-     * gone before Homey has listed any device, so `prune` does not run then.
+     * its state in memory is dropped only once it is missing. Nothing is gone
+     * before Homey has listed any device, so `prune` does not run then. What
+     * PELS stores for a device is cleared by `lib/deviceData`, not here.
      */
     pruneToHomeyDevices(prune: (homeyDeviceIds: ReadonlySet<string>) => void): void;
 };

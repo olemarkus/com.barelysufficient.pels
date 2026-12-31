@@ -1,10 +1,5 @@
-import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
-
 const setupDom = () => {
   document.body.innerHTML = [
-    '<md-filled-select id="advanced-device-select"></md-filled-select>',
-    '<md-outlined-button id="advanced-device-clear"></md-outlined-button>',
-    '<md-outlined-button id="advanced-device-clear-unknown"></md-outlined-button>',
     '<md-filled-select id="advanced-api-device-select"></md-filled-select>',
     '<md-outlined-button id="advanced-api-device-refresh"></md-outlined-button>',
     '<md-outlined-button id="advanced-api-device-log"></md-outlined-button>',
@@ -37,22 +32,6 @@ const flushPromises = async () => new Promise<void>((resolve) => {
 
 vi.mock('../src/ui/homey.ts', () => ({
   callApi: vi.fn(),
-  getSetting: vi.fn().mockResolvedValue({}),
-  // The purge edits each stored map read fresh; `seedState` serves the seeded maps.
-  getSettingFresh: vi.fn().mockResolvedValue(undefined),
-  setSetting: vi.fn(),
-}));
-
-vi.mock('../src/ui/devices.ts', () => ({
-  renderDevices: vi.fn(),
-}));
-
-vi.mock('../src/ui/modes.ts', () => ({
-  renderPriorities: vi.fn(),
-}));
-
-vi.mock('../src/ui/priceConfig.ts', () => ({
-  renderPriceConfigDevices: vi.fn(),
 }));
 
 vi.mock('../src/ui/toast.ts', () => ({
@@ -72,7 +51,7 @@ describe('advanced device logger', () => {
   });
 
   it('loads Homey devices into the logger select', async () => {
-    const homey = await import('../src/ui/homey.ts') as unknown as { callApi: ReturnType<typeof vi.fn>; setSetting: ReturnType<typeof vi.fn> };
+    const homey = await import('../src/ui/homey.ts') as unknown as { callApi: ReturnType<typeof vi.fn> };
     const toast = await import('../src/ui/toast.ts') as unknown as { showToast: ReturnType<typeof vi.fn>; showToastError: ReturnType<typeof vi.fn> };
     homey.callApi.mockResolvedValue([
       { id: 'dev-1', name: 'Pump', class: 'pump' },
@@ -117,7 +96,7 @@ describe('advanced device logger', () => {
   });
 
   it('filters out invalid Homey API devices without a name', async () => {
-    const homey = await import('../src/ui/homey.ts') as unknown as { callApi: ReturnType<typeof vi.fn>; setSetting: ReturnType<typeof vi.fn> };
+    const homey = await import('../src/ui/homey.ts') as unknown as { callApi: ReturnType<typeof vi.fn> };
     homey.callApi.mockResolvedValue([
       { id: 'dev-1', name: 'Pump', class: 'pump' },
       { id: 'dev-2' },
@@ -135,7 +114,7 @@ describe('advanced device logger', () => {
   });
 
   it('warns when no device is selected', async () => {
-    const homey = await import('../src/ui/homey.ts') as unknown as { callApi: ReturnType<typeof vi.fn>; setSetting: ReturnType<typeof vi.fn> };
+    const homey = await import('../src/ui/homey.ts') as unknown as { callApi: ReturnType<typeof vi.fn> };
     const toast = await import('../src/ui/toast.ts') as unknown as { showToast: ReturnType<typeof vi.fn>; showToastError: ReturnType<typeof vi.fn> };
     homey.callApi.mockResolvedValue([{ id: 'dev-1', name: 'Pump' }]);
 
@@ -152,7 +131,7 @@ describe('advanced device logger', () => {
   });
 
   it('warns when device is missing from cache', async () => {
-    const homey = await import('../src/ui/homey.ts') as unknown as { callApi: ReturnType<typeof vi.fn>; setSetting: ReturnType<typeof vi.fn> };
+    const homey = await import('../src/ui/homey.ts') as unknown as { callApi: ReturnType<typeof vi.fn> };
     const toast = await import('../src/ui/toast.ts') as unknown as { showToast: ReturnType<typeof vi.fn>; showToastError: ReturnType<typeof vi.fn> };
     homey.callApi.mockResolvedValue([{ id: 'dev-1', name: 'Pump' }]);
 
@@ -172,7 +151,7 @@ describe('advanced device logger', () => {
   });
 
   it('logs the selected Homey device', async () => {
-    const homey = await import('../src/ui/homey.ts') as unknown as { callApi: ReturnType<typeof vi.fn>; setSetting: ReturnType<typeof vi.fn> };
+    const homey = await import('../src/ui/homey.ts') as unknown as { callApi: ReturnType<typeof vi.fn> };
     const toast = await import('../src/ui/toast.ts') as unknown as { showToast: ReturnType<typeof vi.fn>; showToastError: ReturnType<typeof vi.fn> };
     homey.callApi.mockImplementation((method: string) => {
       if (method === 'GET') {
@@ -203,7 +182,7 @@ describe('advanced device logger', () => {
   });
 
   it('shows an error when the API call fails', async () => {
-    const homey = await import('../src/ui/homey.ts') as unknown as { callApi: ReturnType<typeof vi.fn>; setSetting: ReturnType<typeof vi.fn> };
+    const homey = await import('../src/ui/homey.ts') as unknown as { callApi: ReturnType<typeof vi.fn> };
     const toast = await import('../src/ui/toast.ts') as unknown as { showToast: ReturnType<typeof vi.fn>; showToastError: ReturnType<typeof vi.fn> };
     homey.callApi.mockImplementation((method: string) => {
       if (method === 'GET') {
@@ -226,167 +205,5 @@ describe('advanced device logger', () => {
     await flushPromises();
 
     expect(toast.showToastError).toHaveBeenCalled();
-  });
-});
-
-describe('advanced device cleanup', () => {
-  beforeEach(() => {
-    vi.resetModules();
-    vi.clearAllMocks();
-    setupDom();
-  });
-
-  const seedState = async () => {
-    const { state } = await import('../src/ui/state.ts');
-    state.smartTaskReport = smartTaskReportFixture();
-    state.latestDevices = [
-      { id: 'dev-1', name: 'Device One' } as typeof state.latestDevices[number],
-    ];
-    state.controllableMap = { 'dev-1': true, 'dev-2': true };
-    state.managedMap = { 'dev-1': true, 'dev-2': true };
-    state.deviceControlProfiles = {
-      'dev-1': {
-        steps: [
-          { id: 'off', planningPowerW: 0 },
-          { id: 'low', planningPowerW: 1250 },
-        ],
-      },
-      'dev-2': {
-        steps: [
-          { id: 'off', planningPowerW: 0 },
-          { id: 'max', planningPowerW: 3000 },
-        ],
-      },
-    };
-    state.shedBehaviors = {
-      'dev-1': { action: 'set_step' },
-      'dev-2': { action: 'turn_off' },
-    };
-    state.priceOptimizationSettings = {
-      'dev-1': {
-        enabled: true,
-        cheapDelta: 5,
-        expensiveDelta: -5,
-        priceConfigured: true,
-        surplusWilling: false,
-        surplusDelta: 2,
-        gridWhenPanelsStop: false,
-      },
-    };
-    state.capacityPriorities = { Home: { 'dev-1': 1, 'dev-2': 2 } };
-    state.modeTargets = { Home: { 'dev-1': 21, 'dev-2': 19 } };
-    const stored: Record<string, unknown> = structuredClone({
-      controllable_devices: state.controllableMap,
-      managed_devices: state.managedMap,
-      device_control_profiles: state.deviceControlProfiles,
-      overshoot_behaviors: state.shedBehaviors,
-      price_optimization_settings: state.priceOptimizationSettings,
-    });
-    const homey = await import('../src/ui/homey.ts') as unknown as { getSettingFresh: ReturnType<typeof vi.fn> };
-    homey.getSettingFresh.mockImplementation(async (key: string) => stored[key]);
-    return state;
-  };
-
-  it('clears selected device settings after confirmation', async () => {
-    const homey = await import('../src/ui/homey.ts') as unknown as { callApi: ReturnType<typeof vi.fn>; setSetting: ReturnType<typeof vi.fn> };
-    const toast = await import('../src/ui/toast.ts') as unknown as { showToast: ReturnType<typeof vi.fn>; showToastError: ReturnType<typeof vi.fn> };
-    await seedState();
-
-    const advanced = await import('../src/ui/advanced.ts');
-    advanced.initAdvancedDeviceCleanupHandlers();
-    advanced.refreshAdvancedDeviceCleanup();
-
-    const select = document.querySelector('#advanced-device-select') as HTMLSelectElement;
-    const clearButton = document.querySelector('#advanced-device-clear') as HTMLButtonElement;
-    select.value = 'dev-1';
-
-    clearButton.click();
-    await flushPromises();
-    expect(clearButton.classList.contains('confirming')).toBe(true);
-
-    clearButton.click();
-    await flushPromises();
-
-    // The purge re-reads the stored maps before it writes.
-    await vi.waitFor(() => {
-      expect(homey.setSetting).toHaveBeenCalledWith('controllable_devices', { 'dev-2': true });
-    });
-    expect(homey.setSetting).toHaveBeenCalledWith('managed_devices', { 'dev-2': true });
-    expect(homey.setSetting).toHaveBeenCalledWith('device_control_profiles', {
-      'dev-2': {
-        steps: [
-          { id: 'off', planningPowerW: 0 },
-          { id: 'max', planningPowerW: 3000 },
-        ],
-      },
-    });
-    expect(homey.setSetting).toHaveBeenCalledWith('overshoot_behaviors', { 'dev-2': { action: 'turn_off' } });
-    await vi.waitFor(() => {
-      expect(toast.showToast).toHaveBeenCalledWith('Cleared PELS data for Device One.', 'ok');
-    });
-  });
-
-  it('includes the device id when the selected device is no longer in the live list', async () => {
-    const homey = await import('../src/ui/homey.ts') as unknown as { callApi: ReturnType<typeof vi.fn>; setSetting: ReturnType<typeof vi.fn> };
-    const toast = await import('../src/ui/toast.ts') as unknown as { showToast: ReturnType<typeof vi.fn>; showToastError: ReturnType<typeof vi.fn> };
-    await seedState();
-
-    const { state } = await import('../src/ui/state.ts');
-    state.latestDevices = [];
-
-    const advanced = await import('../src/ui/advanced.ts');
-    advanced.initAdvancedDeviceCleanupHandlers();
-    advanced.refreshAdvancedDeviceCleanup();
-
-    const select = document.querySelector('#advanced-device-select') as HTMLSelectElement;
-    const clearButton = document.querySelector('#advanced-device-clear') as HTMLButtonElement;
-    select.value = 'dev-1';
-
-    clearButton.click();
-    await flushPromises();
-    clearButton.click();
-    await flushPromises();
-
-    // The purge re-reads the stored maps before it writes.
-    await vi.waitFor(() => {
-      expect(homey.setSetting).toHaveBeenCalledWith('controllable_devices', { 'dev-2': true });
-    });
-    await vi.waitFor(() => {
-      expect(toast.showToast).toHaveBeenCalledWith('Cleared PELS data for device dev-1.', 'ok');
-    });
-  });
-
-  it('clears unknown devices after confirmation', async () => {
-    const homey = await import('../src/ui/homey.ts') as unknown as { callApi: ReturnType<typeof vi.fn>; setSetting: ReturnType<typeof vi.fn> };
-    await seedState();
-
-    const advanced = await import('../src/ui/advanced.ts');
-    advanced.initAdvancedDeviceCleanupHandlers();
-    advanced.refreshAdvancedDeviceCleanup();
-
-    const clearUnknownButton = document.querySelector('#advanced-device-clear-unknown') as HTMLButtonElement;
-    clearUnknownButton.click();
-    await flushPromises();
-    expect(clearUnknownButton.classList.contains('confirming')).toBe(true);
-
-    clearUnknownButton.click();
-    await flushPromises();
-
-    // The purge re-reads the stored maps before it writes.
-    await vi.waitFor(() => {
-      expect(homey.setSetting).toHaveBeenCalledWith('controllable_devices', { 'dev-1': true });
-    });
-    expect(homey.setSetting).toHaveBeenCalledWith('managed_devices', { 'dev-1': true });
-    expect(homey.setSetting).toHaveBeenCalledWith('device_control_profiles', {
-      'dev-1': {
-        steps: [
-          { id: 'off', planningPowerW: 0 },
-          { id: 'low', planningPowerW: 1250 },
-        ],
-      },
-    });
-    expect(homey.setSetting).toHaveBeenCalledWith('overshoot_behaviors', {
-      'dev-1': { action: 'set_step' },
-    });
   });
 });
