@@ -13,6 +13,7 @@ import { fixedConfirmationWindows } from '../helpers/confirmationWindows';
 import { buildMeasuredPower, buildPlanContextFixture } from '../utils/planContextPowerFixture';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import { buildPlanMeta, applyRestorePlanForSpec, buildPlanDevice, buildPlanInputDevice, steppedPlanDevice } from '../utils/planTestUtils';
+import { resolveObjectiveDeviceInputs } from '../../lib/objectives/types';
 import { toPlanDevice } from '../../setup/appInit';
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import { deviceControlSettingsFixture } from '../helpers/deviceControlSettingsFixture';
@@ -100,6 +101,28 @@ describe('last-resort relay control', () => {
       buildMeasuredPower({ sampledAtMs: now, headroomKw: -2 }),
       createPlanEngineState(now), buildOrdinaryAnswer(), phaseAnswer, pending,
     )).toMatchObject({ deviceId: 'heater' });
+  });
+
+  // Its use is background load. A room of its own on top would count it twice.
+  it.each([
+    ['running', true, undefined], ['off', false, undefined], ['running with a power reading', true, 3],
+  ])('is no device Smart tasks leave room for while %s', (_state, on, measuredPowerKw) => {
+    const input = (id: string, lastResort: boolean) => toPlanDevice(createAppContextMock({
+      deviceControlSettings: deviceControlSettingsFixture({ lastResortDevices: lastResort ? { [id]: 6000 } : {} }),
+      resolveManagedState: () => true,
+    }), withDeviceConfiguration({
+      id, name: id, deviceClass: 'socket', available: true, canSetControl: true, targets: [],
+      ...(measuredPowerKw === undefined && lastResort ? {} : { measuredPowerKw: measuredPowerKw ?? 0 }),
+      binaryCapabilityId: 'onoff', binaryControl: { on },
+      binaryControlObservation: {
+        valid: true as const, capabilityId: 'onoff', observedCapabilityIds: ['onoff'],
+        observedValue: on, observedAtMs: Date.now(), source: 'snapshot_refresh' as const,
+      },
+    }));
+    const relay = input('relay', true);
+    expect(relay.lastResort).toMatchObject({ maximumW: 6000 });
+    expect(resolveObjectiveDeviceInputs([relay, input('heater', false)], () => 'heating').map(({ id }) => id))
+      .toEqual(['heater']);
   });
 
   it('keeps authority over an OFF relay that starts reporting power, never over a running one', () => {
