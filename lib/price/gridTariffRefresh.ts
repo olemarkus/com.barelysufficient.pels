@@ -1,8 +1,7 @@
 import { getDateKeyInTimeZone, shiftDateKey } from '../../packages/shared-domain/src/utils/dateUtils';
-import { fetchGridTariffWithDateFallback } from './priceServiceUtils';
 import {
-  fetchAndNormalizeGridTariff,
   shouldUseGridTariffCache,
+  type CachedGridTariffEntry,
   type GridTariffEntryWithSource,
 } from './gridTariffUtils';
 import {
@@ -10,8 +9,14 @@ import {
   buildFriNettleieGridTariffDays,
   friNettleieFileFor,
   resolveGridTariffFallback,
+  type GridTariffFallbackOutcome,
 } from './gridTariffFallback';
-import { fetchFriNettleieFile, readFriNettleieFile, readSavedFriNettleieFile } from './friNettleieFetch';
+import {
+  fetchFriNettleieFile,
+  readFriNettleieFile,
+  readSavedFriNettleieFile,
+  type SavedFriNettleieFile,
+} from './friNettleieFetch';
 import type { PriceDataStore } from './priceDataStore';
 import type { PriceServiceLoggingSinks } from './priceServiceLoggingSinks';
 
@@ -21,9 +26,8 @@ const GRID_TARIFF_FAILURE_REASONS: Record<'keepCache' | 'clearStaleFallback' | '
   noData: 'No live tariff and no saved tariff for this operator',
 };
 
-/** The grid company whose tariff a refresh fetches, and where it is billed. */
+/** The grid company whose tariff a refresh fetches, and the customer group. */
 export type GridTariffRequest = {
-  countyCode: string;
   organizationNumber: string;
   tariffGroup: string;
 };
@@ -32,33 +36,109 @@ type GridTariffStore = Pick<
   PriceDataStore, 'readNettleie' | 'writeNettleie' | 'readFriNettleieFile' | 'writeFriNettleieFile'
 >;
 
-type StoredGridTariffRow = { dateKey?: string; datoId?: string; source?: unknown };
-
-const rowsDated = <Row extends StoredGridTariffRow>(rows: Row[] | null, dateKey: string): Row[] => (
-  (rows ?? []).filter((row) => (
-    row.source === undefined
-    && (typeof row.dateKey === 'string' ? row.dateKey : row.datoId)?.startsWith(dateKey)
-  ))
-);
-
 /** Whether the combined prices need rebuilding on the stored tariff. */
 export type GridTariffRefreshOutcome = 'rebuild' | 'unchanged';
 
 const storeGridTariff = (
   data: Array<Record<string, unknown>>,
   logContext: string,
-  request: GridTariffRequest,
-  readCurrentCompany: () => string | null,
   store: GridTariffStore,
   sinks: PriceServiceLoggingSinks,
 ): GridTariffRefreshOutcome => {
-  // The owner chose another grid company, or cleared it, while the source answered:
-  // this tariff is not theirs, and the refresh their change started stores
-  // the right one.
-  if (readCurrentCompany() !== request.organizationNumber) return 'unchanged';
   store.writeNettleie(data);
   sinks.structuredLog.info({ event: 'grid_tariff_stored', entryCount: data.length, context: logContext });
   return 'rebuild';
+};
+
+/**
+ * The rows the saved file prices today and tomorrow on; `null` when it is not
+ * `file` for this company, or has no period covering today.
+ */
+const savedFileRows = (
+  saved: SavedFriNettleieFile | null,
+  file: string | undefined,
+  { organizationNumber, tariffGroup }: GridTariffRequest,
+  todayDate: Date,
+  timeZone: string,
+): GridTariffEntryWithSource[] | null => {
+  if (saved?.organizationNumber !== organizationNumber || saved.file !== file) return null;
+  const read = readFriNettleieFile(saved.text, getDateKeyInTimeZone(todayDate, timeZone));
+  const rows = read.kind === 'tariffs'
+    ? buildFriNettleieGridTariffDays(read.tariffs, tariffGroup, todayDate, timeZone)
+    : null;
+  return rows ? asFallbackRows(rows) : null;
+};
+
+type LiveGridTariff =
+  | { kind: 'live'; file: string; text: string; rows: Array<Record<string, unknown>> }
+  | { kind: 'failed'; file?: string; reason: string };
+
+const fetchLiveGridTariff = async (
+  { organizationNumber, tariffGroup }: GridTariffRequest, todayDate: Date, timeZone: string,
+): Promise<LiveGridTariff> => {
+  const file = friNettleieFileFor(organizationNumber);
+  if (file === undefined) return { kind: 'failed', reason: 'no tariff file for this grid company' };
+  const fetched = await fetchFriNettleieFile(file, getDateKeyInTimeZone(todayDate, timeZone));
+  if (fetched.kind === 'unavailable') return { kind: 'failed', file, reason: fetched.reason };
+  const rows = buildFriNettleieGridTariffDays(fetched.tariffs, tariffGroup, todayDate, timeZone);
+  return rows
+    ? { kind: 'live', file, text: fetched.text, rows }
+    : { kind: 'failed', file, reason: 'no period covers today' };
+};
+
+/**
+ * No live tariff: keep real cached data that covers today; otherwise store the
+ * rows the saved file prices today and tomorrow on, so prices still follow the
+ * tariff until the source recovers (see `resolveGridTariffFallback`). They are
+ * flagged so they never suppress the next live attempt (see
+ * `shouldUseGridTariffCache`).
+ */
+const settleWithoutLiveTariff = (
+  request: GridTariffRequest,
+  live: Extract<LiveGridTariff, { kind: 'failed' }>,
+  todayDate: Date,
+  store: GridTariffStore,
+  timeZone: string,
+  sinks: PriceServiceLoggingSinks,
+  forceRefresh: boolean,
+): GridTariffRefreshOutcome => {
+  const failure = { source: 'fri-nettleie', file: live.file, reason: live.reason };
+  const saved = readSavedFriNettleieFile(store.readFriNettleieFile());
+  const savedRows = savedFileRows(saved, live.file, request, todayDate, timeZone);
+  // Read the stored tariff now, not before the fetch: a refresh that overlapped
+  // this one may have stored a live tariff for today meanwhile, and a stale read
+  // would let this fallback replace it.
+  const stored = store.readNettleie() as CachedGridTariffEntry[] | null;
+  // A forced refresh, which a change of grid company starts, with the previous
+  // company's file still the saved one: the stored tariff is that company's.
+  const storedForPreviousCompany = forceRefresh && saved !== null
+    && saved.organizationNumber !== request.organizationNumber;
+  const outcome: GridTariffFallbackOutcome = storedForPreviousCompany
+    ? { kind: 'clearStaleFallback' }
+    : resolveGridTariffFallback(stored, savedRows, todayDate, timeZone, forceRefresh);
+  switch (outcome.kind) {
+    case 'store':
+    case 'fallbackCurrent':
+      // Prices follow the saved file, so the live fetch's failure is logged
+      // here or nowhere.
+      sinks.structuredLog.warn({
+        event: 'grid_tariff_saved_file_used', ...failure, ...request,
+        savedFetchedAt: saved?.fetchedAt, stored: outcome.kind === 'store',
+      });
+      // Fallback already matches today: recompute combined prices in memory but
+      // skip the redundant cache write while the source stays down.
+      if (outcome.kind === 'fallbackCurrent') return 'rebuild';
+      return storeGridTariff(
+        outcome.entries, ` (saved Fri Nettleie file, fetched ${saved?.fetchedAt ?? 'earlier'}; no live tariff)`,
+        store, sinks,
+      );
+    default:
+      sinks.errorLog?.(`Grid tariff: ${GRID_TARIFF_FAILURE_REASONS[outcome.kind]}`, { ...failure, ...request });
+      if (outcome.kind !== 'clearStaleFallback') return 'unchanged';
+      // Clear it so combined prices don't keep using another operator's tariff.
+      store.writeNettleie([]);
+      return 'rebuild';
+  }
 };
 
 /**
@@ -67,13 +147,9 @@ const storeGridTariff = (
  * tomorrow's tariff, which differs from today's across a weekend or a tariff
  * change.
  *
- * A company Fri Nettleie covers is fetched from there, with its dated periods,
- * and the file is saved. While it cannot be fetched, the saved file prices each
- * day on its own day type and period. NVE serves stale rates for many
- * companies after a mid-year change, so it is asked only for a company Fri
- * Nettleie does not cover, or one with no saved file yet. From NVE, tomorrow is
- * asked for once, with no earlier-date fallback; without it, tomorrow is priced
- * on today's tariff.
+ * The tariff is the company's Fri Nettleie file, with its dated periods, and
+ * the file is saved. While it cannot be fetched, the saved file prices each day
+ * on its own day type and period.
  */
 export const refreshGridTariff = async (
   request: GridTariffRequest,
@@ -86,119 +162,22 @@ export const refreshGridTariff = async (
   const todayDate = new Date();
   const today = getDateKeyInTimeZone(todayDate, timeZone);
   const tomorrow = shiftDateKey(today, 1);
-  const existingData = store.readNettleie() as
-    Array<Record<string, unknown> & StoredGridTariffRow> | null;
-  if (!forceRefresh && shouldUseGridTariffCache(existingData, { today, tomorrow })) return 'rebuild';
+  const stored = store.readNettleie() as CachedGridTariffEntry[] | null;
+  if (!forceRefresh && shouldUseGridTariffCache(stored, { today, tomorrow })) return 'rebuild';
 
-  // No live tariff: keep real cached data that covers today; otherwise store the
-  // rows the saved Fri Nettleie file prices today and tomorrow on, so prices
-  // still follow the tariff until the source recovers (see
-  // `resolveGridTariffFallback`). They are flagged so they never suppress the
-  // next live attempt (see `shouldUseGridTariffCache`).
-  const settleWithoutLiveTariff = (
-    failure: Record<string, unknown>,
-    saved: { rows: GridTariffEntryWithSource[]; fetchedAt: string } | null,
-  ): GridTariffRefreshOutcome => {
-    // Read the stored tariff again: a refresh that overlapped this one may have
-    // stored a live tariff for today while this one waited on its fetch, and a
-    // stale read would let this fallback replace it.
-    const current = store.readNettleie() as Array<Record<string, unknown> & StoredGridTariffRow> | null;
-    const outcome = resolveGridTariffFallback(current, saved?.rows ?? null, todayDate, timeZone, forceRefresh);
-    if (outcome.kind === 'store' || outcome.kind === 'fallbackCurrent') {
-      // Prices follow the saved file, so the live fetch's failure is logged
-      // here or nowhere.
-      sinks.structuredLog.warn({
-        event: 'grid_tariff_saved_file_used', ...failure, ...request,
-        savedFetchedAt: saved?.fetchedAt, stored: outcome.kind === 'store',
-      });
-    }
-    if (outcome.kind === 'store') {
-      const fallbackContext = ` (saved Fri Nettleie file, fetched ${saved?.fetchedAt ?? 'earlier'}; no live tariff)`;
-      return storeGridTariff(outcome.entries, fallbackContext, request, readCurrentCompany, store, sinks);
-    }
-    // Fallback already matches today; recompute combined prices in memory but
-    // skip the redundant cache write while the source stays down.
-    if (outcome.kind === 'fallbackCurrent') return 'rebuild';
-    sinks.errorLog?.(`Grid tariff: ${GRID_TARIFF_FAILURE_REASONS[outcome.kind]}`, { ...failure, ...request });
-    if (outcome.kind !== 'clearStaleFallback') return 'unchanged';
-    // A forced refresh, which a change of grid company starts, found no tariff
-    // for this company: the cached fallback may be the previous company's.
-    // Clear it so combined prices don't keep using another operator's tariff.
-    store.writeNettleie([]);
-    return 'rebuild';
-  };
-
-  // The saved file's rows for today and tomorrow, when it is this company's.
-  const savedFileRows = (file: string): { rows: GridTariffEntryWithSource[]; fetchedAt: string } | null => {
-    const saved = readSavedFriNettleieFile(store.readFriNettleieFile());
-    if (saved?.organizationNumber !== request.organizationNumber || saved.file !== file) return null;
-    const read = readFriNettleieFile(saved.text, today);
-    const rows = read.kind === 'tariffs'
-      ? buildFriNettleieGridTariffDays(read.tariffs, request.tariffGroup, todayDate, timeZone)
-      : null;
-    return rows ? { rows: asFallbackRows(rows), fetchedAt: saved.fetchedAt } : null;
-  };
-
-  // The company's Fri Nettleie file, live or else as saved; `null` when there
-  // is neither, so NVE is asked.
-  const refreshFromFriNettleie = async (friNettleieFile: string): Promise<GridTariffRefreshOutcome | null> => {
-    const fetched = await fetchFriNettleieFile(friNettleieFile, today);
-    const rows = fetched.kind === 'tariffs'
-      ? buildFriNettleieGridTariffDays(fetched.tariffs, request.tariffGroup, todayDate, timeZone)
-      : null;
-    if (fetched.kind === 'tariffs' && rows) {
-      const outcome = storeGridTariff(
-        rows, ` (Fri Nettleie ${friNettleieFile})`, request, readCurrentCompany, store, sinks,
-      );
-      if (outcome === 'rebuild') {
-        store.writeFriNettleieFile({
-          organizationNumber: request.organizationNumber,
-          file: friNettleieFile,
-          text: fetched.text,
-          fetchedAt: todayDate.toISOString(),
-        });
-      }
-      return outcome;
-    }
-    const failure = {
-      source: 'fri-nettleie',
-      file: friNettleieFile,
-      reason: fetched.kind === 'unavailable' ? fetched.reason : 'no period covers today',
-    };
-    const saved = savedFileRows(friNettleieFile);
-    if (saved) return settleWithoutLiveTariff(failure, saved);
-    // Nothing saved yet, as on a new install: NVE serves something meanwhile.
-    sinks.structuredLog.info({ event: 'grid_tariff_fri_nettleie_unavailable', ...failure });
-    return null;
-  };
-
-  const friNettleieFile = friNettleieFileFor(request.organizationNumber);
-  const fromFriNettleie = friNettleieFile === undefined ? null : await refreshFromFriNettleie(friNettleieFile);
-  if (fromFriNettleie) return fromFriNettleie;
-
-  const { data, attempts, logContext } = await fetchGridTariffWithDateFallback(
-    request,
-    todayDate,
-    timeZone,
-    (payload) => sinks.structuredLog.info(payload),
-    sinks.errorLog,
-  );
-  if (data) {
-    const tomorrowData = await fetchAndNormalizeGridTariff(
-      request,
-      tomorrow,
-      (payload) => sinks.structuredLog.info(payload),
-      sinks.errorLog,
-    );
-    // An earlier day's tariff, served when NVE had nothing for today, stands in
-    // for today. It loses to a real tariff already cached for today, unless the
-    // refresh was forced, which a change of grid company does.
-    const fetchedForToday = attempts.at(-1)?.date === today;
-    const cachedToday = fetchedForToday || forceRefresh ? [] : rowsDated(existingData, today);
-    const todayRows = !fetchedForToday && cachedToday.length > 0 ? cachedToday : data;
-    const rows = [...todayRows, ...(tomorrowData ?? [])];
-    return storeGridTariff(rows, logContext, request, readCurrentCompany, store, sinks);
+  const live = await fetchLiveGridTariff(request, todayDate, timeZone);
+  // The owner chose another grid company, or cleared it, while the source
+  // answered: the stored tariff is not this refresh's to change, and the refresh
+  // their change started settles it.
+  if (readCurrentCompany() !== request.organizationNumber) return 'unchanged';
+  if (live.kind === 'failed') {
+    return settleWithoutLiveTariff(request, live, todayDate, store, timeZone, sinks, forceRefresh);
   }
-
-  return settleWithoutLiveTariff({ source: 'nve', attempts }, null);
+  store.writeFriNettleieFile({
+    organizationNumber: request.organizationNumber,
+    file: live.file,
+    text: live.text,
+    fetchedAt: todayDate.toISOString(),
+  });
+  return storeGridTariff(live.rows, ` (Fri Nettleie ${live.file})`, store, sinks);
 };
