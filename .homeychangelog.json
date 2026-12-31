@@ -1120,5 +1120,8 @@
   },
   "3.65.4": {
     "en": "Homes with Area Nett as their grid company, including the former LeGa Nett and Luostejok Nett, get Area Nett's new grid tariff from 1 January 2027. It is the same in all its regions. If you use one of these, you do not need to change anything in PELS."
+  },
+  "3.65.5": {
+    "en": "New grid tariff for Area Nett from 1 January. A charger now stops at the car's own charge limit when that is lower than the level set in PELS, and Overview names the car's limit. When a charger refuses to lower its current or stop, PELS limits the next device sooner.\n\nA Heatit thermostat that is switched off keeps its temperature settings in PELS. A device without a value in Homey now appears on Devices, with what is missing and how to get it working."
   }
 }
