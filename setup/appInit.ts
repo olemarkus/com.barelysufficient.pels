@@ -24,6 +24,7 @@ export {
   requireDeviceManager, requireHomeMembership, requirePlanService, resolvePlanService,
 } from './appInit/contextGuards';
 export { createDeviceDiagnosticsService } from './appInit/deviceDiagnosticsService';
+export { createDeviceDataForApp } from './appInit/createDeviceData';
 export { createAlertsTimeline } from './appInit/createAlertsTimeline';
 export { createSupportReports } from './appInit/createSupportReports';
 export { createDailyBudgetService } from './appInit/createDailyBudgetService';
