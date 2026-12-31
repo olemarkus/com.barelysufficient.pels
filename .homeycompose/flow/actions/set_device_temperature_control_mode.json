@@ -1,6 +1,6 @@
 {
   "title": {
-    "en": "Set response to temperature changes made elsewhere"
+    "en": "Set what happens when a device's temperature changes outside PELS"
   },
   "titleFormatted": {
     "en": "Set what happens when the temperature of [[device]] changes outside PELS: [[choice]]"
