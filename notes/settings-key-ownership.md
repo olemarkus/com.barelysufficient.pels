@@ -260,7 +260,10 @@ batteries it manages. At its first complete device list the owner stores `true`
 for every battery without an entry, then sets this marker; until then a battery
 with a `battery_control_claim.<deviceId>` record reads as managed, so nothing
 hands it back meanwhile. A new install sets the marker at its first boot. A
-battery that appears after the marker is off until its owner turns it on.
+battery that appears after the marker is off until its owner turns it on. Clearing
+a device's data never touches the marker, and leaves `battery_control_devices`
+uncleared until it is set, or the first list would store the cleared battery as
+managed.
 
 A home battery's Power-limit control is its `controllable_devices` entry, read
 through its own gate, `packages/shared-domain/src/settings/batteryPowerLimit.ts`
