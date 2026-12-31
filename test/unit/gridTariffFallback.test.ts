@@ -48,7 +48,7 @@ const savedFileRowsFor = (params: {
   return rows ? asFallbackRows(rows) : null;
 };
 
-// Fri Nettleie rates leave out the Enova fee, which the fallback adds to match NVE.
+// Fri Nettleie rates leave out the Enova fee, which PELS adds.
 const ENOVA = 1;
 
 // The fees for the first day the fallback covers: the day of the given date.
@@ -297,7 +297,7 @@ describe('isGridTariffFallbackData', () => {
 });
 
 describe('shouldUseGridTariffCache with fallback data', () => {
-  it('never short-circuits NVE retries when the cache is fallback-sourced', () => {
+  it('never short-circuits live retries when the cache is fallback-sourced', () => {
     const fallback = [{ dateKey: '2026-01-05T00:00:00', source: GRID_TARIFF_SOURCE_FALLBACK }];
     expect(shouldUseGridTariffCache(fallback, { today: '2026-01-05', tomorrow: '2026-01-06' })).toBe(false);
   });

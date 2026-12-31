@@ -92,8 +92,6 @@ type GridTariffEntry = {
   dateKey?: string;
   energyFeeExVat?: number | null;
   energyFeeIncVat?: number | null;
-  energileddEks?: number | null;
-  energileddInk?: number | null;
 };
 
 type ZonedTimeInfo = {
@@ -166,8 +164,8 @@ const buildGridTariffByDay = (params: {
   for (const entry of gridTariffList) {
     const hourValue = typeof entry.time === 'number' ? entry.time : parseInt(String(entry.time ?? ''), 10);
     if (!Number.isFinite(hourValue)) continue;
-    const energyFeeExVat = getNumber(entry.energyFeeExVat ?? entry.energileddEks);
-    const energyFeeIncVat = getNumber(entry.energyFeeIncVat ?? entry.energileddInk);
+    const energyFeeExVat = getNumber(entry.energyFeeExVat);
+    const energyFeeIncVat = getNumber(entry.energyFeeIncVat);
     const resolvedExVat = energyFeeExVat ?? (energyFeeIncVat !== null ? energyFeeIncVat / vatMultiplier : null);
     if (resolvedExVat === null) continue;
     const dayKey = typeof entry.dateKey === 'string' ? entry.dateKey.slice(0, 10) : '';
@@ -181,7 +179,7 @@ const buildGridTariffByDay = (params: {
 
 /**
  * The tariff for a spot hour's local day: that day's own, else the latest
- * stored day before it (tomorrow on today's tariff when NVE had no tariff for
+ * stored day before it (tomorrow on today's tariff when no period covers
  * tomorrow), else the earliest stored day.
  */
 const resolveGridTariffForDay = (
@@ -285,8 +283,7 @@ export const buildCombinedHourlyPricesNorway = (params: {
     const rules = getRegionalPricingRules(priceArea, countyCode, startsAtMs);
     const spotPriceExVat = resolveSpotPriceExVat(spot, vatMultiplier);
     const gridTariffExVat = resolveGridTariffForDay(gridTariffByDay, dateKey)?.get(hour) || 0;
-    // No separate Enova fee: Fri Nettleie rates include PELS's fee, while NVE
-    // energy-fee rates already include it.
+    // No separate Enova fee: the stored rates include it (`gridTariffFallback.ts`).
     const totalExVat = spotPriceExVat + gridTariffExVat + providerSurchargeExVat + rules.consumptionTaxExVat;
     const vatAmount = totalExVat * (vatMultiplier - 1);
     const spotPriceIncVat = spotPriceExVat * vatMultiplier;
