@@ -114,6 +114,8 @@ type DeferredClient = {
   /** Release one held request; `position` picks among same-URI holds (FIFO). */
   respond: (uri: string, error: Error | null, payload?: unknown, position?: number) => void;
   pendingCount: (uri: string) => number;
+  /** Deliver a realtime event to the page's own listeners. */
+  emit: (event: string, payload: unknown) => void;
 };
 
 /**
@@ -123,6 +125,7 @@ type DeferredClient = {
  */
 const installDeferredClient = async (deferredUris: readonly string[]): Promise<DeferredClient> => {
   const pendingByUri = new Map<string, HomeyCallback<unknown>[]>();
+  const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
   const { setHomeyClient } = await import('../src/ui/homey.ts');
   const client: HomeySettingsClient = {
     ready: () => Promise.resolve(),
@@ -143,11 +146,12 @@ const installDeferredClient = async (deferredUris: readonly string[]): Promise<D
       // Logs and every other read: harmless immediate nulls.
       callback(null, null);
     },
-    on: () => {},
+    on: (event, cb) => { listeners.set(event, [...(listeners.get(event) ?? []), cb]); },
     clock: { getTimezone: () => 'UTC' },
   };
   setHomeyClient(client);
   return {
+    emit: (event, payload) => { listeners.get(event)?.forEach((cb) => cb(payload)); },
     respond: (uri, error, payload, position = 0) => {
       const [callback] = pendingByUri.get(uri)?.splice(position, 1) ?? [];
       if (!callback) throw new Error(`no pending request for ${uri} at position ${position}`);
@@ -215,6 +219,39 @@ describe('Usage refresh generation guard', () => {
     await settle();
     expect(dayTotalText()).toBe('0.7 kWh');
     expect(heroText()).toBe('0.7 kWh today');
+  });
+
+  it('keeps the history when a meter sample is pushed while the page reads it again', async () => {
+    buildUsageDom();
+    const client = await installDeferredClient(['/ui_power']);
+    const { refreshPowerData } = await import('../src/ui/uiRefreshTasks.ts');
+    const { initRealtimeListeners } = await import('../src/ui/realtime.ts');
+    const { invalidateApiCacheForAllHomes } = await import('../src/ui/homey.ts');
+    initRealtimeListeners();
+
+    const firstOpen = refreshPowerData();
+    await settle();
+    client.respond('/ui_power', null, mainPowerPayload());
+    await firstOpen;
+    expect(heroText()).toBe('2.0 kWh today');
+
+    // Opening Usage again drops the cached answer and reads a new one. A sample
+    // push, which carries no history, lands before that read settles.
+    invalidateApiCacheForAllHomes('/ui_power');
+    const secondOpen = refreshPowerData();
+    await settle();
+    client.emit('power_updated', {
+      status: { state: 'live', status: { powerNowKw: 2.1, powerKnown: true } },
+      readings: { state: 'received', lastPowerUpdateMs: FIXED_NOW },
+    });
+    client.respond('/ui_power', null, mainPowerPayload());
+    await secondOpen;
+    await settle();
+
+    expect(heroText()).toBe('2.0 kWh today');
+    expect(dayTotalText()).toBe('2.0 kWh');
+    // The answer in flight was used, not thrown away and asked for again.
+    expect(client.pendingCount('/ui_power')).toBe(0);
   });
 
   it('keeps a failed Main read unavailable instead of masking it with a second read', async () => {

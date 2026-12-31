@@ -3,6 +3,15 @@
 // `packages/shared-domain/src/settings/settingsKeys.ts`.
 
 import type { ResolvedDeferredObjectiveActivePlansV2 } from './deferredObjectiveActivePlans.js';
+import type { SettingsUiPowerPayload } from './settingsUi/power.js';
+
+/**
+ * `power_updated`: emitted for every meter sample the Main home records. It
+ * carries what a sample moves and never the usage history. `readings` is left
+ * out while the home has no measurement.
+ */
+export type PowerUpdatedPayload = Pick<SettingsUiPowerPayload, 'status'>
+  & Partial<Pick<SettingsUiPowerPayload, 'readings'>>;
 
 /** `POWER_TRACKER_PERSISTED_EVENT`: emitted after every tracker persist, for every home. */
 export type PowerTrackerPersistedPayload = { homeId: string };

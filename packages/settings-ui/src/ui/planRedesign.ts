@@ -454,22 +454,11 @@ onSetupPathChange(doRender);
 document.addEventListener(CAPACITY_TARIFF_STATUS_CHANGED, doRender);
 document.addEventListener('pels:recommendations-updated', doRender);
 
-// `tracker === undefined` means the realtime push carried no full tracker —
-// keep the cached solar triple (the resolver's staleness gate retires it on
-// its own); an explicit tracker (or null) replaces it.
-//
-// MAIN-stream entry point, exactly like `renderPlan`: `power_updated` is
-// Main's push and is never widened, so while a meter area is the selected
-// scope it must NOT stomp the area's cached hero status (freshness, solar,
-// shortfall) with Main's. The area's status arrives through its own scoped
-// `ui_power` read instead.
-export const updatePlanPower = (
-  tracker?: SettingsUiPowerPayload['tracker'],
-): void => {
+// Repaint on Main's meter sample. The push brings none of the hero's figures
+// (the plan and the power read do), but the paint also retires a "Solar now"
+// line whose reading has gone stale. An area's Overview has its own reads.
+export const updatePlanPower = (): void => {
   if (getHomeScope().selectedHomeId !== MAIN_HOME_ID) return;
-  if (tracker !== undefined && solarNowReads.commit(solarNowReads.start())) {
-    cachedSolarNowInput = toSolarNowInput(tracker);
-  }
   doRender();
 };
 

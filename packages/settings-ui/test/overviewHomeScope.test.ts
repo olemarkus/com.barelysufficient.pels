@@ -692,7 +692,6 @@ describe('the bare-URI-prime realtime trap', () => {
 
     // Main's power stream says nothing about the area.
     emit('power_updated', {
-      tracker: null,
       status: { state: 'live', status: { powerNowKw: null } },
       readings: { state: 'received', lastPowerUpdateMs: 1_700_000_000_000 },
     });

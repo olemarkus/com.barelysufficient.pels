@@ -406,11 +406,10 @@ export const loadStaleDataStatus = async () => {
   }
 };
 
-export const updateStaleDataStatusFromPowerPayload = (power: SettingsUiPowerPayload | null) => {
-  // The payload may be a realtime push (an untrusted transport): classify the
-  // fact once here. A push carrying no valid fact keeps the last-known one —
-  // it must never fabricate `never` over a real stamp.
-  updateStaleDataBanner(classifyPowerReadingsFact(power?.readings));
+// A push without a readings stamp keeps the last one: it must never fabricate
+// `never` over a real stamp.
+export const updateStaleDataStatusFromPowerPayload = (power: Partial<Pick<SettingsUiPowerPayload, 'readings'>>) => {
+  updateStaleDataBanner(power.readings ?? null);
 };
 
 const syncLoadedPowerSource = (powerSource: unknown): void => {

@@ -68,15 +68,15 @@ const settingsCache = new Map<string, unknown>();
 const bootstrapServedSettingKeys = new Set<string>();
 const apiCache = new Map<string, unknown>();
 /**
- * The read-model GETs on the wire, by URI, with the invalidation generation
- * each was sent under (see `apiCachePathGenerations`). Readers that miss the
- * cache together, such as a panel refresh and the status poll on one tick,
- * share one request instead of each sending their own: every call counts
- * against the Homey cloud's per-Homey rate limit when the page is opened
- * remotely. A read that starts after an invalidation carries a newer
- * generation, so it never joins a request that predates the change.
+ * The read-model GETs on the wire, by URI, with the cache version each was sent
+ * under (see `apiCacheVersions`). Readers that miss the cache together, such as
+ * a panel refresh and the status poll on one tick, share one request instead of
+ * each sending their own: every call counts against the Homey cloud's per-Homey
+ * rate limit when the page is opened remotely. A read that starts after an
+ * invalidation carries a newer version, so it never joins a request that
+ * predates the change.
  */
-const apiReadsInFlight = new Map<string, { generation: number; read: Promise<unknown> }>();
+const apiReadsInFlight = new Map<string, { version: number; read: Promise<unknown> }>();
 
 export const getHomeyClient = () => homeyClient;
 
@@ -121,54 +121,49 @@ export const invalidateAllSettingCaches = () => {
   bootstrapServedSettingKeys.clear();
 };
 
-export const primeApiCache = <T>(uri: string, value: T) => {
-  apiCache.set(uri, value);
+/**
+ * How often each cached answer has been superseded: an invalidation or a primed
+ * answer bumps its URI. A GET remembers the version it was sent under, and an
+ * answer whose version has moved on is neither cached nor handed to a reader
+ * (`getApiReadModel`). A sweep of a path's home-scoped answers bumps one shared
+ * version (`scopedSweepKey`), because a scoped GET still in flight has no cache
+ * entry the sweep could find. The bare URI is not part of that sweep.
+ */
+const apiCacheVersions = new Map<string, number>();
+
+const scopedSweepKey = (path: string): string => `${path}?`;
+
+const bumpApiCacheVersion = (key: string) => {
+  apiCacheVersions.set(key, (apiCacheVersions.get(key) ?? 0) + 1);
 };
 
-// `defaults` fill the payload shape ONLY when no valid entry is cached yet, so
-// a partial patch can preserve cached fields it deliberately omits (e.g. a
-// status-only power push preserving the cached tracker) while a cold cache
-// still stores a fully-shaped payload for consumers that read every field.
-export const updateApiCache = <T extends Record<string, unknown>>(
-  uri: string,
-  patch: Partial<T>,
-  defaults?: Partial<T>,
-) => {
-  const current = apiCache.get(uri);
-  if (!isUnknownRecord(current)) {
-    apiCache.set(uri, { ...defaults, ...patch });
-    return;
-  }
-  apiCache.set(uri, { ...(current as T), ...patch });
+const apiCacheVersionOf = (uri: string): number => {
+  const own = apiCacheVersions.get(uri) ?? 0;
+  const queryStart = uri.indexOf('?');
+  if (queryStart === -1) return own;
+  return own + (apiCacheVersions.get(scopedSweepKey(uri.slice(0, queryStart))) ?? 0);
+};
+
+/** Store a complete, newer answer for `uri`. A GET already in flight gives way to it. */
+export const primeApiCache = <T>(uri: string, value: T) => {
+  apiCache.set(uri, value);
+  bumpApiCacheVersion(uri);
 };
 
 /**
- * Invalidation generations, keyed by base path (the URI up to `?`). A sweep can
- * only delete keys that are ALREADY cached — a request in flight during the
- * sweep has no cache entry yet, so without this gate its pre-sweep response
- * would land in the cache afterwards and, for models with no periodic
- * invalidation (devices), stay resolved for the rest of the WebView session.
- * `getApiReadModel` snapshots the generation before fetching and only caches
- * when it is unchanged. Generation scope is the whole path (bare + every scoped
- * variant): coarser than strictly needed, but a false positive only costs one
- * refetch, while per-key tracking would re-create the invisible-key problem
- * this exists to fix.
+ * Update some fields of the cached answer for `uri`. With nothing cached there
+ * is nothing to update: a partial answer must never stand in for a whole one,
+ * and the next GET, or the one in flight, brings every field.
  */
-const apiCachePathGenerations = new Map<string, number>();
-
-const apiCachePathOf = (uri: string): string => {
-  const queryStart = uri.indexOf('?');
-  return queryStart === -1 ? uri : uri.slice(0, queryStart);
-};
-
-const bumpApiCachePathGeneration = (uri: string) => {
-  const path = apiCachePathOf(uri);
-  apiCachePathGenerations.set(path, (apiCachePathGenerations.get(path) ?? 0) + 1);
+export const patchApiCache = <T extends object>(uri: string, patch: Partial<T>) => {
+  const current = apiCache.get(uri);
+  if (!isUnknownRecord(current)) return;
+  apiCache.set(uri, { ...current, ...patch });
 };
 
 export const invalidateApiCache = (uri: string) => {
   apiCache.delete(uri);
-  bumpApiCachePathGeneration(uri);
+  bumpApiCacheVersion(uri);
 };
 
 /**
@@ -193,24 +188,14 @@ export const homeScopedApiUri = (path: string, homeId?: string): string => (
     : `${path}?${SETTINGS_UI_HOME_ID_QUERY_PARAM}=${encodeURIComponent(homeId)}`
 );
 
-const scopedApiCacheKeys = (path: string): string[] => {
-  const prefix = `${path}?`;
-  return [...apiCache.keys()].filter((key) => key.startsWith(prefix));
-};
-
 /**
- * Drop every home-SCOPED entry for `path`, leaving the bare (whole-home) entry
- * intact. For the push paths that re-seed the bare entry from a realtime
- * payload: the push carries the main home's state only (`plan_updated` and
- * `power_updated` are deliberately never widened to sub-homes), so its cache
- * write must not be preceded by a sweep that would delete what it just wrote,
- * yet the sub-home entries it does NOT refresh must not survive as stale.
+ * Drop every home-SCOPED answer for `path`, cached or in flight, and leave the
+ * bare (whole-home) one alone.
  */
 export const invalidateApiCacheForScopedHomes = (path: string) => {
-  scopedApiCacheKeys(path).forEach((key) => apiCache.delete(key));
-  // Bumped even when the enumeration deleted nothing: the sweep's target may be
-  // a scoped read still in flight, whose key is not cached yet.
-  bumpApiCachePathGeneration(path);
+  const prefix = scopedSweepKey(path);
+  [...apiCache.keys()].filter((key) => key.startsWith(prefix)).forEach((key) => apiCache.delete(key));
+  bumpApiCacheVersion(prefix);
 };
 
 /**
@@ -223,22 +208,14 @@ export const invalidateApiCacheForScopedHomes = (path: string) => {
  * pre-change payload for the rest of the WebView session.
  */
 export const invalidateApiCacheForAllHomes = (path: string) => {
-  apiCache.delete(path);
+  invalidateApiCache(path);
   invalidateApiCacheForScopedHomes(path);
 };
 
-/**
- * Whether `uri`'s response may still be cached, given the generation observed
- * before its GET went out. Split out so the read path names the rule once.
- */
-const isApiCacheWriteStillValid = (uri: string, generationAtFetch: number): boolean => (
-  (apiCachePathGenerations.get(apiCachePathOf(uri)) ?? 0) === generationAtFetch
-);
-
 /** Fence a caller's uncached read against newer invalidations or publications. */
 export const captureApiCacheWriteGuard = (uri: string): (() => boolean) => {
-  const generationAtFetch = apiCachePathGenerations.get(apiCachePathOf(uri)) ?? 0;
-  return () => isApiCacheWriteStillValid(uri, generationAtFetch);
+  const version = apiCacheVersionOf(uri);
+  return () => apiCacheVersionOf(uri) === version;
 };
 
 /**
@@ -248,14 +225,13 @@ export const captureApiCacheWriteGuard = (uri: string): (() => boolean) => {
  * Such a payload is a refusal, not data: the runtime returns it while a home's
  * membership is still provisional, while its bundle is unwired, or when a
  * settings read behind the payload transiently failed. Every one of those
- * clears on its own without necessarily bumping this path's invalidation
- * generation — a home committing its first status announces only a
- * `plan_status_published` push, which `settingsChangeRouter` deliberately
- * excludes from the DEVICES sweep — so caching the refusal would pin an empty, badge-less
- * sub-home view for the rest of the WebView session. Skipping the write costs
- * one refetch per read while unavailable and self-heals the moment the runtime
- * can answer; the generation gate below stays untouched and still applies to
- * every resolved payload.
+ * clears on its own without necessarily bumping this URI's version — a home
+ * committing its first status announces only a `plan_status_published` push,
+ * which `settingsChangeRouter` deliberately excludes from the DEVICES sweep — so
+ * caching the refusal would pin an empty, badge-less sub-home view for the rest
+ * of the WebView session. Skipping the write costs one refetch per read while
+ * unavailable and self-heals the moment the runtime can answer; the version gate
+ * below still applies to every resolved payload.
  *
  * Shape-checked rather than typed: `getApiReadModel` is generic over the three
  * home-scopable read models, and only a scoped response carries `homeScope` at
@@ -413,27 +389,27 @@ export const callApi = async <T>(
   }
 };
 
-// One GET of a read model, caching its answer under the generation it was sent
-// with. The cache write belongs to the shared request, before it leaves
+// One GET of a read model, caching its answer unless its version has moved on.
+// The cache write belongs to the shared request, before it leaves
 // `apiReadsInFlight`: a reader that wakes up later then finds the answer
 // cached, or the newer request still in flight, and never sends a third.
-const readApiModel = async (uri: string, generation: number): Promise<unknown> => {
+const readApiModel = async (uri: string, version: number): Promise<unknown> => {
   const value = await callApi<unknown>('GET', uri);
   // An invalidation means this response predates a completed write or refresh.
   // A scoped refusal is never cached at all (see `isUnavailableScopedPayload`).
-  if (isApiCacheWriteStillValid(uri, generation) && !isUnavailableScopedPayload(value)) {
+  if (apiCacheVersionOf(uri) === version && !isUnavailableScopedPayload(value)) {
     apiCache.set(uri, value);
   }
   return value;
 };
 
-const fetchApiReadModel = (uri: string, generation: number): Promise<unknown> => {
+const fetchApiReadModel = (uri: string, version: number): Promise<unknown> => {
   const inFlight = apiReadsInFlight.get(uri);
-  if (inFlight?.generation === generation) return inFlight.read;
-  const read: Promise<unknown> = readApiModel(uri, generation).finally(() => {
+  if (inFlight?.version === version) return inFlight.read;
+  const read: Promise<unknown> = readApiModel(uri, version).finally(() => {
     if (apiReadsInFlight.get(uri)?.read === read) apiReadsInFlight.delete(uri);
   });
-  apiReadsInFlight.set(uri, { generation, read });
+  apiReadsInFlight.set(uri, { version, read });
   return read;
 };
 
@@ -443,13 +419,13 @@ export const getApiReadModel = async <T>(uri: string): Promise<T> => {
       countApiCacheHit();
       return apiCache.get(uri) as T;
     }
-    const generationAtFetch = apiCachePathGenerations.get(apiCachePathOf(uri)) ?? 0;
-    const value = await fetchApiReadModel(uri, generationAtFetch) as T;
+    const version = apiCacheVersionOf(uri);
+    const value = await fetchApiReadModel(uri, version) as T;
     // Retry an answer an invalidation overtook, so consumers receive a current
     // read model and can trust it when committing UI state; merely refusing to
     // cache the old response still let a late cold-boot request overwrite
     // newer facts in that state.
-    if (!isApiCacheWriteStillValid(uri, generationAtFetch)) continue;
+    if (apiCacheVersionOf(uri) !== version) continue;
     return value;
   }
 };

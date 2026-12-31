@@ -2,6 +2,7 @@ import type {
   DeferredObjectiveActivePlansUpdatedPayload,
   PlanStatusPublishedPayload,
   PowerTrackerPersistedPayload,
+  PowerUpdatedPayload,
 } from '../packages/contracts/src/realtimeEventPayloads';
 import {
   DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT,
@@ -89,10 +90,11 @@ export const emitSettingsUiPowerUpdatedForApp = (
   // the pull's own resolver; with no measurement latched the field is
   // omitted, and the WebView keeps its last-known readings fact.
   const readings = resolvePowerReadingsForUi(powerTracker);
-  realtime.call(api, 'power_updated', {
+  const payload: PowerUpdatedPayload = {
     status: resolveRealtimePowerStatus(status, powerTracker),
     ...(readings.state === 'received' ? { readings } : {}),
-  })
+  };
+  realtime.call(api, 'power_updated', payload)
     .catch((error: unknown) => onError('Failed to emit power_updated event', error as Error));
 };
 

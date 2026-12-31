@@ -4,7 +4,7 @@ import {
   SETTINGS_UI_RESET_POWER_STATS_PATH,
 } from '../../../contracts/src/settingsUi/paths.ts';
 import { type SettingsUiResetPowerStatsResponse } from '../../../contracts/src/settingsUi/power.ts';
-import { callApi, invalidateApiCacheForScopedHomes, primeApiCache } from './homey.ts';
+import { callApi, invalidateApiCacheForAllHomes, primeApiCache } from './homey.ts';
 import { showToast, showToastError } from './toast.ts';
 import { logSettingsError, logSettingsInfo } from './logging.ts';
 import { refreshDailyBudgetPlan } from './dailyBudget.ts';
@@ -50,10 +50,10 @@ export const handleResetStats = async (btn: MdButtonElement) => {
   try {
     const response = await callApi<SettingsUiResetPowerStatsResponse>('POST', SETTINGS_UI_RESET_POWER_STATS_PATH, {});
     // The reset answers for the main home only; drop the sub-home entries it
-    // cannot speak for instead of leaving them to serve pre-reset figures.
-    invalidateApiCacheForScopedHomes(SETTINGS_UI_POWER_PATH);
-    primeApiCache(SETTINGS_UI_POWER_PATH, response?.power
-      ?? { tracker: {}, readings: { state: 'never' }, status: { state: 'unavailable', reason: 'read_failed' } });
+    // cannot speak for instead of leaving them to serve pre-reset figures. An
+    // answer without the power data is read again rather than made up.
+    invalidateApiCacheForAllHomes(SETTINGS_UI_POWER_PATH);
+    if (response?.power) primeApiCache(SETTINGS_UI_POWER_PATH, response.power);
 
     // Repaint through the generation-fenced refresh (not directly captured
     // reads): a scope pick landing while the reset repaints would otherwise
