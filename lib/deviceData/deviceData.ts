@@ -28,6 +28,8 @@ type SettingsEvents = {
 };
 
 const CLEAR_TIMER = 'missingDeviceDataClear';
+const COUNT_TIMER = 'missingDeviceCount';
+const COUNT_INTERVAL_MS = 60 * 60 * 1000;
 
 export class DeviceData {
   private readonly registry: DeviceDataRegistry;
@@ -42,6 +44,7 @@ export class DeviceData {
     private readonly timers: TimerRegistry,
     getDatabase: () => UserdataDatabase,
     holders: readonly DeviceDataHolder[],
+    private readonly readFullDeviceList: () => Promise<void>,
   ) {
     this.registry = new DeviceDataRegistry(holders, () => !this.started);
     this.presence = new DevicePresence(
@@ -54,7 +57,7 @@ export class DeviceData {
 
   /** A full device list from Homey was accepted. */
   readonly observeDeviceList = (list: HomeyDeviceList): void => {
-    this.presence.observe(list, Date.now());
+    this.presence.observe(list);
     this.scheduleMissingDeviceClear();
   };
 
@@ -66,17 +69,20 @@ export class DeviceData {
   attach(events: SettingsEvents): void {
     this.started = true;
     events.on('set', this.onSettingChanged);
+    this.timers.registerInterval(COUNT_TIMER, setInterval(this.countMissingTime, COUNT_INTERVAL_MS));
     this.scheduleMissingDeviceClear();
   }
 
   detach(events: SettingsEvents): void {
     this.started = false;
     this.timers.clear(CLEAR_TIMER);
+    this.timers.clear(COUNT_TIMER);
+    this.presence.saveCount();
     events.removeListener('set', this.onSettingChanged);
   }
 
   read(): StoredDeviceDataRead {
-    return { devices: this.presence.readStoredDevices(), clear: this.outcome };
+    return { devices: this.presence.readStoredDevices(Date.now()), clear: this.outcome };
   }
 
   private readonly onSettingChanged = (key: string): void => {
@@ -100,11 +106,23 @@ export class DeviceData {
     }
   }
 
+  /**
+   * A quiet home may get no full list for weeks, so a device that is due is
+   * checked against a new one, which clears it.
+   */
+  private readonly countMissingTime = (): void => {
+    this.presence.saveCount();
+    if (this.presence.dueForClearing().size === 0) return;
+    void this.readFullDeviceList().catch((error: unknown) => {
+      getLogger('device-data').warn({ event: 'missing_device_check_failed', err: normalizeError(error) });
+    });
+  };
+
   private scheduleMissingDeviceClear(): void {
-    if (!this.started || this.timers.has(CLEAR_TIMER) || this.presence.dueForClearing(Date.now()).size === 0) return;
+    if (!this.started || this.timers.has(CLEAR_TIMER) || this.presence.dueForClearing().size === 0) return;
     this.timers.registerTimeout(CLEAR_TIMER, setTimeout(() => {
       this.timers.clear(CLEAR_TIMER);
-      const due = this.presence.dueForClearing(Date.now());
+      const due = this.presence.dueForClearing();
       if (due.size > 0) void this.clear(due, 'automatic');
     }, 0));
   }

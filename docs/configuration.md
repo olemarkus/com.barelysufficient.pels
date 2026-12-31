@@ -584,7 +584,7 @@ Advanced is for diagnostics, cleanup, and expert tuning.
 | **Debug logging** | Turns on the log streams for the scenarios you are investigating. |
 | **Diagnostics reports** | **Send a daily diagnostics report**, or **Send a report on specific events**, to the developer. |
 | **Reset usage history** | Clears hourly samples, daily totals, and weekday/weekend averages. |
-| **Clear device data** | Clears the selected device's settings, what PELS has learned about it, its schedules and its Smart task. This can't be undone. A device still in Homey starts over as if it were new. The list includes devices no longer in Homey, with the day PELS first saw them missing. A device you no longer allow for PELS counts as not in Homey. PELS clears a device by itself 30 days after it first sees it missing. |
+| **Clear device data** | Clears the selected device's settings, what PELS has learned about it, its schedules and its Smart task. This can't be undone. A device still in Homey starts over as if it were new. The list includes devices no longer in Homey, with the day PELS first saw them missing. A device you no longer allow for PELS counts as not in Homey. PELS clears a device by itself 30 days after it first sees it missing. Time when PELS is not running does not count. |
 | **Clear devices not in Homey** | Clears the same for every device not in Homey, without waiting for the 30 days. The button shows how many there are. |
 | **Device log** | Writes a selected Homey device payload to the app logs for inspection. |
 

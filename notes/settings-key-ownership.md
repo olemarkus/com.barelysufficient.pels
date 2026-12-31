@@ -701,13 +701,14 @@ The operation runs for two reasons, through the same call:
   Only a list that proves the device is gone counts: never one built from
   Insights, nor one with a rejected payload whose device id cannot be read. A
   rejected payload with a readable id counts its device as listed. The userdata
-  table `device_presence` holds each device's last name and when it went
-  missing; a device that returns has the time removed. `device_presence_lists`
-  holds the time of the latest full list. A Homey can start with its clock weeks
-  behind and have it corrected minutes later, so while the clock reads more than
-  an hour before that list, or before a stored missing date, PELS dates no
-  device, changes no date and clears nothing. A device that returns still has
-  its time removed.
+  table `device_presence` holds each device's last name and how long PELS has
+  seen it missing; a device that returns has that time removed. A Homey can
+  start with its clock weeks behind and have it corrected minutes later, so the
+  time is counted on the process's own clock, saved once an hour and at
+  shutdown, and never taken from two dates. Time PELS is not running does not
+  count. Once a device is due, the hourly count asks for a new full list, and
+  that list clears it. The day shown in settings is worked out from the time
+  counted.
 - When the owner asks. The page writes `device_data_clear_request`
   (`{ id, deviceIds }`, `packages/shared-domain/src/settings/deviceDataClear.ts`);
   the runtime takes and unsets it, and a request left from an earlier run is

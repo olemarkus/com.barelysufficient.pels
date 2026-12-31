@@ -1,15 +1,16 @@
 /**
- * Which devices PELS holds data for Homey no longer has, and since when.
+ * Which devices PELS holds data for Homey no longer has, and for how long.
  *
  * Judged on each full device list from Homey and on nothing else. Names are
  * recorded while Homey lists the device, so one removed while PELS was not
  * running is still named. This run's own last list says who is missing; the
- * stored record says since when, across restarts.
+ * stored record says for how long, across restarts.
  *
- * A Homey can start with its clock weeks behind and have it corrected minutes
- * later (`lib/power/clockStep.ts`). A date taken from such a clock would make
- * the 30 days pass at the correction, so while the clock is behind what PELS
- * has already seen, nothing is dated, no date changes and nothing is due.
+ * That time is counted on the process's own clock, never taken from two dates:
+ * a Homey can start with its clock weeks behind and have it corrected minutes
+ * later (`lib/power/clockStep.ts`), and a date from before the correction would
+ * make the 30 days pass at once. Time PELS is not running is not counted, so a
+ * device is cleared late rather than early.
  */
 import type { StoredDevice, StoredDevicePresence } from '../../packages/contracts/src/storedDeviceData';
 import { getLogger } from '../logging/logger';
@@ -17,29 +18,18 @@ import type { HomeyDeviceList } from '../ports/homeyDeviceList';
 import { sameJson } from '../store/jsonRowTable';
 import { normalizeError } from '../utils/errorUtils';
 import type { DeviceDataRegistry } from './deviceDataRegistry';
-import type { DevicePresenceStore, PresenceRecord, PresenceState } from './devicePresenceStore';
+import type { DevicePresenceStore, PresenceRecord, PresenceRecords } from './devicePresenceStore';
 
 /** How long PELS keeps everything for a device Homey no longer has. */
 export const MISSING_DEVICE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** A clock before this has not been set since Homey started. */
-const CLOCK_SET_FROM_MS = Date.UTC(2026, 0, 1);
-
-/** How often the time of the latest list is saved, and so how far behind it the clock may read. */
-const LIST_TIME_INTERVAL_MS = 60 * 60 * 1000;
-
-/** Whether the clock reads earlier than something PELS has already seen by it. */
-const isClockBehind = ({ records, latestListMs }: PresenceState, nowMs: number): boolean => (
-  nowMs < CLOCK_SET_FROM_MS
-  || (latestListMs !== undefined && nowMs < latestListMs - LIST_TIME_INTERVAL_MS)
-  || [...records.values()].some(({ missingSinceMs }) => missingSinceMs !== undefined && missingSinceMs > nowMs)
-);
-
 export class DevicePresence {
   private lastList: HomeyDeviceList | undefined;
-  private state: PresenceState | null = null;
+  private records: PresenceRecords | null = null;
   /** What the store last answered or took. */
-  private saved: PresenceState | null = null;
+  private saved: PresenceRecords | null = null;
+  /** When the missing devices' time was last counted, on the process's clock. */
+  private countedAtMs = 0;
   private storeFailed = false;
 
   constructor(
@@ -50,44 +40,45 @@ export class DevicePresence {
   /** Whether this run's last full list lacks the device; no list yet says no device is missing. */
   readonly isMissing = (deviceId: string): boolean => this.lastList !== undefined && !this.lastList.has(deviceId);
 
-  observe(list: HomeyDeviceList, nowMs: number): void {
+  observe(list: HomeyDeviceList): void {
+    // Up to now the previous list stood.
+    const records = this.count();
     this.lastList = list;
-    const state = this.loadState();
-    if (state === null) return;
-    const { records, latestListMs = nowMs } = state;
-    const datedMs = isClockBehind(state, nowMs) ? undefined : nowMs;
+    if (records === null) return;
     const held = this.registry.read();
     const known = new Set([...held.ids, ...(held.complete ? [] : records.keys())]);
-    this.save({
-      ...state,
-      records: new Map([...known].map((deviceId) => [
-        deviceId, this.nextRecord(deviceId, records.get(deviceId) ?? {}, list, datedMs),
-      ])),
-      ...(datedMs === undefined ? {} : { latestListMs: Math.max(latestListMs, datedMs) }),
-    });
+    this.save(new Map([...known].map((deviceId) => [
+      deviceId, this.nextRecord(deviceId, records.get(deviceId) ?? {}, list),
+    ])));
+  }
+
+  /** Save how long the missing devices have been missing, so a restart loses little of it. */
+  saveCount(): void {
+    const records = this.count();
+    if (records !== null) this.save(records);
   }
 
   /** The devices that have been missing for the whole retention, by this run's own list. */
-  dueForClearing(nowMs: number): ReadonlySet<string> {
-    if (this.state === null || isClockBehind(this.state, nowMs)) return new Set();
-    return new Set([...this.state.records].filter(([deviceId, { missingSinceMs }]) => (
-      missingSinceMs !== undefined && nowMs - missingSinceMs >= MISSING_DEVICE_RETENTION_MS && this.isMissing(deviceId)
+  dueForClearing(): ReadonlySet<string> {
+    return new Set([...this.count() ?? []].filter(([deviceId, { missingForMs }]) => (
+      missingForMs !== undefined && missingForMs >= MISSING_DEVICE_RETENTION_MS && this.isMissing(deviceId)
     )).map(([deviceId]) => deviceId));
   }
 
   /** Nothing is held for these devices any more. */
   forget(ids: ReadonlySet<string>): void {
-    const state = this.loadState();
-    if (state === null) return;
-    this.save({ ...state, records: new Map([...state.records].filter(([deviceId]) => !ids.has(deviceId))) });
+    const records = this.count();
+    if (records !== null) this.save(new Map([...records].filter(([deviceId]) => !ids.has(deviceId))));
   }
 
-  readStoredDevices(): StoredDevice[] {
-    const records = this.loadState()?.records;
+  readStoredDevices(nowMs: number): StoredDevice[] {
+    const records = this.count();
     return [...this.registry.read().ids].map((deviceId) => {
-      const { name, missingSinceMs } = records?.get(deviceId) ?? {};
+      const { name, missingForMs } = records?.get(deviceId) ?? {};
       return {
-        deviceId, ...(name === undefined ? {} : { name }), presence: this.presenceOf(deviceId, missingSinceMs),
+        deviceId,
+        ...(name === undefined ? {} : { name }),
+        presence: this.presenceOf(deviceId, missingForMs === undefined ? undefined : nowMs - missingForMs),
       };
     });
   }
@@ -97,46 +88,52 @@ export class DevicePresence {
     return { state: 'missing', ...(sinceMs === undefined ? {} : { sinceMs }) };
   }
 
-  /** `datedMs` is the time a newly missing device is dated by, absent while the clock is behind. */
-  private nextRecord(
-    deviceId: string, previous: PresenceRecord, list: HomeyDeviceList, datedMs: number | undefined,
-  ): PresenceRecord {
-    const { missingSinceMs } = previous;
+  private nextRecord(deviceId: string, previous: PresenceRecord, list: HomeyDeviceList): PresenceRecord {
+    const { missingForMs } = previous;
     const name = list.names.get(deviceId) ?? previous.name;
     const named = name === undefined ? {} : { name };
     if (list.has(deviceId)) {
-      if (missingSinceMs !== undefined) {
-        getLogger('device-data').info({ event: 'device_with_data_returned', deviceId, missingSinceMs });
+      if (missingForMs !== undefined) {
+        getLogger('device-data').info({ event: 'device_with_data_returned', deviceId, missingForMs });
       }
       return named;
     }
-    if (missingSinceMs !== undefined) return { ...named, missingSinceMs };
-    if (datedMs === undefined) return named;
+    if (missingForMs !== undefined) return { ...named, missingForMs };
     getLogger('device-data').info({ event: 'device_with_data_missing', deviceId, ...named });
-    return { ...named, missingSinceMs: datedMs };
+    return { ...named, missingForMs: 0 };
   }
 
-  /** The state, read once; a store that cannot be read is read again at the next list. */
-  private loadState(): PresenceState | null {
-    if (this.state !== null) return this.state;
+  /** The records, with the time since the last count added to each device this run's last list lacks. */
+  private count(): PresenceRecords | null {
+    const nowMs = performance.now();
+    const elapsedMs = nowMs - this.countedAtMs;
+    this.countedAtMs = nowMs;
+    const records = this.loadRecords();
+    if (records === null) return null;
+    this.records = new Map([...records].map(([deviceId, record]) => [
+      deviceId, record.missingForMs === undefined || !this.isMissing(deviceId)
+        ? record : { ...record, missingForMs: record.missingForMs + elapsedMs },
+    ]));
+    return this.records;
+  }
+
+  /** Read once; a store that cannot be read is read again at the next count. */
+  private loadRecords(): PresenceRecords | null {
+    if (this.records !== null) return this.records;
     try {
-      this.state = this.getStore().read();
-      this.saved = this.state;
+      this.records = this.getStore().read();
+      this.saved = this.records;
       this.storeFailed = false;
     } catch (error) {
       this.logStoreFailure('device_presence_read_failed', error);
     }
-    return this.state;
+    return this.records;
   }
 
-  /**
-   * The state held stands on a failed write, and the next list writes it
-   * again. The time of the latest list alone is written once an hour.
-   */
-  private save(next: PresenceState): void {
-    this.state = next;
-    if (this.saved !== null && sameJson([...this.saved.records], [...next.records])
-      && (next.latestListMs ?? 0) - (this.saved.latestListMs ?? 0) < LIST_TIME_INTERVAL_MS) return;
+  /** The records held stand on a failed write, and the next save writes them again. */
+  private save(next: PresenceRecords): void {
+    this.records = next;
+    if (this.saved !== null && sameJson([...this.saved], [...next])) return;
     try {
       this.getStore().write(next);
       this.saved = next;

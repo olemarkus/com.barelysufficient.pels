@@ -48,7 +48,9 @@ describe('saving a metering socket', () => {
 describe('turning on Managed for a metering socket', () => {
   beforeEach(() => { vi.resetModules(); });
 
-  const manage = async (read: DevicePowerSetupRead, stored: Record<string, string | null>) => {
+  const manage = async (
+    read: DevicePowerSetupRead, stored: Record<string, string | null>, turnOffAgain = false,
+  ) => {
     const homey = createHomeyMock({ settings: { [DEVICE_POWER_SOURCES]: stored } });
     const { setHomeyClient } = await import('../src/ui/homey.ts');
     setHomeyClient(homey);
@@ -57,7 +59,10 @@ describe('turning on Managed for a metering socket', () => {
     const [{ applyManagedOptIn }, { beginManagedControlIntent }] = await Promise.all([
       import('../src/ui/deviceDetail/managedOptIn.ts'), import('../src/ui/managedControlIntent.ts'),
     ]);
-    await applyManagedOptIn('plug', beginManagedControlIntent('plug'), {}, vi.fn(), vi.fn());
+    const refresh = vi.fn();
+    const applied = applyManagedOptIn('plug', beginManagedControlIntent('plug'), {}, refresh, refresh);
+    if (turnOffAgain) beginManagedControlIntent('plug');
+    await applied;
     return homey;
   };
 
@@ -70,6 +75,12 @@ describe('turning on Managed for a metering socket', () => {
     const other = entry('other', { configured: true, sourceId: 'plug' });
     const homey = await manage(setup([other], 'other'), { other: 'plug' });
     expect(homey.__settingsStore[DEVICE_POWER_SOURCES]).toEqual({ other: 'plug' });
+  });
+
+  it('leaves the assignment when Managed is turned off again before it is written', async () => {
+    const homey = await manage(setup([], null), { gone: 'plug' }, true);
+    expect(homey.__settingsStore[DEVICE_POWER_SOURCES]).toEqual({ gone: 'plug' });
+    expect(homey.set).not.toHaveBeenCalled();
   });
 
   it('writes nothing for a socket no assignment names', async () => {
