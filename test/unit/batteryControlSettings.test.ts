@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { readBatteryControlSettings } from '../../lib/battery/batteryControlSettings';
+import { BatteryManagedSettings, readBatteryControlSettings } from '../../lib/battery/batteryControlSettings';
 import {
   isBatteryControlEnabled,
   parseBatteryControlDevices,
 } from '../../packages/shared-domain/src/settings/batteryControlDevices';
 import { BatteryClaimStore } from '../../lib/battery/batteryClaimStore';
 import type { SettingsPort } from '../../lib/ports/homeyRuntime';
-import { BATTERY_CONTROL_DEVICES, PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX } from '../../lib/utils/settingsKeys';
+import {
+  BATTERY_CONTROL_DEVICES, BATTERY_MANAGED_CHOICES_SETTLED, PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX,
+} from '../../lib/utils/settingsKeys';
 
 // A settings store as the SDK answers it: an unset key reads `null`, and the
 // key list follows `set`/`unset`. `keyListThrows` models a key list that fails.
@@ -24,22 +26,22 @@ const settingsStore = (initial: Record<string, unknown>, options: { keyListThrow
 };
 
 describe('battery_control_devices', () => {
-  it('reads a per-battery map and keeps only explicit false as an opt-out', () => {
+  it('reads a per-battery map and takes only an explicit true as managed', () => {
     const devices = parseBatteryControlDevices({ a: false, b: true });
     expect(devices).toEqual({ a: false, b: true });
     expect(isBatteryControlEnabled(devices ?? {}, 'a')).toBe(false);
     expect(isBatteryControlEnabled(devices ?? {}, 'b')).toBe(true);
-    expect(isBatteryControlEnabled(devices ?? {}, 'absent')).toBe(true);
+    expect(isBatteryControlEnabled(devices ?? {}, 'absent')).toBe(false);
   });
 
   it.each([null, [], 'on', { a: 'false' }, { a: false, b: 0 }, { '': false }])(
-    'refuses %j whole rather than turning an opted-out battery back on',
+    'refuses %j whole rather than turning one battery off',
     (value) => {
       expect(parseBatteryControlDevices(value)).toBeNull();
     },
   );
 
-  it('reads a never-written key as every battery on, and a failed list or junk as unknown', () => {
+  it('reads a never-written key as no battery on, and a failed list or junk as unknown', () => {
     expect(readBatteryControlSettings(settingsStore({ other: 1 }))).toEqual({ status: 'resolved', devices: {} });
     expect(readBatteryControlSettings(settingsStore({}))).toEqual({ status: 'resolved', devices: {} });
     expect(readBatteryControlSettings(settingsStore({ [BATTERY_CONTROL_DEVICES]: { a: false } })))
@@ -49,6 +51,75 @@ describe('battery_control_devices', () => {
     )).toEqual({ status: 'unavailable' });
     expect(readBatteryControlSettings(settingsStore({ [BATTERY_CONTROL_DEVICES]: 'junk' })))
       .toEqual({ status: 'unavailable' });
+  });
+});
+
+describe('batteries of an install from before the choice was explicit', () => {
+  const claimKey = `${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}claimed`;
+  const known = (...ids: string[]) => ({ status: 'resolved', deviceIds: new Set(ids) }) as const;
+
+  it('reads a battery PELS holds a record for as managed until the choices are settled', () => {
+    const settings = settingsStore({ [claimKey]: 'unreadable record', [BATTERY_CONTROL_DEVICES]: { off: false } });
+    const managed = new BatteryManagedSettings(settings);
+    expect(managed.isManaged('claimed')).toBe(true);
+    expect(managed.isManaged('off')).toBe(false);
+    expect(managed.isManaged('watched')).toBe(false);
+    // An opt-out stands over the record of a hand-back still owed.
+    expect(new BatteryManagedSettings(settingsStore({
+      [claimKey]: {}, [BATTERY_CONTROL_DEVICES]: { claimed: false },
+    })).isManaged('claimed')).toBe(false);
+  });
+
+  it('stores each battery it finds once, over no choice the owner made', () => {
+    const settings = settingsStore({ [claimKey]: {}, [BATTERY_CONTROL_DEVICES]: { off: false } });
+    const managed = new BatteryManagedSettings(settings);
+    managed.keepExistingBatteries({ status: 'unavailable' });
+    expect(settings.get(BATTERY_CONTROL_DEVICES)).toEqual({ off: false });
+
+    managed.keepExistingBatteries(known('watched', 'off'));
+    expect(settings.get(BATTERY_CONTROL_DEVICES)).toEqual({ claimed: true, watched: true, off: false });
+    expect(managed.isManaged('watched')).toBe(true);
+
+    managed.keepExistingBatteries(known('watched', 'off', 'added'));
+    expect(managed.isManaged('added')).toBe(false);
+  });
+
+  it('settles a home without a battery, so its first one is left to the owner', () => {
+    const settings = settingsStore({ other: 1 });
+    new BatteryManagedSettings(settings).keepExistingBatteries(known());
+    const later = new BatteryManagedSettings(settings);
+    later.keepExistingBatteries(known('first'));
+    expect(later.isManaged('first')).toBe(false);
+  });
+
+  it('tries again at the next boot after a write that failed or a map it could not read', () => {
+    const base = settingsStore({ other: 1 });
+    let refuse = true;
+    const settings: SettingsPort = {
+      ...base,
+      set: (key, value) => {
+        if (refuse && key === BATTERY_MANAGED_CHOICES_SETTLED) throw new Error('busy');
+        base.set(key, value);
+      },
+    };
+    new BatteryManagedSettings(settings).keepExistingBatteries(known('watched'));
+    expect(settings.getKeys()).not.toContain(BATTERY_MANAGED_CHOICES_SETTLED);
+    refuse = false;
+    new BatteryManagedSettings(settings).keepExistingBatteries(known('watched'));
+    expect(settings.get(BATTERY_MANAGED_CHOICES_SETTLED)).toBe(true);
+
+    const junk = settingsStore({ [BATTERY_CONTROL_DEVICES]: 'junk' });
+    new BatteryManagedSettings(junk).keepExistingBatteries(known('watched'));
+    expect(junk.get(BATTERY_CONTROL_DEVICES)).toBe('junk');
+    expect(junk.getKeys()).not.toContain(BATTERY_MANAGED_CHOICES_SETTLED);
+  });
+
+  it('keeps nothing for a new install', () => {
+    const settings = settingsStore({});
+    const managed = new BatteryManagedSettings(settings);
+    managed.noteInstallAtBoot('new');
+    managed.keepExistingBatteries(known('battery'));
+    expect(managed.isManaged('battery')).toBe(false);
   });
 });
 

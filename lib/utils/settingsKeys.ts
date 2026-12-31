@@ -166,6 +166,9 @@ export const parseHomeScopedSettingsKey = (key: string): { baseKey: string; home
 export const PER_DEVICE_EXTERNAL_OFF_HOLD_KEY_PREFIX = 'external_off_hold.';
 // Compatibility migration for existing last-resort relay settings.
 export const LAST_RESORT_EXTERNAL_OFF_MIGRATED = 'last_resort_external_off_migrated';
+// Set once an install's batteries hold an explicit Managed choice. Owned by
+// `lib/battery/batteryControlSettings.ts`, which says what an install without it means.
+export const BATTERY_MANAGED_CHOICES_SETTLED = 'battery_managed_choices_settled';
 // Runtime state PELS owes a battery: one key per battery PELS has claimed,
 // `battery_control_claim.<deviceId>`, holding the claim value to hand it back
 // to. Owned by `lib/battery/batteryClaimStore.ts`, which says why it is a

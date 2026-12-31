@@ -161,7 +161,7 @@ describe('Belgian battery-only setup', () => {
     state.latestDevices = [{
       id: 'battery', deviceClass: 'battery', batteryControl: 'drivable', powerCapable: true,
     }] as typeof state.latestDevices;
-    state.batteryControl = { status: 'resolved', devices: {} };
+    state.batteryControl = { status: 'resolved', devices: { battery: true } };
     state.managedMap = {};
     state.controllableMap = {};
     setup.publishSetupMarket({ state: 'resolved', country: 'BE' });

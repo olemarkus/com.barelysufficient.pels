@@ -34,7 +34,7 @@ for (const [width, mobile] of [[320, true], [480, false]] as const) {
         };
         (window as unknown as { __PELS_HOMEY_STUB__: unknown }).__PELS_HOMEY_STUB__ = {
           settings: {
-            target_devices_snapshot: [battery], battery_control_devices: {},
+            target_devices_snapshot: [battery], battery_control_devices: { [battery.id]: true },
             controllable_devices: { [battery.id]: true }, capacity_dry_run: false,
             continuous_battery_plan: { [battery.id]: initialConfig },
           },

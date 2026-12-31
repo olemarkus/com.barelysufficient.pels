@@ -128,11 +128,11 @@ describe('home battery in the settings UI', () => {
       .toBe('battery');
   });
 
-  it('reads a battery\'s Managed from its own setting: on unless turned off', async () => {
+  it('reads a battery\'s Managed from its own setting: on once turned on', async () => {
     const { state, resolveManagedState } = await import('../src/ui/state.ts');
     state.latestDevices = [buildDevice({ id: 'battery-1', deviceClass: 'battery', isBatteryOrSolar: true })];
     state.managedMap = {};
-    state.batteryControl = { status: 'resolved', devices: {} };
+    state.batteryControl = { status: 'resolved', devices: { 'battery-1': true } };
     expect(resolveManagedState('battery-1')).toBe(true);
     state.batteryControl = { status: 'resolved', devices: { 'battery-1': false } };
     expect(resolveManagedState('battery-1')).toBe(false);
@@ -153,8 +153,9 @@ describe('home battery in the settings UI', () => {
     expect(resolveManagedState('battery-1')).toBe(false);
     expect(resolveDeviceManageability(battery)).toMatchObject({ canManage: false, isManaged: false });
 
+    // Never written: nobody turned the battery on, and its switch is offered.
     applyBatteryControlSettings({ batteryControl: null } as never);
-    expect(resolveManagedState('battery-1')).toBe(true);
+    expect(resolveDeviceManageability(battery)).toMatchObject({ canManage: true, isManaged: false });
   });
 
   it('explains ranked solar charging and available power-limit discharge', async () => {

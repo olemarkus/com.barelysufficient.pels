@@ -312,7 +312,7 @@ describe('setup review', () => {
     const onChooseGoals = vi.fn();
     const onStart = vi.fn();
     const props = {
-      path: { steps: [], doneCount: 0, offersEvCharger: false, offersMainFuse: false, lede: '', simulating: true },
+      path: { steps: [], doneCount: 0, offersMainFuse: false, lede: '', simulating: true },
       activeMode: null, priorityFraming: 'none' as const, meterSummary: null, busy: false, error: null, solarNote: null,
       onStart, onContinue: vi.fn(), onChooseGoals, hasGoalActions: true,
     };
@@ -337,7 +337,7 @@ describe('setup review', () => {
     const root = mount();
     const battery = { ...device('battery'), status: 'PELS can only watch it', watchOnly: true };
     const paint = (priorityFraming: 'limit' | 'solar' | 'none') => act(() => render(h(SetupReview, {
-      path: { steps: [], doneCount: 0, offersEvCharger: false, offersMainFuse: false, lede: '', simulating: true },
+      path: { steps: [], doneCount: 0, offersMainFuse: false, lede: '', simulating: true },
       activeMode: 'Home', priorityFraming, meterSummary: null, busy: false, error: null, solarNote: null,
       devices: [battery, device('heater')],
       onStart: vi.fn(), onContinue: vi.fn(), onChooseGoals: null, hasGoalActions: false,
@@ -356,7 +356,7 @@ describe('setup review', () => {
     const root = mount();
     const onOpenDevice = vi.fn();
     act(() => render(h(SetupReview, {
-      path: { steps: [], doneCount: 0, offersEvCharger: false, offersMainFuse: false, lede: '', simulating: true },
+      path: { steps: [], doneCount: 0, offersMainFuse: false, lede: '', simulating: true },
       activeMode: null, priorityFraming: 'none' as const, meterSummary: null, busy: false, error: null, solarNote: null,
       devices: [{
         ...device('car'),

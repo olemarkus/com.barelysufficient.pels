@@ -153,6 +153,12 @@ const parseClaimRecord = (value: unknown): BatteryClaimRecord | null => {
 
 const claimKey = (deviceId: string): string => `${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}${deviceId}`;
 
+/** The batteries a settings key list holds a claim record for, readable or not. */
+export const listClaimedDeviceIds = (keys: readonly string[]): string[] => keys
+  .filter((key) => key.startsWith(PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX))
+  .map((key) => key.slice(PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX.length))
+  .filter((deviceId) => deviceId.length > 0);
+
 const logger = getLogger('battery');
 
 export type LoadedBatteryClaims = {
@@ -248,13 +254,10 @@ export class BatteryClaimStore {
     if (keyList.status !== 'resolved') return { status: 'unavailable' };
     const records = new Map<string, BatteryClaimRecord>();
     const unreadableDeviceIds: string[] = [];
-    for (const key of keyList.keys) {
-      if (!key.startsWith(PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX)) continue;
-      const deviceId = key.slice(PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX.length);
-      if (deviceId.length === 0) continue;
+    for (const deviceId of listClaimedDeviceIds(keyList.keys)) {
       let record: BatteryClaimRecord | null;
       try {
-        record = parseClaimRecord(this.settings.get(key));
+        record = parseClaimRecord(this.settings.get(claimKey(deviceId)));
       } catch {
         record = null;
       }

@@ -127,7 +127,7 @@ describe('home battery app actions', () => {
     mockHomeyInstance.settings.unset(`${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}sigen`);
     mockHomeyInstance.settings.unset(`${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}second-battery`);
     mockHomeyInstance.settings.unset(`${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}venus`);
-    mockHomeyInstance.settings.unset(BATTERY_CONTROL_DEVICES);
+    mockHomeyInstance.settings.set(BATTERY_CONTROL_DEVICES, { sigen: true, 'second-battery': true, venus: true });
   });
 
   afterEach(() => {

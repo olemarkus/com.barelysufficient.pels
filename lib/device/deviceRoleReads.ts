@@ -33,7 +33,7 @@ export function isBatteryOrSolarDeviceId(transport: DeviceRoleMembership | undef
 /**
  * Whether the owner has this device managed. A solar device is always read. A
  * home battery's Managed choice is the battery control setting, answered by
- * `lib/battery` (absent = on, unreadable = off). Any other device: the
+ * `lib/battery` (absent or unreadable = off). Any other device: the
  * managed-devices map.
  */
 export function resolveDeviceManagedState(

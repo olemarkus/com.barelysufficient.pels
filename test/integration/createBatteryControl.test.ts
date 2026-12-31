@@ -14,7 +14,9 @@ import { partialDouble } from '../helpers/partialDouble';
 const BATTERY = 'battery-1';
 
 const settingsStore = (): SettingsPort => {
-  const values = new Map<string, unknown>([['capacity_limit_kw', 10]]);
+  const values = new Map<string, unknown>([
+    ['capacity_limit_kw', 10], ['battery_control_devices', { [BATTERY]: true }],
+  ]);
   return {
     get: (key) => (values.has(key) ? values.get(key) : null),
     set: (key, value) => { values.set(key, value); },

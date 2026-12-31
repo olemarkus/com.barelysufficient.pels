@@ -17,7 +17,7 @@ import { BatteryExecutor, VERIFICATION_MAX_WAIT_MS } from '../../lib/executor/ba
 import type { StorageDecidedDevice } from '../../lib/planContract/storageDecision';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import type { ExecutorDeviceReadDeps, ObserverDeviceRead } from '../../lib/executor/executorDeviceRead';
-import { PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX } from '../../lib/utils/settingsKeys';
+import { BATTERY_CONTROL_DEVICES, PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 import type { HomeyDeviceLike, Logger } from '../../lib/utils/types';
 import { createTestDeviceTransport, seedTransportDevices } from '../helpers/deviceTransportHarness';
 import { buildSessyBatteryDevice, buildSetpointBatteryDevice } from '../helpers/homeBatteryMock';
@@ -120,6 +120,7 @@ describe('a battery whose app rejects PELS\'s claim', () => {
     vi.setSystemTime(Date.UTC(2026, 9, 6, 12, 0, 0));
     resetMockHomey();
     mockHomeyInstance.settings.set('capacity_limit_kw', 10);
+    mockHomeyInstance.settings.set(BATTERY_CONTROL_DEVICES, { [BATTERY]: true });
     logs = captureLogger('info');
   });
 

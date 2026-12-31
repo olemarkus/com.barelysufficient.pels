@@ -2,13 +2,13 @@ import { expect, renderTest as test, type Page } from './fixtures/test';
 import { setMdValue } from './fixtures/materialWeb';
 
 // A Dutch P1 + solar + home battery home with no limit to hold: the battery is
-// managed by its own setting (`battery_control_devices`, absent = on) and is
-// the only device setup has, so it alone must finish the Devices step, and
-// `Choose what PELS does` offers its plan.
+// managed by its own setting (`battery_control_devices`), once the owner turns
+// it on, and is the only device setup has, so it alone must finish the Devices
+// step, and `Choose what PELS does` offers its plan.
 const SCREENSHOT_DIR = process.env.PELS_SETUP_BATTERY_SCREENSHOT_DIR;
 
-const seedBatteryHome = async (page: Page, { hasPrices = true, hasCharger = false, checkEligibility = false } = {}) => {
-  await page.addInitScript(({ hasPrices, hasCharger, checkEligibility }) => {
+const seedBatteryHome = async (page: Page, { hasPrices = true, hasCharger = false, checkEligibility = false, batteryOn = true } = {}) => {
+  await page.addInitScript(({ hasPrices, hasCharger, checkEligibility, batteryOn }) => {
     let keyConfigured = false;
     const battery = {
       id: 'setup-battery', name: 'Thuisbatterij', zone: 'Garage', available: true,
@@ -45,7 +45,9 @@ const seedBatteryHome = async (page: Page, { hasPrices = true, hasCharger = fals
     w.__PELS_HOMEY_STUB__ = {
       settings: {
         target_devices_snapshot: hasCharger ? [battery, charger] : [battery], managed_devices: {}, controllable_devices: {},
-        battery_control_devices: {}, continuous_battery_plan: {},
+        battery_control_devices: batteryOn
+          ? { [battery.id]: true, 'cloud-battery': true, 'observe-battery': true } : {},
+        continuous_battery_plan: {},
         price_optimization_settings: {}, capacity_dry_run: sessionStorage.getItem('saved-dry-run') !== 'false',
         capacity_enabled: false,
         daily_budget_enabled: false, ui_hub_market_country: 'NL',
@@ -80,7 +82,7 @@ const seedBatteryHome = async (page: Page, { hasPrices = true, hasCharger = fals
         }),
       },
     };
-  }, { hasPrices, hasCharger, checkEligibility });
+  }, { hasPrices, hasCharger, checkEligibility, batteryOn });
 };
 
 const stored = (page: Page, key: string) => page.evaluate((key) => (
@@ -103,14 +105,22 @@ for (const width of [320, 360, 480]) {
   test.describe(`${width}px`, () => {
     test.use({ viewport: { width, height: 1600 } });
 
-    test('a managed home battery alone finishes the Devices step', async ({ page }) => {
-      await seedBatteryHome(page);
+    test('a home battery waits for its owner, and alone finishes the Devices step once turned on', async ({ page }) => {
+      await seedBatteryHome(page, { batteryOn: false });
       await page.goto('/?page=settings/devices&setup=devices');
       const header = page.locator('#devices-panel .setup-journey');
-      await expect(page.getByRole('switch', { name: 'Manage Thuisbatterij', exact: true })).toBeChecked();
-      await expect(header.getByRole('button', { name: /^(Continue|Review setup)$/ })).toBeEnabled();
+      const manage = page.getByRole('switch', { name: 'Manage Thuisbatterij', exact: true });
+      const next = header.getByRole('button', { name: /^(Continue|Review setup)$/ });
+      await expect(manage).toBeEnabled();
+      await expect(manage).not.toBeChecked();
+      await expect(next).toBeDisabled();
+      await shoot(page, width, 'devices-step-battery-off');
+      await manage.click();
+      await expect(manage).toBeChecked();
+      await expect(next).toBeEnabled();
+      expect(await stored(page, 'battery_control_devices')).toEqual({ 'setup-battery': true });
       // No limit is in force, so the battery's hint names the solar job only.
-      await expect(page.locator('#device-card-list')).toContainText('PELS controls charging to store spare solar in priority order.');
+      await expect(page.locator('#device-card-list')).toContainText('Lets PELS control charging to store spare solar in priority order.');
       await expectNoSideScroll(page);
       await shoot(page, width, 'devices-step-battery-only');
     });
@@ -201,7 +211,6 @@ test('a battery home can leave its charger unmanaged through review, activation 
   const charger = page.getByRole('switch', { name: 'Manage Optional EV', exact: true });
   await expect(charger).toBeEnabled();
   await expect(charger).not.toBeChecked();
-  await expect(header).toContainText('You can also choose an EV charger.');
   await expect(page.getByRole('switch', { name: 'Manage Thuisbatterij', exact: true })).toBeChecked();
   await header.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page).toHaveURL(/setup=hardCap/);
@@ -213,7 +222,6 @@ test('a battery home can leave its charger unmanaged through review, activation 
   const review = page.locator('#setup-review-root');
   await expect(review).toContainText('Thuisbatterij');
   await expect(review.locator('[data-device-id="optional-ev"]')).toHaveCount(0);
-  await expect(review.getByRole('button', { name: 'Choose an EV charger (optional)' })).toBeVisible();
   await review.getByRole('button', { name: 'Start managing' }).click();
   await expect.poll(() => stored(page, 'capacity_dry_run')).toBe(false);
   expect(await stored(page, 'managed_devices')).toEqual({});

@@ -159,7 +159,7 @@ const setupDeviceHint = (
   }
   // A battery is neither paused nor set to a temperature: say what its device page's Managed says.
   if (isHomeBatteryClassKey(device.deviceClass)) {
-    return manageability.supportsPower ? resolveBatteryManagedHint() : BATTERY_WATCH_MANAGED_HINT;
+    return manageability.supportsPower ? resolveBatteryManagedHint(device.id) : BATTERY_WATCH_MANAGED_HINT;
   }
   if (isMainPriceOnly()) return meterIndependentDeviceHint(device);
   const lastResort = readLastResortSetup(device.id);
