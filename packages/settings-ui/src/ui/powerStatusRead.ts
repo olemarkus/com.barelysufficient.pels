@@ -15,6 +15,8 @@ import type {
   SettingsUiPowerStatus,
   SettingsUiPowerStatusRead,
 } from '../../../contracts/src/settingsUi/power.ts';
+import type { PowerUpdatedPayload } from '../../../contracts/src/realtimeEventPayloads.ts';
+import { classifyPowerReadingsFact } from '../../../shared-domain/src/powerReadingsBanner.ts';
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 
 const UNAVAILABLE_REASONS: ReadonlySet<string> = new Set([
@@ -58,3 +60,17 @@ export const resolvePowerStatusRead = (value: unknown): SettingsUiPowerStatusRea
 export const liveStatusOrNull = (value: unknown): SettingsUiPowerStatus | null => (
   isPowerStatusRead(value) && value.state === 'live' ? value.status : null
 );
+
+/**
+ * Parse a `power_updated` push. A malformed status is the client's own
+ * `read_failed`; a missing or malformed readings stamp is left out, so it never
+ * replaces the last one received.
+ */
+export const parsePowerPush = (value: unknown): PowerUpdatedPayload => {
+  const push = isUnknownRecord(value) ? value : {};
+  const readings = classifyPowerReadingsFact(push.readings);
+  return {
+    status: resolvePowerStatusRead(push.status),
+    ...(readings !== null ? { readings } : {}),
+  };
+};

@@ -20,7 +20,6 @@ const reportFirstReading = (page: Page) => page.evaluate(() => {
   const lastPowerUpdateMs = Date.now();
   stub.setSetting('power_tracker_state', { lastPowerW: 850, lastTimestamp: lastPowerUpdateMs });
   stub.emitHomeyEvent('power_updated', {
-    tracker: null,
     readings: { state: 'received', lastPowerUpdateMs },
     status: { state: 'unavailable', reason: 'no_status_recorded' },
   });

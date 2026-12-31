@@ -12,6 +12,7 @@ import {
   invalidateApiCache,
   invalidateApiCacheForAllHomes,
   invalidateApiCacheForScopedHomes,
+  patchApiCache,
   primeApiCache,
   setHomeyClient,
   type HomeyCallback,
@@ -115,9 +116,9 @@ describe('api cache invalidation across homes', () => {
   });
 
   it('invalidateApiCacheForScopedHomes preserves the bare entry', async () => {
-    // The push paths depend on this: `plan_updated` / `power_updated` carry the
-    // MAIN home's state, so they re-seed the bare entry and must only drop the
-    // sub-home entries they cannot speak for.
+    // `plan_updated` depends on this: it carries the MAIN home's plan, so it
+    // re-seeds the bare entry and must only drop the sub-home entries it cannot
+    // speak for.
     invalidateApiCacheForScopedHomes(SETTINGS_UI_PLAN_PATH);
 
     expect(await getApiReadModel(SETTINGS_UI_PLAN_PATH)).toBe('bare-plan');
@@ -183,6 +184,38 @@ describe('invalidations during an in-flight read', () => {
     // The retried response is current and caches normally.
     expect(await getApiReadModel(uri)).toBe(`fetched:${uri}:2`);
     expect(deferredClient.api).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a whole-home read in flight through a scoped-homes sweep', async () => {
+    const inFlight = getApiReadModel(SETTINGS_UI_POWER_PATH);
+    invalidateApiCacheForScopedHomes(SETTINGS_UI_POWER_PATH);
+    flushPending();
+    expect(await inFlight).toBe(`fetched:${SETTINGS_UI_POWER_PATH}:1`);
+    expect(await getApiReadModel(SETTINGS_UI_POWER_PATH)).toBe(`fetched:${SETTINGS_UI_POWER_PATH}:1`);
+    expect(deferredClient.api).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives a read in flight the newer answer primed meanwhile', async () => {
+    const inFlight = getApiReadModel(SETTINGS_UI_PLAN_PATH);
+    primeApiCache(SETTINGS_UI_PLAN_PATH, 'pushed-plan');
+    flushPending();
+    expect(await inFlight).toBe('pushed-plan');
+    expect(await getApiReadModel(SETTINGS_UI_PLAN_PATH)).toBe('pushed-plan');
+    expect(deferredClient.api).toHaveBeenCalledTimes(1);
+  });
+
+  it('never lets a partial update stand in for the answer in flight', async () => {
+    const inFlight = getApiReadModel(SETTINGS_UI_POWER_PATH);
+    patchApiCache(SETTINGS_UI_POWER_PATH, { status: 'pushed' });
+    flushPending();
+    expect(await inFlight).toBe(`fetched:${SETTINGS_UI_POWER_PATH}:1`);
+  });
+
+  it('updates only the named fields of a cached answer', async () => {
+    primeApiCache(SETTINGS_UI_POWER_PATH, { tracker: 'history', status: 'old' });
+    patchApiCache(SETTINGS_UI_POWER_PATH, { status: 'pushed' });
+    expect(await getApiReadModel(SETTINGS_UI_POWER_PATH)).toEqual({ tracker: 'history', status: 'pushed' });
+    expect(deferredClient.api).not.toHaveBeenCalled();
   });
 
   it('caches normally when no invalidation lands mid-flight', async () => {

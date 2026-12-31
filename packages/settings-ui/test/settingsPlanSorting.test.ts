@@ -368,8 +368,16 @@ describe('Plan sorting', () => {
     expect(powerGetCalls).toHaveLength(0);
   });
 
-  it('keeps slim power_updated cache entries shaped like /ui_power payloads', async () => {
+  it('reads /ui_power in full when a slim power_updated finds nothing cached', async () => {
     const listeners: Record<string, ((...args: unknown[]) => void)[]> = {};
+    const tracker = { buckets: { '2026-01-01T10:00:00.000Z': 1.5 }, lastTimestamp: Date.now() };
+    installedHomeyMock().__uiState = {
+      power: {
+        tracker,
+        readings: { state: 'received', lastPowerUpdateMs: Date.now() },
+        status: { state: 'live', status: { lastPowerUpdate: Date.now(), priceLevel: 'cheap' } },
+      },
+    };
     installedHomeyMock().on = vi.fn((event, cb) => {
       if (!listeners[event]) listeners[event] = [];
       listeners[event].push(cb);
@@ -380,28 +388,13 @@ describe('Plan sorting', () => {
 
     const { getApiReadModel, invalidateApiCache } = await import('../src/ui/homey.ts');
     invalidateApiCache('/ui_power');
-
-    const freshPower = {
-      readings: { state: 'received', lastPowerUpdateMs: Date.now() - 5_000 },
-      status: { state: 'live', status: { lastPowerUpdate: Date.now() - 5_000, priceLevel: 'cheap' } },
-    };
-    (listeners.power_updated || []).forEach((cb) => cb(freshPower));
+    (listeners.power_updated || []).forEach((cb) => cb({
+      readings: { state: 'received', lastPowerUpdateMs: Date.now() },
+      status: { state: 'live', status: { lastPowerUpdate: Date.now(), priceLevel: 'cheap' } },
+    }));
     await flushPromises();
 
-    // The cache entry keeps the /ui_power SHAPE: the slim push's status and
-    // readings land on the empty-tracker seed, which carries no peak yet.
-    await expect(getApiReadModel('/ui_power')).resolves.toEqual({
-      tracker: {},
-      readings: freshPower.readings,
-      status: freshPower.status,
-      phaseLoad: { state: 'none' },
-      capacityPeak: { state: 'unavailable' },
-      capacityScalars: { state: 'unavailable' },
-      hardCapConfiguration: { state: 'unavailable' },
-    });
-    const powerGetCalls = (installedHomeyMock().api as ReturnType<typeof vi.fn>).mock.calls
-      .filter((call) => call[0] === 'GET' && call[1] === '/ui_power');
-    expect(powerGetCalls).toHaveLength(0);
+    await expect(getApiReadModel('/ui_power')).resolves.toMatchObject({ tracker });
   });
 
   it('does not turn rapid slim power_updated events into repeated /ui_power fetches while Usage is visible', async () => {

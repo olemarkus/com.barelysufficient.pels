@@ -467,15 +467,7 @@ describe('savePowerSourceSetting', () => {
     });
 
     select.value = 'homey_energy';
-    capacitySettings.updateStaleDataStatusFromPowerPayload({
-      tracker: {},
-      readings: { state: 'never' },
-      status: { state: 'unavailable', reason: 'no_measurement' },
-      phaseLoad: { state: 'none' },
-      capacityPeak: { state: 'unavailable' },
-      capacityScalars: { state: 'unavailable' },
-      hardCapConfiguration: { state: 'unavailable' },
-    });
+    capacitySettings.updateStaleDataStatusFromPowerPayload({ readings: { state: 'never' } });
     select.value = 'flow';
 
     const save = capacity.savePowerSourceSetting();

@@ -209,11 +209,14 @@ for the user-facing vocabulary, see the "Multiple meters vocabulary" section of
     device set in a Homey-cached stale WebView. A sub-home's freshness rides
     the `plan_status_published` and `power_tracker_persisted` realtime pushes
     (each carrying the home id) instead,
-    which the change router turns into a scoped-only cache sweep. Correspondingly, a main-home push re-seeds the bare
-    cache entry and drops the scoped entries it cannot speak for
-    (`invalidateApiCacheForScopedHomes`), while every other invalidation of a
-    home-scopable read model sweeps bare + scoped together
-    (`invalidateApiCacheForAllHomes`).
+    which the change router turns into a scoped-only cache sweep
+    (`invalidateApiCacheForScopedHomes`), one that leaves a bare read in flight
+    alone. `plan_updated` carries a whole plan, so it re-seeds the bare cache
+    entry and drops the scoped ones. `power_updated` carries only the status and
+    the readings stamp: it updates those fields of a cached bare entry
+    (`patchApiCache`) and never creates one, because a partial answer would read
+    as an empty usage history. Every other invalidation of a home-scopable read
+    model sweeps bare + scoped together (`invalidateApiCacheForAllHomes`).
   - Transport note: a GET query parameter does reach an app API handler. The
     firmware's app-level route passes `args: { query, params, body }` (the same
     shape the widget route uses) and the apps SDK spreads it into the handler

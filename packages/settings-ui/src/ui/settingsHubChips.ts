@@ -30,11 +30,9 @@ const readBudgetChipHidden = async (): Promise<boolean> => (
   await getSetting(DAILY_BUDGET_ENABLED) === true
 );
 
-// Cached power read: every runtime `power_updated` push primes/patches this
-// cache with a fresh `status.priceLevel`, and the push handler also re-syncs
-// these chips — so the cached value is always at most one push old and the
-// chip never issues extra `/ui_power` GETs (the power-read economy the
-// settings tests enforce).
+// Cached power read: every `power_updated` push updates the cached answer's
+// `status.priceLevel` and re-syncs these chips, so the value is at most one push
+// old. With nothing cached the chip shares the page's `/ui_power` GET.
 const readPricesChipHidden = async (): Promise<boolean> => {
   if (isMainPriceOnly()) {
     const prices = await getPricesReadModel();

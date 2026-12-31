@@ -7,7 +7,6 @@ import {
   DEFERRED_OBJECTIVE_ROSTER_UPDATED_EVENT,
 } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { syncSettingsHubChips } from './settingsHubChips.ts';
-import { classifyPowerReadingsFact } from '../../../shared-domain/src/powerReadingsBanner.ts';
 import {
   SETTINGS_UI_DEVICE_DIAGNOSTICS_PATH,
   SETTINGS_UI_DEVICE_LOG_PATH,
@@ -23,8 +22,8 @@ import {
   invalidateApiCache,
   invalidateApiCacheForAllHomes,
   invalidateApiCacheForScopedHomes,
+  patchApiCache,
   primeApiCache,
-  updateApiCache,
 } from './homey.ts';
 import { updateBudgetPower } from './dailyBudget.ts';
 import {
@@ -60,7 +59,7 @@ import {
   refreshStaleDataStatus,
   runLoggedTask,
 } from './uiRefreshTasks.ts';
-import { liveStatusOrNull, resolvePowerStatusRead } from './powerStatusRead.ts';
+import { liveStatusOrNull, parsePowerPush } from './powerStatusRead.ts';
 
 /**
  * The WebView's realtime subscriptions: the six `homey.on(...)` pushes the app
@@ -153,53 +152,22 @@ const handleDevicesUpdated = () => {
   });
 };
 
+// Every meter sample Main records. The push carries the status and the readings
+// stamp, so it updates those two fields of a cached power answer and nothing
+// else: the usage history and the rest come from the GET. Areas have their own
+// pushes (`settingsChangeRouter.ts`), so their answers stay.
 const handlePowerUpdated = (power: unknown) => {
-  const payload = power as SettingsUiPowerPayload;
-  // Classify the pushed status ONCE at this seam; a malformed push is the
-  // client's own `read_failed`, never a live status.
-  const statusRead = resolvePowerStatusRead(payload?.status);
-  const liveStatus = liveStatusOrNull(statusRead);
-  const hasFullTracker = Boolean(payload?.tracker && typeof payload.tracker === 'object');
-  // Main's stream, like `plan_updated` — never widened. Drop the sub-home
-  // entries this push does not refresh; the bare entry is seeded/patched below.
-  invalidateApiCacheForScopedHomes(SETTINGS_UI_POWER_PATH);
-  if (hasFullTracker) {
-    primeApiCache(SETTINGS_UI_POWER_PATH, { ...payload, status: statusRead });
-  } else {
-    // Status-only push: patch status/heartbeat and PRESERVE the cached
-    // tracker (and hasManagedSolarDevice). Every runtime `power_updated` push
-    // is status-only (`emitSettingsUiPowerUpdatedForApp` sends tracker:null),
-    // so stomping the tracker here left the Overview's "Solar now" subline
-    // reading a null tracker on most opens (`refreshOverviewPlan` reads this
-    // cache) until the 30 s periodic refetch healed it. Consumers
-    // that need a FRESH tracker already invalidate before refetching (see
-    // refreshPowerDataIfVisible and the usage-tab activation hook).
-    const pushedReadings = classifyPowerReadingsFact(payload?.readings);
-    updateApiCache<SettingsUiPowerPayload>(SETTINGS_UI_POWER_PATH, {
-      status: statusRead,
-      ...(pushedReadings !== null ? { readings: pushedReadings } : {}),
-    }, {
-      tracker: {},
-      readings: { state: 'never' },
-      phaseLoad: { state: 'none' },
-      capacityPeak: { state: 'unavailable' },
-      capacityScalars: { state: 'unavailable' },
-      hardCapConfiguration: { state: 'unavailable' },
-    });
-  }
-  // Only a full-tracker push refreshes the hero's "Solar now" triple; a
-  // status-only push keeps the cached one (the resolver's staleness gate
-  // retires it on its own).
-  updatePlanPower(hasFullTracker ? payload.tracker : undefined);
-  updateBudgetPower(liveStatus);
-  // The hub's `Awaiting prices` chip reads the price level this push just
-  // primed into the power cache — cheap idempotent DOM sync.
+  const push = parsePowerPush(power);
+  patchApiCache<SettingsUiPowerPayload>(SETTINGS_UI_POWER_PATH, push);
+  updatePlanPower();
+  updateBudgetPower(liveStatusOrNull(push.status));
+  // The hub's `Awaiting prices` chip reads the price level out of the cached
+  // answer just updated.
   syncSettingsHubChips();
-  updateStaleDataStatusFromPowerPayload(payload ? { ...payload, status: statusRead } : null);
-  refreshPowerDataIfVisible('realtime power_updated', {
-    force: hasFullTracker,
-    invalidateBeforeRefresh: !hasFullTracker,
-  });
+  updateStaleDataStatusFromPowerPayload(push);
+  // The history moved with the sample: an open Usage page reads it again, at
+  // most every 30 s.
+  refreshPowerDataIfVisible('realtime power_updated', { invalidateBeforeRefresh: true });
 };
 
 // The Homey bridge hands event arguments in as `unknown[]`. Both settings events carry the
