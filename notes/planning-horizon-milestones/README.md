@@ -2,7 +2,7 @@
 
 Priority-adjusted horizon allocation has **shipped**: governing higher-priority
 tasks reserve their booked step and energy, and higher-ranked devices outside
-task control reserve their maximum known step, before a lower-priority task is
+task control reserve the most they have used in each hour, before a lower-priority task is
 planned (`resolveReservationsForBucket` and `resolveBucketRoom` in
 `lib/objectives/deferredObjectives/policyHorizon.ts`). Energy milestones, their
 status logging and trigger tokens remain **deferred**. What ships today is summarised briefly in

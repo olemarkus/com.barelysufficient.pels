@@ -191,7 +191,7 @@ const runBuildTime = (horizonPrices: readonly number[], energyNeededKWh: number)
     priceHorizon: priceHorizonFromStore(combinedFor(snapshot), NOW_MS, DEADLINE_MS),
     budgetOverlays: collectBudgetOverlays(snapshot),
     exemptFromBudget: true, // lift the daily-budget cap so PRICE is the only allocation lever
-    higherPriorityUnbookedPowerKw: 0,
+    higherPriorityUnbookedPower: () => 0,
     higherPriorityReservations: [],
   });
   expect(horizon.reasonCode).toBeNull(); // the producer accepted the price horizon
@@ -241,7 +241,7 @@ const runBuildTimeSingleHour = (price: number): number => {
     priceHorizon: priceHorizonFromStore(combinedFor(snapshot), singleHourNowMs, singleHourDeadlineMs),
     budgetOverlays: collectBudgetOverlays(snapshot),
     exemptFromBudget: true,
-    higherPriorityUnbookedPowerKw: 0,
+    higherPriorityUnbookedPower: () => 0,
     higherPriorityReservations: [],
   });
   expect(horizon.reasonCode).toBeNull();
@@ -356,7 +356,7 @@ describe('smart-task horizon does not bridge gaps in the price feed', () => {
       priceHorizon: [0, 1, 2].map((h) => ({ startMs: gapNowMs + h * HOUR_MS, endMs: (gapNowMs + h * HOUR_MS) + 3_600_000, moneyPrice: 50, price: 50 })),
       budgetOverlays: [],
       exemptFromBudget: false,
-      higherPriorityUnbookedPowerKw: 0,
+      higherPriorityUnbookedPower: () => 0,
       higherPriorityReservations: [],
     });
     expect(horizon.reasonCode).toBeNull();
@@ -379,7 +379,7 @@ describe('smart-task horizon does not bridge gaps in the price feed', () => {
       ],
       budgetOverlays: [],
       exemptFromBudget: false,
-      higherPriorityUnbookedPowerKw: 0,
+      higherPriorityUnbookedPower: () => 0,
       higherPriorityReservations: [],
     });
     expect(horizon.reasonCode).toBe('objective_missing_price_horizon');

@@ -119,7 +119,7 @@ it('prorates one hourly budget across four quarters and subtracts only overlappi
   const horizon = buildDeferredObjectivePolicyHorizon({
     nowMs: START, deadlineAtMs: START + HOUR, priceOptimizationEnabled: true, priceHorizon: prices,
     budgetOverlays: collectBudgetOverlays(budget), exemptFromBudget: false, powerLimits: capacityOnlyPowerLimits(10),
-    hasSolarProduction: false, higherPriorityUnbookedPowerKw: 0,
+    hasSolarProduction: false, higherPriorityUnbookedPower: () => 0,
     higherPriorityReservations: [{
       deviceId: 'higher', topologyKey: 'quarter0', startsAtMs: START, admissionPowerKw: 4,
       plannedKWh: 1, exemptFromBudget: false,
@@ -169,7 +169,7 @@ it.each([
       gridImportCeiling: gridLimitCeiling(gridImportLimitKw),
       monthPeak: { limitKw: 7, endsAtMs: monthEndMs },
     },
-    hasSolarProduction: false, higherPriorityReservations: [], higherPriorityUnbookedPowerKw: 0,
+    hasSolarProduction: false, higherPriorityReservations: [], higherPriorityUnbookedPower: () => 0,
   };
   const horizon = buildDeferredObjectivePolicyHorizon(inputs);
   const split = headroom.length === 2;
@@ -210,7 +210,7 @@ it('splits every tariff transition and hourly gross forecast, with or without a 
         fingerprint: 'synthetic-static-3-6',
       },
     },
-    hasSolarProduction: false, higherPriorityUnbookedPowerKw: 0, higherPriorityReservations: [],
+    hasSolarProduction: false, higherPriorityUnbookedPower: () => 0, higherPriorityReservations: [],
   };
   const baseline = buildDeferredObjectivePolicyHorizon(inputs);
   const exempt = buildDeferredObjectivePolicyHorizon({ ...inputs, exemptFromBudget: true });

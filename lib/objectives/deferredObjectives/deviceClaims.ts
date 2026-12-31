@@ -18,7 +18,7 @@ type ClaimTask = Pick<CoordinatedDeferredObjective,
  * (`DrawsBetweenBookings`). Its device contributes nothing more once its
  * reservations are withdrawn. Either accounts for the device's load. A goal still waiting for
  * its plan accounts for nothing unless it is itself withdrawn, so its device
- * stays at its maximum step for the tasks below. With no user goal holding
+ * keeps its own reserve for the tasks below (`HigherRankedLoad`). With no user goal holding
  * the device, a goal that governs with bookings keeps the device's ordinary
  * load around them, user goal and preparation alike. A user goal's last booking
  * takes the device past its everyday target, so that load ends there.

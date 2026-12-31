@@ -330,7 +330,7 @@ describe('activePlanStore', () => {
           priceHorizon: [{ startMs: HOUR_MS, endMs: 2 * HOUR_MS, price: 2, moneyPrice: 2 }],
           budgetOverlays: [{ startMs: HOUR_MS, backgroundKWh: 0, grossBackgroundKWh: 0, controlledShareKWh: 2 }],
           powerLimits: capacityOnlyPowerLimits(10), hasSolarProduction: false,
-          higherPriorityReservations: [], higherPriorityUnbookedPowerKw: 0,
+          higherPriorityReservations: [], higherPriorityUnbookedPower: () => 0,
         },
       });
       if (result.kind !== 'allocated') throw new Error(JSON.stringify(result));

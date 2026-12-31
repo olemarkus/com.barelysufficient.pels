@@ -489,7 +489,7 @@ const buildDeferredObjectivePolicyHorizon = (
     priceOptimizationEnabled: true,
     dailyBudgetSnapshot: buildSnapshot(),
     exemptFromBudget: false,
-    higherPriorityUnbookedPowerKw: 0,
+    higherPriorityUnbookedPower: () => 0,
     higherPriorityReservations: [],
     ...overrides,
   };
@@ -766,7 +766,7 @@ describe('buildDeferredObjectivePolicyHorizon', () => {
         plannedUncontrolledKWh: Array.from({ length: 24 }, () => 0.5),
       }),
       powerLimits: capacityOnlyPowerLimits(10),
-      higherPriorityUnbookedPowerKw: 2,
+      higherPriorityUnbookedPower: () => 2,
       higherPriorityReservations: [{
         deviceId: 'task-above', topologyKey: 'hour-0', startsAtMs: NOW_MS,
         admissionPowerKw: 3, plannedKWh: 1, exemptFromBudget: true,
@@ -850,7 +850,7 @@ describe('buildDeferredObjectivePolicyHorizon', () => {
       ],
       budgetOverlays: [],
       powerLimits: capacityOnlyPowerLimits(10),
-      higherPriorityUnbookedPowerKw: 0,
+      higherPriorityUnbookedPower: () => 0,
       higherPriorityReservations: [{
         deviceId: 'higher-device',
         topologyKey: 'fractional-hour-0',
@@ -3920,13 +3920,17 @@ describe('buildDeferredObjectiveDiagnostics — planning at the forecast room', 
     expect(bookedSteps(limiting).every(([, step]) => step === '16a')).toBe(true);
   });
 
-  it('leaves a lower-ranked device with enough history what it normally uses in each hour', () => {
+  it.each(['below', 'above'])('leaves a device ranked %s the task the most it has used in each hour', (rank) => {
     // 13.89 kW before the heater: 5 kW at 20:00 leaves 12 A (8.28 kW), 0.5 kW otherwise leaves 16 A.
-    const hourAt = (atMs: number) => ({ meanKWh: new Date(atMs).getUTCHours() === 20 ? 5 : 0.5, observedHours: 14 });
+    const highestKWhAt = (atMs: number) => (new Date(atMs).getUTCHours() === 20 ? 5 : 0.5);
     const booked = bookedSteps(run({
-      devices: [charger(), lowerHeater],
+      devices: rank === 'below'
+        ? [charger(), lowerHeater] : [charger({ priority: 2 }), { ...lowerHeater, priority: 1 }],
       deviceHourlyEnergy: { read: (id) => (id === 'heater-low'
-        ? { kind: 'learned_hours', hourAt, meteredDays: [] } : { kind: 'insufficient_history' }) },
+        ? {
+          kind: 'learned_hours', hourAt: () => ({ meanKWh: 0.25, observedHours: 14 }), highestKWhAt,
+          measuredHoursAt: () => [], meteredDays: [],
+        } : { kind: 'insufficient_history' }) },
     }));
     expect(booked).toEqual(expect.arrayContaining([[20, '12a'], [21, '16a']]));
     expect(booked.filter(([hour]) => hour !== 20).every(([, step]) => step === '16a')).toBe(true);

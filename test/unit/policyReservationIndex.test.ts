@@ -80,7 +80,7 @@ const oldSplitAndScan = (
     const endMs = ordered[index + 1];
     const fraction = (endMs - startMs) / (bucket.endMs - bucket.startMs);
     const higher = oldReservationScan({ startMs, endMs }, inputs.higherPriorityReservations);
-    const admissionPowerKw = inputs.higherPriorityUnbookedPowerKw + higher.admissionPowerKw;
+    const admissionPowerKw = inputs.higherPriorityUnbookedPower(startMs) + higher.admissionPowerKw;
     const hourIndex = Math.floor((bucket.startMs - START) / HOUR);
     const backgroundKWh = GROSS_BACKGROUND[hourIndex] * 0.25 * fraction;
     const durationHours = (endMs - startMs) / HOUR;
@@ -120,7 +120,7 @@ const compareWithOldScan = (
     nowMs: START, deadlineAtMs: START + 2 * HOUR, priceOptimizationEnabled: true,
     priceHorizon: prices, budgetOverlays: collectBudgetOverlays(budget), exemptFromBudget,
     powerLimits: capacityOnlyPowerLimits(12), hasSolarProduction: false,
-    higherPriorityReservations: reservations, higherPriorityUnbookedPowerKw: unbookedPower,
+    higherPriorityReservations: reservations, higherPriorityUnbookedPower: (atMs) => (atMs < START + HOUR ? unbookedPower : unbookedPower / 2),
   };
   const base = buildDeferredObjectivePolicyHorizon({ ...inputs, higherPriorityReservations: [] });
   const indexed = buildDeferredObjectivePolicyHorizon(inputs);

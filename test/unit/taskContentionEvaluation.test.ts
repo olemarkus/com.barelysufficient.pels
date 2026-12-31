@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { NO_UNBOOKED_POWER, type UnbookedPower } from '../../lib/objectives/deferredObjectives/devicePowerReserve';
 import { resolveHigherPriorityContentionEvaluation } from '../../lib/objectives/deferredObjectives/contentionOverlay';
 import { reportHigherPriorityContention } from '../../lib/objectives/deferredObjectives/contentionReporting';
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
@@ -37,13 +38,13 @@ describe('operational task contention', () => {
       },
     });
     const buildWithoutReservations = vi.fn(() => evaluation(0));
-    expect(resolveHigherPriorityContentionEvaluation(partial, reservations, 0, buildWithoutReservations)).toBe(partial);
+    expect(resolveHigherPriorityContentionEvaluation(partial, reservations, NO_UNBOOKED_POWER, buildWithoutReservations)).toBe(partial);
     expect(buildWithoutReservations).not.toHaveBeenCalled();
   });
 
   it('attributes competing claims only after the unconstrained control allocation fits', () => {
     const constrained = evaluation(1, false, { budgetContributedToShortfall: true });
-    const result = resolveHigherPriorityContentionEvaluation(constrained, reservations, 0, () => evaluation(0));
+    const result = resolveHigherPriorityContentionEvaluation(constrained, reservations, NO_UNBOOKED_POWER, () => evaluation(0));
     expect(result.planning).toMatchObject({ kind: 'allocated', plan: {
       status: 'at_risk', statusDetail: 'limited_by_higher_priority_task', currentHourClaim: 'claimed',
       floorShortfallCause: 'higher_priority_load', claimReason: 'shortfall', budgetRole: 'none',
@@ -61,24 +62,24 @@ describe('operational task contention', () => {
 
   it('keeps an interim departure hold released when contention needs every hour', () => {
     const constrained = evaluation(1, false, { departureHold: 'interim' });
-    const result = resolveHigherPriorityContentionEvaluation(constrained, reservations, 0, () => evaluation(0));
+    const result = resolveHigherPriorityContentionEvaluation(constrained, reservations, NO_UNBOOKED_POWER, () => evaluation(0));
     expect(result.planning).toMatchObject({ kind: 'allocated', plan: {
       floorShortfallCause: 'higher_priority_load', currentHourClaim: 'released', claimReason: 'departure_interim',
     } });
   });
 
-  it('attributes a shortfall to the maximum step reserved for a device above, with no bookings', () => {
+  it('attributes a shortfall to the power reserved for a device above, with no bookings', () => {
     const constrained = evaluation(1);
-    const attribute = (higherPriorityUnbookedPowerKw: number) => resolveHigherPriorityContentionEvaluation(
+    const attribute = (higherPriorityUnbookedPower: UnbookedPower) => resolveHigherPriorityContentionEvaluation(
       constrained,
       [],
-      higherPriorityUnbookedPowerKw,
+      higherPriorityUnbookedPower,
       () => evaluation(0),
     );
-    expect(attribute(2).planning).toMatchObject({ kind: 'allocated', plan: {
+    expect(attribute(() => 2).planning).toMatchObject({ kind: 'allocated', plan: {
       status: 'at_risk', statusDetail: 'limited_by_higher_priority_task',
     } });
-    expect(attribute(0)).toBe(constrained);
+    expect(attribute(NO_UNBOOKED_POWER)).toBe(constrained);
   });
 
   it('keeps the original allocation when the control still falls short or is inactive', () => {
@@ -87,7 +88,7 @@ describe('operational task contention', () => {
       expect(resolveHigherPriorityContentionEvaluation(
         constrained,
         reservations,
-        0,
+        NO_UNBOOKED_POWER,
         () => control,
       )).toBe(constrained);
     }
@@ -96,7 +97,7 @@ describe('operational task contention', () => {
   it('keeps frozen commitment truth without running a fresh attribution probe', () => {
     const frozen = evaluation(1, true);
     const buildWithoutReservations = vi.fn(() => evaluation(0));
-    expect(resolveHigherPriorityContentionEvaluation(frozen, reservations, 0, buildWithoutReservations)).toBe(frozen);
+    expect(resolveHigherPriorityContentionEvaluation(frozen, reservations, NO_UNBOOKED_POWER, buildWithoutReservations)).toBe(frozen);
     expect(buildWithoutReservations).not.toHaveBeenCalled();
   });
 });

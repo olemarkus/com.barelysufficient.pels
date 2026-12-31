@@ -152,7 +152,7 @@ describe('DailyBudgetService → deferred objective policy horizon', () => {
       priceHorizon: priceHorizonFromStore(todayOnlyPrices, NOW_MS, DEADLINE_MS),
       budgetOverlays: collectBudgetOverlays(snapshot),
       exemptFromBudget: false,
-      higherPriorityUnbookedPowerKw: 0,
+      higherPriorityUnbookedPower: () => 0,
       higherPriorityReservations: [],
     });
     expect(horizon.reasonCode).toBeNull();
@@ -186,7 +186,7 @@ describe('DailyBudgetService → deferred objective policy horizon', () => {
       priceHorizon: priceHorizonFromStore(withTomorrowPrices, NOW_MS, DEADLINE_MS),
       budgetOverlays: collectBudgetOverlays(snapshot),
       exemptFromBudget: false,
-      higherPriorityUnbookedPowerKw: 0,
+      higherPriorityUnbookedPower: () => 0,
       higherPriorityReservations: [],
     });
     expect(horizon.reasonCode).toBeNull();

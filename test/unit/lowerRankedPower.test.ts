@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DevicePowerReserves } from '../../lib/objectives/deferredObjectives/devicePowerReserve';
 import { resolveLowerRankedPower } from '../../lib/objectives/deferredObjectives/lowerRankedPower';
 import type { ObjectiveDeviceInput } from '../../lib/objectives/types';
 import type { DeviceHourlyEnergyRead } from '../../lib/ports/deviceHourlyEnergy';
@@ -20,25 +21,29 @@ const unknownSteps = (id: string): ObjectiveDeviceInput => (
 );
 
 /** Learned in every hour but the one at 21:00 UTC. */
-const uses = (meanKWh: number): DeviceHourlyEnergyRead => ({
-  kind: 'learned_hours', meteredDays: [],
-  hourAt: (atMs) => (new Date(atMs).getUTCHours() === 21 ? undefined : { meanKWh, observedHours: 14 }),
-});
+const uses = (highestKWh: number): DeviceHourlyEnergyRead => {
+  const learned = (atMs: number) => new Date(atMs).getUTCHours() !== 21;
+  return {
+    kind: 'learned_hours', meteredDays: [], measuredHoursAt: () => [],
+    hourAt: (atMs) => (learned(atMs) ? { meanKWh: highestKWh / 2, observedHours: 14 } : undefined),
+    highestKWhAt: (atMs) => (learned(atMs) ? highestKWh : undefined),
+  };
+};
 
 const powerOf = (
   devices: readonly ObjectiveDeviceInput[], reads: Record<string, DeviceHourlyEnergyRead> = {},
   ids = devices.map(({ id }) => id),
-) => resolveLowerRankedPower(
-  { lowerRankedDeviceIds: ids }, new Map(devices.map((entry) => [entry.id, entry])),
+) => resolveLowerRankedPower({ lowerRankedDeviceIds: ids }, new DevicePowerReserves(
+  new Map(devices.map((entry) => [entry.id, entry])),
   { read: (id) => reads[id] ?? { kind: 'insufficient_history' } }, NOW,
-);
+));
 
 describe('resolveLowerRankedPower', () => {
   it('is zero when nothing ranks below the task', () => {
     expect(powerOf([])(NEXT_HOUR)).toBe(0);
   });
 
-  it('sums what the lower-ranked devices with command authority normally use in the hour', () => {
+  it('sums the most the lower-ranked devices with command authority have used in the hour', () => {
     const borrowed = device('borrowed', 5, { control: { managed: true, commandAuthority: false } });
     const power = powerOf([device('heater', 2), device('tank', 3), borrowed], {
       heater: uses(0.4), tank: uses(0.25), borrowed: uses(4),

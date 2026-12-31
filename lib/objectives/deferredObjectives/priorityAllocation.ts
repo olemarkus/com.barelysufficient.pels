@@ -26,6 +26,10 @@ import { onBookingLadder, resolveHighestObjectiveAdmissionPowerKw, resolveObject
 import { bookedHeatingPowerKw } from './objectiveStepPower';
 import type { ContinuousHeating, DeferredObjectivePriorityReservation, DeferredObjectiveStep } from './types';
 import type { DepartureTailInput } from './departureTailInput';
+import {
+  NO_UNBOOKED_POWER, sumUnbookedPower,
+  type DevicePowerReserve, type DevicePowerReserves, type UnbookedPower,
+} from './devicePowerReserve';
 import type { LowerRankedPower } from './lowerRankedPower';
 import { readMatchingBooking } from './resolveCommittedHours';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
@@ -56,11 +60,11 @@ export type OrderedDeferredObjective = {
 // An ordered task as the coordinator evaluates it, in the context of the tasks
 // already evaluated ahead of it this cycle.
 export type CoordinatedDeferredObjective = ContextualDeferredObjective & {
-  /** Power reserved for higher-ranked devices outside task control. */
-  higherPriorityUnbookedPowerKw: number;
-  /** Every higher-ranked device is task-governed, confirmed not taking power, or has a known maximum step. */
+  /** Power reserved for higher-ranked devices outside task control, by hour. */
+  higherPriorityUnbookedPower: UnbookedPower;
+  /** Every higher-ranked device is task-governed, confirmed not taking power, or has a known reserve in every hour. */
   higherRankedLoadAccountedFor: boolean;
-  /** What the lower-ranked devices are expected to draw, by hour. */
+  /** What the lower-ranked devices may draw, by hour. */
   lowerRankedPower: LowerRankedPower;
   /** Whether room heating runs to the deadline, and whether it has started. */
   continuousHeating: ContinuousHeating;
@@ -102,10 +106,11 @@ export const withChargingContinuity = <Task extends CoordinatedDeferredObjective
 /** One priority walk's ordinary load, before the task currently being evaluated. */
 export class HigherRankedLoad {
   private cursor = 0;
-  private higherPriorityUnbookedPowerKw = 0;
+  private devices: readonly DevicePowerReserve[] = [];
+  private higherPriorityUnbookedPower = NO_UNBOOKED_POWER;
   private higherRankedLoadAccountedFor = true;
 
-  constructor(private readonly deviceById: ReadonlyMap<string, ObjectiveDeviceInput>) {}
+  constructor(private readonly reserves: DevicePowerReserves) {}
 
   // Ordered tasks extend the same unique device prefix. A known-load addition
   // belongs to the task just evaluated, which has not entered that prefix yet.
@@ -113,23 +118,18 @@ export class HigherRankedLoad {
   advance(
     task: OrderedDeferredObjective,
     knownLoadHigherDeviceIds: ReadonlySet<string>,
-  ): Pick<CoordinatedDeferredObjective, 'higherPriorityUnbookedPowerKw' | 'higherRankedLoadAccountedFor'> {
-    const addedIds = task.higherRankedDeviceIds.slice(this.cursor);
+  ): Pick<CoordinatedDeferredObjective, 'higherPriorityUnbookedPower' | 'higherRankedLoadAccountedFor'> {
+    const added = this.reserves.of(task.higherRankedDeviceIds.slice(this.cursor)
+      .filter((id) => !knownLoadHigherDeviceIds.has(id)));
     this.cursor = task.higherRankedDeviceIds.length;
-    for (const higherId of addedIds) {
-      if (knownLoadHigherDeviceIds.has(higherId)) continue;
-      const higherDevice = this.deviceById.get(higherId);
-      // Devices without standing authority are already background load.
-      if (higherDevice?.control.commandAuthority === false) continue;
-      const maxStepPowerKw = higherDevice ? resolveHighestObjectiveAdmissionPowerKw(higherDevice) : null;
-      if (maxStepPowerKw === null) {
-        this.higherRankedLoadAccountedFor = false;
-      } else {
-        this.higherPriorityUnbookedPowerKw += maxStepPowerKw;
-      }
+    if (added.length > 0) {
+      // Each task keeps the sum of its own prefix.
+      this.devices = [...this.devices, ...added.filter(({ coverage }) => coverage !== 'none')];
+      this.higherPriorityUnbookedPower = sumUnbookedPower(this.devices);
+      this.higherRankedLoadAccountedFor &&= added.every(({ coverage }) => coverage === 'every_hour');
     }
     return {
-      higherPriorityUnbookedPowerKw: this.higherPriorityUnbookedPowerKw,
+      higherPriorityUnbookedPower: this.higherPriorityUnbookedPower,
       higherRankedLoadAccountedFor: this.higherRankedLoadAccountedFor,
     };
   }
@@ -399,7 +399,7 @@ export type TaskPriorityHold = {
    * Its bookings reach the tasks below at their booked power: for a task
    * accepted near its target, only its booked top-ups. A task with no work
    * left books nothing. A task that no longer governs reaches them as its
-   * device's maximum step instead (`HigherRankedLoad`), never both; only a
+   * device's own reserve instead (`HigherRankedLoad`), never both; only a
    * device with no known maximum keeps its bookings.
    */
   holdsBookings: boolean;

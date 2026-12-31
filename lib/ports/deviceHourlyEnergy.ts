@@ -17,8 +17,15 @@ export type LearnedDayEnergy = {
 /** A complete local day the device was metered in every hour of. */
 export type MeteredDayEnergy = { dateKey: string; kWh: number };
 
+/** What a device used in one hour of a local day. */
+export type MeteredHourEnergy = { dateKey: string; kWh: number };
+
 export type LearnedHours = {
   hourAt(atMs: number): LearnedHourEnergy | undefined;
+  /** The most the device used in that local hour on one of the days behind the mean, kWh; learned with it. */
+  highestKWhAt(atMs: number): number | undefined;
+  /** What it was measured to use in that local hour on each of those days; none for an hour not learned. */
+  measuredHoursAt(atMs: number): readonly MeteredHourEnergy[];
   /** The complete local days behind the means, in time order. */
   meteredDays: readonly MeteredDayEnergy[];
 };
@@ -28,9 +35,9 @@ export type LearnedHours = {
  * owner from its per-device hourly history (`lib/power/deviceHourlyEnergy.ts`).
  * Forecasts read it adjusted for outdoor temperature
  * (`lib/loadForecast/temperatureAdjustedEnergy.ts`).
- * - `learned_hours`: some local hours have enough history. `hourAt` answers for
- *   the hour an instant falls in, and `undefined` for a local hour that has too
- *   little history of its own.
+ * - `learned_hours`: some local hours have enough history. `hourAt` and
+ *   `highestKWhAt` answer for the hour an instant falls in, and `undefined` for a
+ *   local hour that has too little history of its own.
  * - `learned_day`: every local hour has enough history, so the device also has
  *   a learned day.
  * - `insufficient_history`: no local hour has enough history yet. Genuine absence.

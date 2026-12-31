@@ -31,6 +31,18 @@ describe('device hourly energy', () => {
     expect(read.hourAt(MIDNIGHT + DAY_MS + 5 * HOUR_MS)).toEqual({ meanKWh: 0, observedHours: 14 });
   });
 
+  it('keeps the highest of each learned hour and the days it was measured on', () => {
+    const hours = history(14, (hour) => (hour === 1 ? 2 : 0));
+    hours[new Date(MIDNIGHT - 3 * DAY_MS + HOUR_MS).toISOString()] = 6;
+    const read = resolveDeviceHourlyEnergy(hours, memoizedLocalCalendar('UTC'), NOW);
+    if (read.kind === 'insufficient_history') throw new Error('Expected learned history');
+    const at = MIDNIGHT + DAY_MS + 1.5 * HOUR_MS;
+    expect(read.highestKWhAt(at)).toBe(6);
+    expect(read.highestKWhAt(at + HOUR_MS)).toBe(0);
+    expect(read.measuredHoursAt(at)).toHaveLength(14);
+    expect(read.measuredHoursAt(at).filter(({ kWh }) => kWh === 6)).toEqual([{ dateKey: '2026-10-24', kWh: 6 }]);
+  });
+
   it('names hours by the home time zone', () => {
     const end = Date.parse('2026-11-30T00:00:00Z');
     const read = resolveDeviceHourlyEnergy(history(14, (hour) => (hour === 1 ? 3 : 0), end), memoizedLocalCalendar('Europe/Oslo'), end);
@@ -63,6 +75,9 @@ describe('device hourly energy', () => {
     if (read.kind !== 'learned_hours') throw new Error('Expected learned hours');
     expect(read.hourAt(MIDNIGHT + DAY_MS + 12 * HOUR_MS)).toEqual({ meanKWh: 0, observedHours: 7 });
     expect(read.hourAt(MIDNIGHT + DAY_MS + 13 * HOUR_MS)).toBeUndefined();
+    expect(read.highestKWhAt(MIDNIGHT + DAY_MS + 12 * HOUR_MS)).toBe(0);
+    expect(read.highestKWhAt(MIDNIGHT + DAY_MS + 13 * HOUR_MS)).toBeUndefined();
+    expect(read.measuredHoursAt(MIDNIGHT + DAY_MS + 13 * HOUR_MS)).toEqual([]);
   });
 
   it('learns a day once every local hour has enough history, and what today has drawn so far', () => {

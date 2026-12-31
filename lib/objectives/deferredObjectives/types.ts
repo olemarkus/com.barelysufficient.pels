@@ -107,7 +107,7 @@ export type DeferredObjective = {
   // collapse the margin to zero so the new branch never fires.
   energyExpectedKWh?: number;
   // Producer-resolved flat boolean (`rescueReplan.ts`): `true` iff every
-  // higher-ranked load has a booking or a known maximum-step reserve. The
+  // higher-ranked load has a booking or a known reserve. The
   // per-bucket room forecast then makes the higher steps as
   // reliable as the min step for that hour. When `true`, `resolveStepForBucket`
   // (`horizonPlanner.ts`) promotes the committed floor from `activeSteps[0]` to
