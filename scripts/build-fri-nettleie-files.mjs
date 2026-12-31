@@ -45,16 +45,17 @@ const OUT_PATH = path.join(ROOT, 'lib/price/friNettleieFiles.generated.ts');
 //    rates since 2026-07-01.
 //  - Rakkestad Energi moved to Elvia on 2026-03-02, and Modalen Kraftlag to
 //    Mostraum Nett on 2025-02-10.
-//  - LeGa Nett and Luostejok Nett moved to Area Nett on 2024-11-07. Area keeps
-//    their regional tariffs, so each keeps its own file.
+//  - LeGa Nett and Luostejok Nett moved to Area Nett on 2024-11-07. Area priced
+//    their regions apart until 2027-01-01, and all its regions alike since
+//    (#480).
 const RETIRED_GRID_COMPANY_FILES = {
   '923050612': 'foie.yml',
   '987626844': 'foie.yml',
   '980234088': 'glitre.yml',
   '968398083': 'elvia.yml',
   '877051412': 'mostraum.yml',
-  '924868759': 'area-lega.yml',
-  '924934867': 'area-luostejok.yml',
+  '924868759': 'area-alle.yml',
+  '924934867': 'area-alle.yml',
 };
 
 // GitHub's REST API rejects requests without a User-Agent, so set one explicitly
@@ -85,6 +86,7 @@ const loadReader = async () => {
       contents: [
         "export { parseFriNettleieYaml } from './lib/price/friNettleieYaml';",
         "export { readFriNettleieTariffs } from './lib/price/friNettleieTariff';",
+        "export { getDateKeyInTimeZone, shiftDateKey } from './packages/shared-domain/src/utils/dateUtils';",
       ].join('\n'),
       resolveDir: ROOT,
       loader: 'ts',
@@ -99,14 +101,16 @@ const loadReader = async () => {
 
 const main = async () => {
   const check = process.argv.includes('--check');
+  const {
+    getDateKeyInTimeZone, parseFriNettleieYaml, readFriNettleieTariffs, shiftDateKey,
+  } = await loadReader();
   // Norwegian grid tariffs change on local calendar dates, so resolve "today" in
-  // Europe/Oslo (not UTC) to avoid dropping a period one hour early.
-  const todayKey = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Oslo', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(new Date());
-  console.log(`Building the grid tariff table for ${todayKey} (Europe/Oslo)`);
-
-  const { parseFriNettleieYaml, readFriNettleieTariffs } = await loadReader();
+  // Europe/Oslo, not UTC. The table is for tomorrow: a build prices the days
+  // after its release, so a file that ends tonight is out and one that takes
+  // over tomorrow is in.
+  const todayKey = getDateKeyInTimeZone(new Date(), 'Europe/Oslo');
+  const tomorrowKey = shiftDateKey(todayKey, 1);
+  console.log(`Building the grid tariff table for ${tomorrowKey} (Europe/Oslo)`);
 
   const gridOwners = await fetchJson(GRID_OWNERS_URL);
   const glnToOwner = new Map();
@@ -142,7 +146,7 @@ const main = async () => {
       blocking.push(`${file}: unreadable: ${error.message}`);
       continue;
     }
-    const read = readFriNettleieTariffs(doc, todayKey);
+    const read = readFriNettleieTariffs(doc, tomorrowKey);
     if (read.kind === 'malformed') {
       blocking.push(`${file}: a current or future tariff period cannot be read`);
       continue;
@@ -166,9 +170,9 @@ const main = async () => {
     }
   }
 
-  // Several files under one company's GLNs are regional tariffs (Area Nett
-  // keeps the tariffs of the companies it took over). The company PELS holds
-  // cannot say which applies, so it is left out and priced from NVE.
+  // Several files under one company's GLNs are regional tariffs (as Area
+  // Nett had until 2027). The company PELS holds cannot say which applies, so
+  // it is left out and priced from NVE.
   for (const [orgnr, orgnrFiles] of Object.entries(filesByOrgnr)) {
     if (orgnrFiles.length < 2) continue;
     console.warn(`! ${orgnr}: ${orgnrFiles.join(', ')} share its GLN; left to NVE`);

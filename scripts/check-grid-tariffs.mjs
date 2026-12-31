@@ -1,10 +1,12 @@
 // Checks that PELS's grid tariff sources still cover the grid company list.
 //
 // - The bundled file map (lib/price/friNettleieFiles.generated.ts) matches
-//   what Fri Nettleie publishes today, and every published file reads with
+//   what Fri Nettleie publishes for tomorrow, and every published file reads with
 //   the runtime's parser (`npm run build:fri-nettleie-files -- --check`).
 // - Every grid company in the settings list, and every retired one an owner may
-//   have saved, gets a tariff: from its Fri Nettleie file, or else from NVE.
+//   have saved, gets a tariff: from its Fri Nettleie file tomorrow, or else
+//   from NVE today. Tomorrow, because a build prices the days after its release:
+//   a file that ends tonight needs its successor in the map now.
 //   One that gets neither has usually merged into another company: list it as
 //   retired, with its successor's file in scripts/build-fri-nettleie-files.mjs.
 //   A company priced from NVE is listed: Fri Nettleie may cover it under
@@ -31,6 +33,7 @@ const loadModules = async () => {
         "export { buildFriNettleieGridTariffDays, friNettleieFileFor } from './lib/price/gridTariffFallback';",
         "export { fetchFriNettleieFile } from './lib/price/friNettleieFetch';",
         "export { buildGridTariffUrl, normalizeGridTariffData } from './lib/price/gridTariffUtils';",
+        "export { getDateKeyInTimeZone, shiftDateKey } from './packages/shared-domain/src/utils/dateUtils';",
         "export { gridCompanies, retiredGridCompanies } from './packages/settings-ui/src/ui/gridCompanies';",
       ].join('\n'),
       resolveDir: process.cwd(),
@@ -44,8 +47,6 @@ const loadModules = async () => {
   await writeFile(bundlePath, result.outputFiles[0].text);
   return import(pathToFileURL(bundlePath).href);
 };
-
-const todayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(new Date());
 
 const nveServes = async (modules, company, date) => {
   const url = modules.buildGridTariffUrl({
@@ -65,23 +66,26 @@ const checkTable = () => {
 };
 
 const checkCompanies = async (modules) => {
-  const date = todayKey();
+  const today = modules.getDateKeyInTimeZone(new Date(), TIME_ZONE);
+  const tomorrow = modules.shiftDateKey(today, 1);
   const findings = [];
   const fromNve = [];
   const companies = [...modules.gridCompanies, ...modules.retiredGridCompanies];
   for (const company of companies) {
     const file = modules.friNettleieFileFor(company.organizationNumber);
     if (file !== undefined) {
-      const fetched = await modules.fetchFriNettleieFile(file, date);
-      const today = fetched.kind === 'tariffs'
-        && modules.buildFriNettleieGridTariffDays(fetched.tariffs, TARIFF_GROUP, new Date(), TIME_ZONE);
-      if (today) continue;
-      const reason = fetched.kind === 'tariffs' ? 'has no period covering today' : fetched.reason;
+      const fetched = await modules.fetchFriNettleieFile(file, tomorrow);
+      // Midday, so the instant is tomorrow in Oslo too.
+      const covered = fetched.kind === 'tariffs' && modules.buildFriNettleieGridTariffDays(
+        fetched.tariffs, TARIFF_GROUP, new Date(`${tomorrow}T12:00:00Z`), TIME_ZONE,
+      );
+      if (covered) continue;
+      const reason = fetched.kind === 'tariffs' ? `has no period covering ${tomorrow}` : fetched.reason;
       findings.push(`${company.name}: Fri Nettleie ${file} ${reason}`);
-    } else if (await nveServes(modules, company, date)) {
+    } else if (await nveServes(modules, company, today)) {
       fromNve.push(company.name);
     } else {
-      findings.push(`${company.name} (${company.organizationNumber}): no tariff from Fri Nettleie or NVE on ${date}`);
+      findings.push(`${company.name} (${company.organizationNumber}): no tariff from Fri Nettleie or NVE`);
     }
   }
   console.log(`Grid companies: ${companies.length}, priced from NVE: ${fromNve.length}`

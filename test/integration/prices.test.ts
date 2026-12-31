@@ -1177,7 +1177,7 @@ tariffer:
 
     // The refresh as the price service runs it, on its own store, with what it
     // logs recorded.
-    const createDirectRefresh = () => {
+    const createDirectRefresh = (countyCode = '03', organizationNumber = '980489698') => {
       const store = createPriceDataStore(createInMemoryPriceCache());
       const warn = vi.fn();
       const sinks = {
@@ -1190,8 +1190,8 @@ tariffer:
         (httpRequestStub as Mock).mockImplementation((url: string) => Promise.resolve(respond(url)));
         try {
           return await refreshGridTariff(
-            { countyCode: '03', organizationNumber: '980489698', tariffGroup: 'Husholdning' },
-            () => '980489698', store, 'Europe/Oslo', sinks, forceRefresh,
+            { countyCode, organizationNumber, tariffGroup: 'Husholdning' },
+            () => organizationNumber, store, 'Europe/Oslo', sinks, forceRefresh,
           );
         } finally {
           global.Date = originalDate;
@@ -1217,6 +1217,44 @@ tariffer:
         }),
       ]);
     });
+
+    // Area Nett and the two companies it took over share one price list from 2027.
+    it.each(['923993355', '924868759', '924934867'])(
+      'moves %s onto the Area Nett price list the day it starts, keeping the stored tariff until then',
+      async (organizationNumber) => {
+        const { store, refresh } = createDirectRefresh('56', organizationNumber);
+        const stored = Array.from({ length: 24 }, (_, time) => ({
+          time, energyFeeExVat: 22.9, energyFeeIncVat: 28.63, dateKey: '2026-12-31T00:00:00',
+        }));
+        store.writeNettleie(stored);
+        // Only the price list that starts on 1 January; NVE has nothing.
+        const respond = (url: string) => (
+          url.endsWith('/tariffer/area-alle.yml')
+            ? textResponse([
+              'tariffer:',
+              '  - kundegrupper:',
+              '      - husholdning',
+              '    energiledd:',
+              '      grunnpris: 28',
+              '      unntak:',
+              '        - timer: 6-21',
+              '          pris: 31',
+              "    gyldig_fra: '2027-01-01'",
+              '',
+            ].join('\n'))
+            : { ok: true, json: async () => [] }
+        );
+
+        await refresh(new Date('2026-12-31T20:00:00+01:00'), respond);
+        expect(store.readNettleie()).toEqual(stored);
+
+        await refresh(new Date('2027-01-01T03:00:00+01:00'), respond);
+        const rows = store.readNettleie() as Array<{ dateKey: string; time: number; energyFeeExVat: number }>;
+        expect(rows).toHaveLength(48);
+        expect(feeAt(rows, '2027-01-01', 3)).toBeCloseTo(29, 5);
+        expect(feeAt(rows, '2027-01-01', 12)).toBeCloseTo(32, 5);
+      },
+    );
 
     it('keeps a stored fallback while every source is down and none is saved, until a forced refresh', async () => {
       // An install that held the bundled tariff snapshot, on its first boot with
