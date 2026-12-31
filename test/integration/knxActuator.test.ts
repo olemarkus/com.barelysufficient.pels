@@ -35,7 +35,7 @@ test.each([false, true])('requires explicit management when another device is ma
   const owner = new DeviceControlSettings({
     get: (key) => saved.get(key),
     getKeys: () => [...saved.keys()],
-  }, ignoredDeviceJournal, new TimerRegistry());
+  }, ignoredDeviceJournal, new TimerRegistry(), () => false);
   owner.reload();
   const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger, {
     settings: {

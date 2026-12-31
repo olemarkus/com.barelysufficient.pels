@@ -225,6 +225,7 @@ export function buildHomeCapacityBundleApi(params: HomeCapacityBundleApiParams):
     getHomeConfig: () => ({ ...runtime.getHomeConfig() }),
     getMeterDeviceId: () => runtime.getHomeConfig().meterDeviceId,
     ...readOperations,
+    deviceProfiles: tracker.deviceProfiles,
     // Owning-home routing (P1#1): bound when an observed device resolves to THIS
     // home. Every member must come from THIS bundle — main's pending store never
     // saw this device's commands (so it would report PELS's own write as an

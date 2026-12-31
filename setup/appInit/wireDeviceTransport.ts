@@ -11,7 +11,6 @@ import type { ControlContestRecording } from '../../lib/ports/controlContest';
  */
 import { createRetainedPowerStore } from '../../lib/device/retainedPowerStore';
 import { createVirtualThermostatStore } from '../../lib/device/virtualThermostatStore';
-import { EvCarOfferLimitStore } from '../../lib/device/evCarOfferLimitStore';
 import type Homey from 'homey';
 import { DeviceTransport } from '../../lib/device/deviceTransport';
 import type { ObservedStateEmitter } from '../../lib/observer/observedStateEvents';
@@ -20,7 +19,9 @@ import type { ObservedDeviceStateProjection } from '../../lib/observer/observedD
 import { createCalibrationSnapshotMutationHook } from '../../lib/device/devicePowerCalibrationStore';
 import type { Logger as PinoLogger } from '../../lib/logging/logger';
 import { createExternalOffHoldPolicy } from '../../lib/observer/externalOffHoldSettings';
-import { createEvCarLinkAccessForApp } from './evCarLinkAccess';
+import { EvCarOfferLimitStore } from '../../lib/device/evCarOfferLimitStore';
+import { createEvCarLinkRepository, createPersistedEvCarLinkAccess } from '../../lib/device/evCarLinkStore';
+import type { HomeyDeviceList } from '../../lib/ports/homeyDeviceList';
 import { createDeviceEventStore } from '../../lib/diagnostics/deviceEventStore';
 import { emitSettingsUiDevicesUpdatedForApp } from '../settingsUiAppRuntime';
 import type { AppContext } from '../../lib/app/appContext';
@@ -30,6 +31,19 @@ import { traceRuntimeWork } from '../../lib/utils/runtimeTrace';
 // The probe's decisions are time-based; mirrors the pre-extraction constant in
 // `appServiceWiring.ts` (30 s — well inside the shortest 90 s probe deadline).
 const EV_CAR_LINK_TICK_INTERVAL_MS = 30 * 1000;
+
+/**
+ * What the device layer learns about cars and chargers and keeps across
+ * restarts: the car-link probe's repository on the app's userdata database,
+ * and the current limits each car and charger was seen to accept. The app
+ * opens them with its other stores and hands them to the transport.
+ */
+export const createEvLearningStoresForApp = (ctx: Pick<AppContext, 'getUserdataDatabase' | 'homey'>) => ({
+  carLink: createPersistedEvCarLinkAccess(createEvCarLinkRepository(ctx.getUserdataDatabase()), Date.now),
+  offerLimits: new EvCarOfferLimitStore(ctx.homey.settings),
+});
+
+export type EvLearningStores = ReturnType<typeof createEvLearningStoresForApp>;
 
 /**
  * Feeds the observer-owned projection. Registered with the transport (inside
@@ -75,6 +89,8 @@ export function buildDeviceTransport(
   structuredLogger: PinoLogger,
   observedStateDispatcher: ObservedStateEmitterDispatcher,
   controlContests: ControlContestRecording,
+  evLearning: EvLearningStores,
+  onDeviceListAccepted: (list: HomeyDeviceList) => void,
 ): DeviceTransport {
   const structuredLog = structuredLogger.child({ component: 'devices' });
   // "Leave off until turned on again". Constructed here so the persisted holds
@@ -100,16 +116,17 @@ export function buildDeviceTransport(
   }, {
     getFlowTriggerCard: (cardId) => ctx.homey.flow?.getTriggerCard?.(cardId),
     onDeviceInventoryRefreshed: () => emitSettingsUiDevicesUpdatedForApp(ctx.homey, ctx.error.bind(ctx)),
+    onDeviceListAccepted,
     onSnapshotMutated: (snapshot, nowMs) => {
       observeCalibrationSnapshotMutation(snapshot, nowMs);
       ctx.deviceControlHelpers.reconcileTargetPowerReachability([snapshot], nowMs);
     },
     observedStateDispatcher,
     controlContests,
-    evCarLinkSnapshotAccess: createEvCarLinkAccessForApp(ctx),
+    evCarLinkSnapshotAccess: evLearning.carLink,
     retainedPowerStore: createRetainedPowerStore(ctx.getUserdataDatabase()),
     virtualThermostatStore: createVirtualThermostatStore(ctx.getUserdataDatabase()),
-    evCarOfferLimitStore: new EvCarOfferLimitStore(ctx.homey.settings),
+    evCarOfferLimitStore: evLearning.offerLimits,
     deviceJournal: createDeviceEventStore(ctx.getUserdataDatabase()),
     acceptedFlowWrites: ctx.getChargingFlowWritesStore(),
     settings: ctx.deviceControlSettings,

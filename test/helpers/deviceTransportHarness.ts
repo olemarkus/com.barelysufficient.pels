@@ -105,6 +105,7 @@ export const testParseSettings = (settings: Partial<DeviceTransportOptions['sett
   resolveEvCarCurrentLimits: () => ({ kind: 'unrestricted' }),
   resolveEvChargerCurrentLimits: () => ({ kind: 'unrestricted' }),
   deviceTemperatureSources: {},
+  isRoomSensorInUse: () => false,
   ...settings,
 });
 
@@ -210,6 +211,7 @@ export function createTestDeviceTransport(
   } = options ?? {};
   const onDeviceInventoryRefreshed = options?.onDeviceInventoryRefreshed ?? (() => undefined);
   const onSnapshotMutated = options?.onSnapshotMutated ?? (() => undefined);
+  const onDeviceListAccepted = options?.onDeviceListAccepted ?? (() => undefined);
   // A fresh in-memory store per transport unless the spec passes one: a spec
   // that restarts a transport on the same store is how a restart is modelled.
   const store = retainedPowerStore ?? createRetainedPowerStore(openUserdataDatabase(IN_MEMORY_DATABASE));
@@ -234,6 +236,7 @@ export function createTestDeviceTransport(
       externalPower,
       onSnapshotMutated,
       onDeviceInventoryRefreshed,
+      onDeviceListAccepted,
       observedStateDispatcher: injected,
       retainedPowerStore: store,
       acceptedFlowWrites: flowWrites,
@@ -250,6 +253,7 @@ export function createTestDeviceTransport(
     externalPower,
     onSnapshotMutated,
     onDeviceInventoryRefreshed,
+    onDeviceListAccepted,
     observedStateDispatcher: emitter.asDispatcher(new ObservedHomePower()),
     retainedPowerStore: store,
     acceptedFlowWrites: flowWrites,

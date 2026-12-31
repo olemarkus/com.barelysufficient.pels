@@ -59,16 +59,18 @@ export type DeviceFetchResult = {
    * A full read with any is not proof that a device it lacks is absent.
    */
   rejectedPayloads: number;
+  /** The ids of the dropped entries that carry one: devices Homey has and this read could not take. */
+  rejectedIds: readonly string[];
 };
 
 const REJECTED_PAYLOAD_REPEAT_MS = 60 * 60 * 1000;
 const lastRejectedPayloadWarning = new WeakMap<Logger, LogDedupeEntry>();
 
-const rejectedDeviceId = (entry: unknown): string => (
-  isUnknownRecord(entry) && typeof entry.id === 'string' ? entry.id : 'unknown'
+const rejectedDeviceId = (entry: unknown): string | undefined => (
+  isUnknownRecord(entry) && typeof entry.id === 'string' && entry.id.trim().length > 0 ? entry.id : undefined
 );
 
-type RejectedDevicePayload = { deviceId: string; field: RejectedHomeyDeviceField };
+type RejectedDevicePayload = { deviceId: string | undefined; field: RejectedHomeyDeviceField };
 
 /**
  * A rejected device is gone from PELS, so an owner's log has to say which one,
@@ -79,7 +81,7 @@ function warnRejectedDevicePayloads(logger: Logger, rejections: readonly Rejecte
     lastRejectedPayloadWarning.delete(logger);
     return;
   }
-  const deviceIds = rejections.map((rejection) => rejection.deviceId);
+  const deviceIds = rejections.map((rejection) => rejection.deviceId ?? 'unknown');
   const signature = deviceIds.join(',');
   const now = Date.now();
   const previous = lastRejectedPayloadWarning.get(logger);
@@ -122,13 +124,14 @@ function logDeviceInventory(logger: Logger, validDevices: number, rejections: re
 export async function fetchDevicesWithFallback(
   { logger, publish }: { logger: Logger; publish?: MeterInventoryPublisher },
 ): Promise<DeviceFetchResult> {
-  const { result: devices, rejectedPayloads } = await collectNormalizedInventory(logger, async (entries) => {
+  const inventory = await collectNormalizedInventory(logger, async (entries) => {
     const rows: HomeyDeviceLike[] = [];
     // eslint-disable-next-line functional/immutable-data -- Snapshot construction needs all valid devices.
     for await (const device of entries) rows.push(compactDeviceForTransport(device));
     return rows;
   }, publish);
-  return { devices, fetchSource: 'raw_manager_devices', failedIds: [], rejectedPayloads };
+  const { result: devices, rejectedPayloads, rejectedIds } = inventory;
+  return { devices, fetchSource: 'raw_manager_devices', failedIds: [], rejectedPayloads, rejectedIds };
 }
 
 export async function readDeviceInventory<T>(
@@ -140,7 +143,7 @@ export async function readDeviceInventory<T>(
 function collectNormalizedInventory<T>(
   logger: Logger, collect: (devices: AsyncIterable<HomeyDeviceLike>) => Promise<T>,
   publish?: MeterInventoryPublisher,
-): Promise<{ result: T; rejectedPayloads: number }> {
+): Promise<{ result: T } & Pick<DeviceFetchResult, 'rejectedPayloads' | 'rejectedIds'>> {
   return readDeviceInventoryWithRetries(logger, async () => {
     let keyed = false;
     const { result, validDevices, rejections, metadata } = await readRawDeviceInventory(async (entries) => {
@@ -165,7 +168,10 @@ function collectNormalizedInventory<T>(
     }, 'collection', (value) => { keyed = value; });
     publish?.(keyed ? metadata : undefined);
     logDeviceInventory(logger, validDevices, rejections);
-    return { result, rejectedPayloads: rejections.length };
+    return {
+      result, rejectedPayloads: rejections.length,
+      rejectedIds: rejections.flatMap(({ deviceId }) => (deviceId === undefined ? [] : [deviceId])),
+    };
   });
 }
 
@@ -198,7 +204,7 @@ export async function fetchDevicesByIds(
   readFull: (() => Promise<DeviceFetchResult>) | null = () => fetchDevicesWithFallback({ logger }),
 ): Promise<DeviceFetchResult> {
   if (deviceIds.length === 0) {
-    return { devices: [], fetchSource: 'targeted_by_id', failedIds: [], rejectedPayloads: 0 };
+    return { devices: [], fetchSource: 'targeted_by_id', failedIds: [], rejectedPayloads: 0, rejectedIds: [] };
   }
   const results = await Promise.allSettled(deviceIds.map(readTransportDevice));
   const devices: HomeyDeviceLike[] = [];
@@ -252,7 +258,7 @@ export async function fetchDevicesByIds(
       failed: failedIds.length,
     });
   }
-  return { devices, fetchSource: 'targeted_by_id', failedIds, rejectedPayloads: 0 };
+  return { devices, fetchSource: 'targeted_by_id', failedIds, rejectedPayloads: 0, rejectedIds: [] };
 }
 /* eslint-enable functional/immutable-data */
 

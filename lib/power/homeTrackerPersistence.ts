@@ -21,6 +21,8 @@
 import type { Logger as PinoLogger } from '../logging/logger';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import type { TimerRegistry } from '../utils/timerRegistry';
+import type { DeviceDataHolder } from '../ports/deviceDataHolder';
+import { withoutEntries } from '../utils/settingsHolder';
 import type {
   PowerSampleReading,
   PowerTrackerMeterIdentity,
@@ -114,6 +116,27 @@ const withLateHydratedEvidence = (
   };
 };
 
+const listProfiledDeviceIds = (state: PowerTrackerState): string[] => [
+  ...Object.keys(state.objectiveProfiles ?? {}),
+  ...Object.entries(state.carObjectiveProfiles ?? {})
+    .flatMap(([carId, chargers]) => [carId, ...Object.keys(chargers)]),
+];
+
+/** `state` without what was learned about `ids`, as a device, a car or a car's charger; itself when nothing was. */
+const withoutDeviceProfiles = (state: PowerTrackerState, ids: ReadonlySet<string>): PowerTrackerState => {
+  const held = (id: string): boolean => ids.has(id);
+  if (!listProfiledDeviceIds(state).some(held)) return state;
+  const cars = Object.entries(state.carObjectiveProfiles ?? {})
+    .filter(([carId]) => !held(carId))
+    .map(([carId, chargers]) => [carId, { ...withoutEntries(chargers, held) }] as const)
+    .filter(([, chargers]) => Object.keys(chargers).length > 0);
+  return {
+    ...state,
+    objectiveProfiles: { ...withoutEntries(state.objectiveProfiles ?? {}, held) },
+    carObjectiveProfiles: Object.fromEntries(cars),
+  };
+};
+
 type DeviceBuckets = Record<string, Record<string, number>>;
 
 /* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
@@ -176,6 +199,8 @@ export type HomeTrackerPersistence = {
   adopt: (next: PowerTrackerState) => void;
   /** Persist device learning independently of household meter evidence. */
   saveDeviceProfiles: (next: Pick<PowerTrackerState, 'objectiveProfiles' | 'carObjectiveProfiles'>) => void;
+  /** What this home has learned about each device's and car's charging, as clearable per-device data. */
+  readonly deviceProfiles: DeviceDataHolder;
   /** Adopt a sample accepted by this run's meter pipeline. */
   adoptAdmittedSample: (next: PowerTrackerState, reading: PowerSampleReading) => void;
   /** Pipeline save path: `adopt` + `commit` against the state before it. */
@@ -354,6 +379,24 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
       carObjectiveProfiles: profiles.carObjectiveProfiles };
     this.commit(previous);
   };
+
+  readonly deviceProfiles: DeviceDataHolder = {
+    name: 'objective_profiles',
+    deviceIds: () => (this.isHistoryRead() ? listProfiledDeviceIds(this.state) : null),
+    clear: (ids) => this.forgetDeviceProfiles(ids),
+  };
+
+  private forgetDeviceProfiles(ids: ReadonlySet<string>): boolean {
+    // While the clock is behind the stored history nothing is written, so the rows would stay.
+    if (this.params.deps.isTornDown() || !this.isHistoryRead() || this.backdatedRun !== undefined) return false;
+    const next = withoutDeviceProfiles(this.state, ids);
+    if (next === this.state) return true;
+    const previous = this.state;
+    this.state = next;
+    if (this.persist('write')) return true;
+    this.state = previous;
+    return false;
+  }
 
   adoptAdmittedSample = (next: PowerTrackerState, reading: PowerSampleReading): void => {
     this.restoredSampleAtMs = undefined;

@@ -20,7 +20,7 @@ describe('Flow capability persistence reads', () => {
   const buildFlowBacked = () => createFlowBackedDeviceState(
     mockHomeyInstance as unknown as Homey.App['homey'],
     {
-      devicePowerSources: {}, hasSavedPowerSource: () => false, managedDevices: {}, controllableDevices: {},
+      savedDevicePowerSources: {}, hasSavedPowerSource: () => false, managedDevices: {}, controllableDevices: {},
       lastResortDevices: {}, grantLastResortDevices: () => false,
     },
     {

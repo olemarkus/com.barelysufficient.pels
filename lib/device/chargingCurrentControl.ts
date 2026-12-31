@@ -43,7 +43,7 @@ import { WATT_CONTROL_CAPABILITIES } from './targetPowerControlClaims';
 import { resolveVehicleControlHold, withVehicleControlHold } from './vehicleChargingAuthority';
 import { resolveDeviceCompatibilityTargetPowerConfig } from './compatibility';
 
-const SETTINGS_KEY = 'charging_current_control';
+export const CHARGING_CURRENT_CONTROL = 'charging_current_control';
 const MIN_CURRENT_A = 6;
 const SHARED_CURRENT_UNAVAILABLE = 'PELS cannot set the shared current for this installation.';
 const NO_SAVED_SETUP: ChargingCurrentSetup = { method: 'flow', confirmation: 'none' };
@@ -567,7 +567,7 @@ export class ChargingCurrentControl {
   }
 
   private persistSetup(deviceId: string, setup: ChargingCurrentSetup): void {
-    this.settings.set(SETTINGS_KEY, Object.fromEntries(new Map(this.setups).set(deviceId, setup)));
+    this.settings.set(CHARGING_CURRENT_CONTROL, Object.fromEntries(new Map(this.setups).set(deviceId, setup)));
     this.setups.set(deviceId, setup);
   }
 
@@ -639,10 +639,10 @@ export class ChargingCurrentControl {
 
   private sync(): void {
     try {
-      const raw = this.settings.get(SETTINGS_KEY);
+      const raw = this.settings.get(CHARGING_CURRENT_CONTROL);
       if (raw === null || raw === undefined) {
         const keys = readSettingsKeyList(this.settings);
-        if (keys.status === 'resolved' && !keys.keys.includes(SETTINGS_KEY)) {
+        if (keys.status === 'resolved' && !keys.keys.includes(CHARGING_CURRENT_CONTROL)) {
           this.setups.clear();
           this.setupsReadState = 'resolved';
           return;

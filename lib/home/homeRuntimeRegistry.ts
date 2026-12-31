@@ -37,6 +37,7 @@
  */
 import type { Logger as PinoLogger } from '../logging/logger';
 import type { ConfiguredPowerSourceRead, PowerSource } from '../ports/configuredPowerSource';
+import type { DeviceDataHolder } from '../ports/deviceDataHolder';
 import type { TimerRegistry } from '../utils/timerRegistry';
 import {
   CAPACITY_PRIORITIES,
@@ -101,6 +102,8 @@ export type SubHomeBundle<THooks> = {
    * no snapshot refresh/decorate, no actuation.
    */
   getReadModel: () => HomeRuntimeReading;
+  /** What this home has learned about each device, as clearable per-device data. */
+  deviceProfiles: DeviceDataHolder;
   /**
    * Owning-home routing hooks: the observed-control-state wiring binds these
    * for a device this home owns, so the hold, the suppressions and any rebuild

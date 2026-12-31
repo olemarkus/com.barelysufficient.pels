@@ -60,7 +60,7 @@ const LISTED_KEYS = [DEVICE_TARGET_POWER_CONFIGS, DEVICE_TARGET_POWER_REACHABILI
 const ownerOver = (store: ReturnType<typeof settingsStore>): DeviceControlSettings => {
   const timers = new TimerRegistry();
   onTestFinished(() => timers.clearAll());
-  const owner = new DeviceControlSettings(store, ignoredDeviceJournal, timers);
+  const owner = new DeviceControlSettings(store, ignoredDeviceJournal, timers, () => false);
   owner.reload();
   return owner;
 };

@@ -19,10 +19,13 @@ import { getLogger } from '../logging/logger';
 import { createJsonRowTable } from '../store/jsonRowTable';
 import type { UserdataDatabase } from '../store/userdataDatabase';
 import { normalizeError } from '../utils/errorUtils';
+import type { DeviceDataHolder } from '../ports/deviceDataHolder';
 import type { EvCarLinkSnapshotAccess } from './evCarLinkWiring';
 import {
     createEmptyEvCarLinkSnapshot,
     EV_CAR_LINK_VERSION,
+    forgetEvCarLinkDevices,
+    listEvCarLinkDeviceIds,
     normalizeEvCarLinkSnapshot,
     pruneEvCarLinkSnapshot,
 } from './evCarLinkSnapshot';
@@ -79,10 +82,21 @@ export const createEvCarLinkRepository = (db: UserdataDatabase): EvCarLinkReposi
 export const createPersistedEvCarLinkAccess = (
     repository: EvCarLinkRepository,
     now: () => number,
-): EvCarLinkSnapshotAccess => {
+): EvCarLinkSnapshotAccess & { dataHolder: DeviceDataHolder } => {
     let snapshot = repository.read(now()) ?? createEmptyEvCarLinkSnapshot();
     return {
         get: () => snapshot,
+        dataHolder: {
+            name: 'ev_car_link_state',
+            deviceIds: () => listEvCarLinkDeviceIds(snapshot),
+            clear: (ids) => {
+                const next = forgetEvCarLinkDevices(snapshot, ids);
+                if (next === snapshot) return true;
+                repository.write(next);
+                snapshot = next;
+                return true;
+            },
+        },
         set: (next) => {
             if (next === snapshot) return;
             snapshot = next;

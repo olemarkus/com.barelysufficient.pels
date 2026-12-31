@@ -32,7 +32,7 @@ describe('learned power peak persistence', () => {
   let store: LearnedPowerPeakRepository;
   let peaks: LearnedPeaksByDeviceId;
   let timers: TimerRegistry;
-  const deviceControl = { devicePowerSources: {} as Record<string, string | null> };
+  const deviceControl = { savedDevicePowerSources: {} as Record<string, string | null> };
 
   const buildState = (getStore: () => LearnedPowerPeakRepository = () => store) => (
     createLearnedPowerPeakState({
@@ -51,7 +51,7 @@ describe('learned power peak persistence', () => {
     repository = createLearnedPowerPeakRepository(db);
     store = repository;
     peaks = {};
-    deviceControl.devicePowerSources = {};
+    deviceControl.savedDevicePowerSources = {};
     timers = new TimerRegistry();
   });
 
@@ -76,7 +76,7 @@ describe('learned power peak persistence', () => {
       legacyNative: { kw: 1.5, observedAtMs: NOW },
       heater: { kw: 2.874, observedAtMs: NOW, sourceDeviceId: 'socket-b' },
     });
-    deviceControl.devicePowerSources = { legacySocket: 'socket-a', heater: 'socket-b' };
+    deviceControl.savedDevicePowerSources = { legacySocket: 'socket-a', heater: 'socket-b' };
     buildState().load();
 
     const expected = {
@@ -90,7 +90,7 @@ describe('learned power peak persistence', () => {
   it('keeps the in-process peak from the assigned meter when a delayed load holds an old source', () => {
     repository.write({ heater: { kw: 6.598, observedAtMs: NOW, sourceDeviceId: 'socket-a' } });
     peaks.heater = { kw: 2.874, observedAtMs: NOW, sourceDeviceId: 'socket-b' };
-    deviceControl.devicePowerSources = { heater: 'socket-b' };
+    deviceControl.savedDevicePowerSources = { heater: 'socket-b' };
     buildState().persist();
 
     expect(repository.read()).toEqual({ heater: { kw: 2.874, observedAtMs: NOW, sourceDeviceId: 'socket-b' } });
@@ -98,7 +98,7 @@ describe('learned power peak persistence', () => {
 
   it('saves an imported peak and lets live learning win if it already has a peak from this meter', () => {
     const state = buildState();
-    deviceControl.devicePowerSources = { heater: 'socket-b' };
+    deviceControl.savedDevicePowerSources = { heater: 'socket-b' };
     const imported = { kw: 2.874, observedAtMs: NOW - 5000, sourceDeviceId: 'socket-b' };
     expect(state.saveFromHistory('heater', imported)).toBe('imported');
     expect(repository.read()).toEqual({ heater: imported });
@@ -107,6 +107,24 @@ describe('learned power peak persistence', () => {
     state.persist();
     expect(state.saveFromHistory('heater', { ...imported, kw: 6.598 })).toBe('already_learned');
     expect(repository.read()).toEqual({ heater: live });
+  });
+
+  it('does not write a cleared peak again with the next one, and clears nothing while the store is unread', () => {
+    repository.write({ gone: { kw: 2, observedAtMs: NOW - 1000 }, heater: { kw: 1, observedAtMs: NOW - 1000 } });
+    let readable = false;
+    const state = buildState(() => ({
+      ...store,
+      read: () => { if (!readable) throw new Error('unreadable'); return store.read(); },
+    }));
+    expect(state.dataHolder.deviceIds()).toBeNull();
+    expect(state.dataHolder.clear(new Set(['gone']))).toBe(false);
+
+    readable = true;
+    expect(state.dataHolder.clear(new Set(['gone']))).toBe(true);
+    peaks.heater = { kw: 3, observedAtMs: NOW };
+    state.persist();
+
+    expect(repository.read()).toEqual({ heater: { kw: 3, observedAtMs: NOW } });
   });
 
   it('drops an obsolete peak at info and quarantines only damaged rows at error', () => {
@@ -298,7 +316,7 @@ describe('a learned-peaks boot read that failed', () => {
       getStructuredLogger: () => testLogger,
       getStore: () => store,
       getPeaks: () => peaks,
-      deviceControl: { devicePowerSources: {} },
+      deviceControl: { savedDevicePowerSources: {} },
       timers,
     }).load();
     expect(peaks).toEqual({});

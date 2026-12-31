@@ -15,12 +15,21 @@ import { SettingsUiHomeScopeAdapter } from '../settingsUiHomeScope';
 import { readPelsHost } from '../../lib/app/pelsHost';
 import type { SettingsUiPowerPayload } from '../../packages/contracts/src/settingsUi/power';
 import type { SettingsUiDevicesPayload } from '../../packages/contracts/src/settingsUi/devices';
+import type { SettingsUiStoredDeviceDataPayload } from '../../packages/contracts/src/storedDeviceData';
 
 type DevicesReadContext = ApiContext & { query?: unknown };
 type PreparationReadContext = ApiContext & { query: { modePreparation: 'next'; homeId?: never } };
 type PreparationPayload = Pick<SettingsUiDevicesPayload, 'schedules'>;
+type StoredDeviceDataContext = ApiContext & { query: { deviceData: 'stored' } };
 
-const devicesRead = ({ homey, query }: DevicesReadContext): SettingsUiDevicesPayload | PreparationPayload => {
+// Each of the page's two narrow reads is asked for by its own query and answers
+// with that alone.
+const devicesRead = (
+  { homey, query }: DevicesReadContext,
+): SettingsUiDevicesPayload | PreparationPayload | SettingsUiStoredDeviceDataPayload => {
+  if (SettingsUiHomeScopeAdapter.includesStoredDeviceData(query)) {
+    return { storedDeviceData: readPelsHost(homey)?.readStoredDeviceData() ?? null };
+  }
   if (SettingsUiHomeScopeAdapter.includesModePreparation(query)
     && SettingsUiHomeScopeAdapter.parseRequestedScope(query).state === 'whole_home') {
     return {
@@ -66,7 +75,10 @@ const coreRoutes = defineRoutes({
 type DevicesRoute = {
   (context: ApiContext & { query?: undefined }): Promise<SettingsUiDevicesPayload>;
   (context: PreparationReadContext): Promise<PreparationPayload>;
-  (context: DevicesReadContext): Promise<SettingsUiDevicesPayload | PreparationPayload>;
+  (context: StoredDeviceDataContext): Promise<SettingsUiStoredDeviceDataPayload>;
+  (context: DevicesReadContext): Promise<
+    SettingsUiDevicesPayload | PreparationPayload | SettingsUiStoredDeviceDataPayload
+  >;
 };
 
 export const settingsUiCoreRoutes = coreRoutes as Omit<typeof coreRoutes, 'ui_devices'> & {

@@ -36,7 +36,7 @@ describe('typed power figure conversion', () => {
   const buildFlowBacked = (): FlowBackedDeviceState => {
     const homey = mockHomeyInstance as unknown as Homey.App['homey'];
     return createFlowBackedDeviceState(homey, {
-      devicePowerSources: {},
+      savedDevicePowerSources: {},
       hasSavedPowerSource: () => false,
       get managedDevices() { return managed; },
       get controllableDevices() { return controllable; },

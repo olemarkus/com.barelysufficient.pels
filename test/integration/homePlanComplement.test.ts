@@ -431,10 +431,9 @@ describe('main plan input (buildMainHomeScope.getPlanDevices)', () => {
     expect(pruneCommandability).toHaveBeenCalledWith(new Set(['device-main', 'device-sub']));
   });
 
-  // A device PELS cannot read or control right now (its only control reported
-  // as `null`, say) leaves the snapshot but not Homey: what was learned about
-  // it stays. Only a device missing from Homey's own list is pruned.
-  it('prunes per-device data only for a device gone from Homey\'s device list', () => {
+  // A plan build forgets a missing device's commandability and nothing else:
+  // what was learned about it stays (`lib/deviceData`).
+  it('keeps what was learned about a device gone from Homey\'s device list', () => {
     const ctx = makeCtx(makeMembershipService(membershipInputs));
     const homeyDeviceIds = new Set(['device-main', 'device-sub', 'device-unreadable']);
     Object.assign(ctx, { deviceReads: { ...ctx.deviceReads, pruneToHomeyDevices: (prune: (ids: ReadonlySet<string>) => void) => prune(homeyDeviceIds) } });
@@ -451,7 +450,7 @@ describe('main plan input (buildMainHomeScope.getPlanDevices)', () => {
       getPrioritiesForDevices: createFixturePriorityQuery([]),
     });
 
-    expect(Object.keys(ctx.lastKnownPowerKw)).toEqual(['device-unreadable']);
+    expect(Object.keys(ctx.lastKnownPowerKw)).toEqual(['device-unreadable', 'device-gone']);
     expect(pruneCommandability).toHaveBeenCalledWith(homeyDeviceIds);
   });
 

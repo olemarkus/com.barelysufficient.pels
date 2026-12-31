@@ -19,6 +19,7 @@ import type {
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { EvCarLinkSnapshotAccess } from '../evCarLinkWiring';
 import type { DeviceJournal } from '../../ports/deviceJournal';
+import type { HomeyDeviceList } from '../../ports/homeyDeviceList';
 import type { PowerEstimateState } from '../devicePowerEstimate';
 import type { PeakReadingWindow } from '../devicePowerPeak';
 import type {
@@ -173,6 +174,8 @@ export type DeviceTransportOptions = {
     getFlowTriggerCard?: (cardId: string) => SteppedLoadFlowTriggerCard | undefined;
     /** Notify device-list consumers after an inventory event has refreshed the full roster. */
     onDeviceInventoryRefreshed: () => void;
+    /** A full list that proves which devices Homey has. */
+    onDeviceListAccepted: (list: HomeyDeviceList) => void;
     /**
      * Fired after a snapshot mutation that may yield a new calibration sample
      * for a stepped-load device (measure_power value changed, or reportedStepId
@@ -212,7 +215,7 @@ export type DeviceTransportOptions = {
     /** The owner's per-device configuration (`DeviceControlSettings`). */
     settings: DeviceParseSettings & Pick<
       DeviceControlSettings, 'resolveEvCarCurrentLimits' | 'resolveEvChargerCurrentLimits' | 'deviceStartPolicies'
-      | 'deviceTemperatureSources'
+      | 'deviceTemperatureSources' | 'isRoomSensorInUse'
     > & Partial<Pick<DeviceControlSettings,
       'getBinarySwitchSelection' | 'getBinarySwitchRevision' | 'isBinarySwitchWriteCurrent'
       | 'lastResortDevices' | 'isManaged'>>;

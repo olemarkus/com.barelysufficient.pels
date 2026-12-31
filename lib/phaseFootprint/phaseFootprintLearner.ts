@@ -134,6 +134,23 @@ export class PhaseFootprintLearner {
 
   private store: PhaseLearningStore | null = null;
 
+  /** The settled phases as clearable per-device data (`lib/ports/deviceDataHolder.ts`). */
+  readonly dataHolder = {
+    name: 'device_phase_learning',
+    deviceIds: (): string[] | null => (this.store === null ? null : Object.keys(this.persisted)),
+    clear: (ids: ReadonlySet<string>): boolean => this.forgetDevices(ids),
+  };
+
+  private forgetDevices(ids: ReadonlySet<string>): boolean {
+    if (this.store === null) return false;
+    const kept = Object.entries(this.persisted).filter(([deviceId]) => !ids.has(deviceId));
+    if (kept.length === Object.keys(this.persisted).length) return true;
+    const next = Object.fromEntries(kept);
+    this.store.set(next);
+    this.persisted = next;
+    return true;
+  }
+
   /** Adopt what the store holds; later votes are written to it. */
   bindStore(store: PhaseLearningStore): void {
     this.store = store;

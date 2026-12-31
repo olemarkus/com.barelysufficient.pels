@@ -12,8 +12,15 @@ import {
   RESPECT_EXTERNAL_OFF_DEVICES,
 } from '../utils/settingsKeys';
 import type { ConfiguredLastResortDevices } from '../ports/configuredLastResortDevices';
+import type { DeviceDataHolder } from '../ports/deviceDataHolder';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 import { isBooleanMap } from '../utils/appTypeGuards';
+import { createSettingsHolder, perDeviceMap, type SettingsHolderPort } from '../utils/settingsHolder';
+
+/** The opt-ins as clearable per-device data; the policy reads the map afresh on every use. */
+export const createExternalOffDataHolder = (settings: SettingsHolderPort): DeviceDataHolder => (
+  createSettingsHolder(settings, RESPECT_EXTERNAL_OFF_DEVICES, perDeviceMap(isBooleanMap))
+);
 
 /**
  * Reads the opt-in map, classifying every outcome here so the domain never has

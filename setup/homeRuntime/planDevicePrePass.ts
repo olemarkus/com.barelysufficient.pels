@@ -14,7 +14,6 @@
 import { createPlanInputProjectionSource } from '../appInit/planInputDeviceProjection';
 import { projectPlanInputDevice } from '../../lib/planInput/projectPlanInputDevice';
 import { foldChargingInstallations } from '../../lib/planInput/chargingInstallationFold';
-import { pruneMissingLearnedPowerPeaks } from '../appInit/devicePowerPeakPrePass';
 import { releaseExternalOffHoldsForPlanInput } from '../../lib/planInput/externalOffHoldProjection';
 import { isRuntimePlannedPlanDevice } from '../appDeviceSupport';
 import type { AppContext } from '../../lib/app/appContext';
@@ -51,11 +50,9 @@ const runSnapshotPrePass = (
     ctx.externalOffHold, snapshot, ctx.observer, options.clearRecentBinaryOffCommand,
   );
   // Pruned against Homey's own device list, so a device PELS cannot read or
-  // control for a while keeps what was learned about it.
+  // control for a while keeps its retry state. What PELS stores for a device
+  // is not touched here: `lib/deviceData` clears it 30 days after Homey lost it.
   ctx.deviceReads.pruneToHomeyDevices((homeyDeviceIds) => {
-    pruneMissingLearnedPowerPeaks(ctx, homeyDeviceIds);
-    ctx.deviceControlSettings.pruneSetupForMissingDevices(homeyDeviceIds);
-    ctx.deviceManager?.evCarOfferLimits.prune(homeyDeviceIds);
     options.pruneCommandability(homeyDeviceIds);
     // Once per boot, on the first accepted device read (`typedPowerFigureConversion.ts`).
     ctx.flowBacked.convertTypedPowerFigures();

@@ -1,3 +1,4 @@
+import type { StoredDeviceDataRead } from '../../packages/contracts/src/storedDeviceData';
 import type { ExportPriceSetupRead } from '../price/exportPriceSetupRead';
 import type { NorwayMonthlyCapacityRead } from '../../packages/contracts/src/norwayMonthlyCapacity';
 import type { NorwayCapacityChoice } from '../power/norwayCapacityChoice';
@@ -113,6 +114,8 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   subscribeMeterMonthlyPeak(listener: () => void): () => void;
   readNorwayMonthlyCapacity(): NorwayMonthlyCapacityRead;
   readPowerHistoryRecovery(): import('../../packages/contracts/src/powerHistoryRecovery').PowerHistoryRecoveryRead;
+  /** The devices PELS holds data for, and how the last request to clear some went (`lib/deviceData`). */
+  readStoredDeviceData(): StoredDeviceDataRead;
   readonly norwayCapacityChoice: NorwayCapacityChoice;
   readPriceOptimizationSettings(): PriceOptimizationConfigMapRead;
   readPriceOptimizationSetup(): PriceOptimizationSetupRead;

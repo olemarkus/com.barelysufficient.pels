@@ -316,6 +316,33 @@ export const clearEvCarObservedStops = (
     return removed === undefined ? snapshot : { ...snapshot, cars: rest };
 };
 
+/** Every car and charger the snapshot holds something for. */
+export const listEvCarLinkDeviceIds = (snapshot: EvCarLinkSnapshot): string[] => [
+    ...Object.keys(snapshot.pairs).flatMap((key) => {
+        const pair = parseEvCarLinkPairKey(key);
+        return pair === null ? [] : [pair.carId, pair.chargerId];
+    }),
+    ...Object.keys(snapshot.cars),
+    ...Object.entries(snapshot.sessions).flatMap(([chargerId, session]) => [chargerId, session.carId]),
+];
+
+/** The snapshot without everything held for these cars and chargers; the snapshot itself when it holds nothing. */
+export const forgetEvCarLinkDevices = (
+    snapshot: EvCarLinkSnapshot, ids: ReadonlySet<string>,
+): EvCarLinkSnapshot => {
+    if (!listEvCarLinkDeviceIds(snapshot).some((id) => ids.has(id))) return snapshot;
+    return {
+        ...snapshot,
+        pairs: Object.fromEntries(Object.entries(snapshot.pairs).filter(([key]) => {
+            const pair = parseEvCarLinkPairKey(key);
+            return pair === null || (!ids.has(pair.carId) && !ids.has(pair.chargerId));
+        })),
+        cars: Object.fromEntries(Object.entries(snapshot.cars).filter(([carId]) => !ids.has(carId))),
+        sessions: Object.fromEntries(Object.entries(snapshot.sessions)
+            .filter(([chargerId, session]) => !ids.has(chargerId) && !ids.has(session.carId))),
+    };
+};
+
 /** Drop pair and car records untouched for longer than `maxAgeMs`. */
 export const pruneEvCarLinkSnapshot = (
     snapshot: EvCarLinkSnapshot,

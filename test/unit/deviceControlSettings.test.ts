@@ -5,7 +5,6 @@ import { captureLogger } from '../utils/loggerCapture';
 import { buildTargetPowerReachabilityState } from '../../lib/device/targetPowerReachability';
 import {
   CONTROLLABLE_DEVICES,
-  DEVICE_BINARY_SWITCHES,
   DEVICE_DRIVER_OVERRIDES,
   DEVICE_POWER_SOURCES,
   EV_CAR_ASSOCIATIONS,
@@ -39,7 +38,7 @@ const settingsDouble = (initial: Record<string, unknown> = {}, keys?: string[]) 
 };
 
 const loaded = (port: ConstructorParameters<typeof DeviceControlSettings>[0]): DeviceControlSettings => {
-  const settings = new DeviceControlSettings(port, ignoredDeviceJournal, new TimerRegistry());
+  const settings = new DeviceControlSettings(port, ignoredDeviceJournal, new TimerRegistry(), () => false);
   settings.reload();
   return settings;
 };
@@ -65,7 +64,7 @@ describe('DeviceControlSettings power-limit setting history', () => {
     const journal = { record: vi.fn() };
     const saved = captureLogger();
     onTestFinished(() => saved.restore());
-    const settings = new DeviceControlSettings(port, journal, new TimerRegistry());
+    const settings = new DeviceControlSettings(port, journal, new TimerRegistry(), () => false);
 
     settings.reload();
     settings.reload();
@@ -101,7 +100,7 @@ describe('DeviceControlSettings power-limit setting history', () => {
   it('treats a verified unset key as the baseline and ignores explicit defaults', () => {
     const { port, values } = settingsDouble();
     const journal = { record: vi.fn() };
-    const settings = new DeviceControlSettings(port, journal, new TimerRegistry());
+    const settings = new DeviceControlSettings(port, journal, new TimerRegistry(), () => false);
     settings.reload();
 
     values[CONTROLLABLE_DEVICES] = { heater: false };
@@ -128,7 +127,7 @@ describe('DeviceControlSettings power-limit setting history', () => {
       [OVERSHOOT_BEHAVIORS]: [],
     });
     const journal = { record: vi.fn() };
-    const settings = new DeviceControlSettings(port, journal, new TimerRegistry());
+    const settings = new DeviceControlSettings(port, journal, new TimerRegistry(), () => false);
     settings.reload();
 
     values[CONTROLLABLE_DEVICES] = { heater: true };
@@ -560,30 +559,30 @@ describe('car-association diagnostics', () => {
   });
 });
 
-describe('device setup for devices Homey no longer lists', () => {
-  it('releases the socket of a deleted device and keeps choices of listed devices', () => {
+describe('a metering socket whose device Homey no longer lists', () => {
+  it('is an ordinary device at once, while the missing device keeps its source for when it returns', () => {
     const { port, values } = settingsDouble({
-      [MANAGED_DEVICES]: { socket: true, kept: true },
-      [DEVICE_POWER_SOURCES]: { gone: 'socket', kept: 'missing-socket' },
-      [LAST_RESORT_DEVICES]: { gone: 4000, kept: 2000 },
-      [DEVICE_BINARY_SWITCHES]: { gone: 'onoff.heating' },
+      [MANAGED_DEVICES]: { socket: true, 'other-socket': true },
+      [DEVICE_POWER_SOURCES]: { gone: 'socket', kept: 'other-socket' },
     });
-    const writes: string[] = [];
-    const writable = { ...port, set: (key: string, value: unknown) => { writes.push(key); values[key] = value; } };
-    const settings = loaded(writable);
+    const missing = new Set<string>();
+    const settings = new DeviceControlSettings(
+      port, ignoredDeviceJournal, new TimerRegistry(), (deviceId) => missing.has(deviceId),
+    );
+    settings.reload();
     expect(settings.isManaged('socket')).toBe(false);
 
-    settings.pruneSetupForMissingDevices(new Set(['socket', 'kept']));
-    settings.reload();
+    missing.add('gone');
 
-    expect(values[DEVICE_POWER_SOURCES]).toEqual({ kept: 'missing-socket' });
-    expect(values[LAST_RESORT_DEVICES]).toEqual({ kept: 2000 });
-    expect(values[DEVICE_BINARY_SWITCHES]).toEqual({});
     expect(settings.isManaged('socket')).toBe(true);
+    expect(settings.isManaged('other-socket')).toBe(false);
+    expect(settings.devicePowerSources).toEqual({ kept: 'other-socket' });
+    expect(settings.savedDevicePowerSources).toEqual({ gone: 'socket', kept: 'other-socket' });
+    expect(values[DEVICE_POWER_SOURCES]).toEqual({ gone: 'socket', kept: 'other-socket' });
 
-    writes.length = 0;
-    settings.pruneSetupForMissingDevices(new Set(['socket', 'kept']));
-    expect(writes).toEqual([]);
+    missing.delete('gone');
+
+    expect(settings.isManaged('socket')).toBe(false);
   });
 });
 

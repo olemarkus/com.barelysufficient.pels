@@ -40,7 +40,7 @@ type SensorRead = { available: boolean; reading?: { value: number; lastUpdated: 
 type RelayRead = { device: HomeyDeviceLike; on: boolean | undefined };
 
 export type ExternalTemperatureSettings = Pick<DeviceControlSettings,
-  'deviceTemperatureSources' | 'getDeviceDriverIdOverride'>;
+  'deviceTemperatureSources' | 'getDeviceDriverIdOverride' | 'isRoomSensorInUse'>;
 
 /**
  * How Homey answered one relay switch. `refused`: the relay's app answered with
@@ -182,7 +182,8 @@ export class ExternalTemperatureSensors {
         // A device whose on/off goes through another switch it chose is not offered: the loop switches `onoff`.
         const offered = sourceId !== null || (device !== undefined && device.capabilities.includes('onoff')
           && !device.capabilities.includes('target_temperature') && !entry.binarySwitchId);
-        return offered ? { ...entry, temperatureSource: { sourceId } } : entry;
+        const usedAsSensor = this.settings.isRoomSensorInUse(entry.id);
+        return offered ? { ...entry, temperatureSource: { sourceId, usedAsSensor } } : entry;
       }),
     };
   }

@@ -10,7 +10,7 @@ function fixture(entries: [string, unknown][] = []) {
   const settings = new DeviceControlSettings({
     get: (key) => values.get(key) ?? null,
     getKeys: () => [...values.keys()],
-  }, ignoredDeviceJournal, new TimerRegistry());
+  }, ignoredDeviceJournal, new TimerRegistry(), () => false);
   settings.reload();
   return { settings, values };
 }

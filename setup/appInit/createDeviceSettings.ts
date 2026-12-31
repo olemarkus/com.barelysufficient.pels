@@ -8,4 +8,7 @@ export const createDeviceSettings = (
   settings: Pick<SettingsPort, 'get' | 'getKeys' | 'set'>,
   getDatabase: () => UserdataDatabase,
   timers: TimerRegistry,
-): DeviceControlSettings => new DeviceControlSettings(settings, createDeferredDeviceJournal(getDatabase), timers);
+  isMissing: (deviceId: string) => boolean,
+): DeviceControlSettings => (
+  new DeviceControlSettings(settings, createDeferredDeviceJournal(getDatabase), timers, isMissing)
+);
