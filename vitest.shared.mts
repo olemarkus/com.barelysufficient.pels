@@ -3,9 +3,9 @@ import { fileURLToPath } from 'node:url';
 
 const configDir = dirname(fileURLToPath(import.meta.url));
 const at = (relativePath: string): string => resolve(configDir, relativePath);
-// A development host is shared between worktrees, so a local run takes at most
-// two workers. A CI job has its runner's four cores to itself.
-const maxWorkers = process.env.CI ? 4 : 2;
+// A CI runner has four cores. A development host has more, and keeps the rest
+// free for its other work; the test lock lets one worktree run at a time.
+const maxWorkers = 4;
 const configuredWorkers = Number(process.env.PELS_TEST_WORKERS ?? maxWorkers);
 
 if (!Number.isInteger(configuredWorkers) || configuredWorkers < 1 || configuredWorkers > maxWorkers) {
