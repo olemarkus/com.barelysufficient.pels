@@ -483,8 +483,10 @@ describe('objective profiles', () => {
   });
 
   it('does not emit one routine rejection log per device in the same pass', () => {
+    // The log limit is shared by the whole file, and earlier tests log at the real time.
+    const dayAheadMs = Date.now() + 24 * hourMs;
     vi.useFakeTimers();
-    vi.setSystemTime(Date.UTC(2027, 0, 1, 0, 0, 0));
+    vi.setSystemTime(dayAheadMs);
     try {
       const profileDebug = captureDebugTopic('objective_profiles');
       const previousState = updateObjectiveProfilesFromSnapshot(
