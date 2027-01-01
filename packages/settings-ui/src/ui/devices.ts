@@ -411,15 +411,15 @@ const refreshGuidedDevices = async (): Promise<boolean> => {
   return refreshDevices();
 };
 
-const guidedSetupActions = createGuidedSetupActions(
+deviceSetup.connectDevicePowerSetup(createGuidedSetupActions(
   (id, enabled) => buildManagedToggleHandler(id)(enabled), refreshGuidedDevices, readGuidedManagedConfirmation,
-);
+));
 
 export const renderDevices = (devices: SettingsUiDeviceListItem[]) => {
   const target = deviceCardList;
   if (!target) return;
   const journey = currentSetupJourney();
-  deviceSetup.renderDevicePowerSetup(guidedSetupActions);
+  deviceSetup.renderDevicePowerSetup();
   const candidates = renderGuidedDeviceChoices(devices, journey);
   const readyDevices = devices.filter(({ id }) => !candidates.has(id));
   emptyState.hidden = true;

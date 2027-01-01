@@ -15,7 +15,7 @@ import { state } from '../src/ui/state.ts';
 import type { SettingsUiDeviceView } from '../src/ui/state.ts';
 import {
   acceptDevicePowerSetup, openGuidedDeviceSetup, readDeviceSetupEntries, readLastResortSetup,
-  renderDeviceDetailPowerSetup, renderDevicePowerSetup,
+  connectDevicePowerSetup, renderDeviceDetailPowerSetup, renderDevicePowerSetup,
 } from '../src/ui/devicePowerSetup.ts';
 import { withMeteringSocketChoices } from '../src/ui/devicePowerSetupSockets.ts';
 
@@ -84,7 +84,8 @@ const setup = () => {
   const offersHomeyEnergy = vi.fn().mockReturnValue(false);
   const powerGuidance = () => 'No power reading. Ways to limit it.';
   const actions = { refresh, manage, managedDisabledReason, offersHomeyEnergy, powerGuidance, simulation: () => true };
-  renderDevicePowerSetup(actions);
+  connectDevicePowerSetup(actions);
+  renderDevicePowerSetup();
   openGuidedDeviceSetup('spa');
   const save = query<HTMLButtonElement>('save');
   return { dialog, refresh, manage, actions, save };
@@ -171,7 +172,7 @@ describe('Guided device setup', () => {
   });
 
   it('keeps wiring and retries without activating while a meter has no reading', async () => {
-    const { actions, dialog, refresh, manage, save } = setup();
+    const { dialog, refresh, manage, save } = setup();
     review(save);
     refresh.mockImplementation(async () => {
       accept(configured);
@@ -182,7 +183,7 @@ describe('Guided device setup', () => {
     expect(manage).not.toHaveBeenCalled();
     expect(save.textContent).toBe('Check meter');
     accept(configured, []);
-    renderDevicePowerSetup(actions);
+    renderDevicePowerSetup();
     expect(save.disabled).toBe(false);
     refresh.mockImplementation(async () => {
       accept({ ...configured, sourceReady: true });
@@ -215,7 +216,7 @@ describe('Guided device setup', () => {
   });
 
   it('checks the reviewed meter after an outside change and keeps the original choice for a deliberate retry', async () => {
-    const { actions, dialog, refresh, manage, save } = setup();
+    const { dialog, refresh, manage, save } = setup();
     review(save);
     refresh.mockImplementation(async () => {
       accept(configured);
@@ -224,7 +225,7 @@ describe('Guided device setup', () => {
     save.click();
     await vi.waitFor(() => expect(save.textContent).toBe('Check meter'));
     accept({ ...configured, sourceId: null });
-    renderDevicePowerSetup(actions);
+    renderDevicePowerSetup();
     refresh.mockImplementation(async () => {
       accept({ ...configured, sourceId: null });
       return true;
@@ -294,7 +295,7 @@ describe('Guided device setup', () => {
     expect(homeyEnergy.hidden).toBe(true);
 
     actions.offersHomeyEnergy.mockReturnValue(true);
-    renderDevicePowerSetup(actions);
+    renderDevicePowerSetup();
     expect(query('help').textContent).toContain('Choose a metering socket');
     expect(homeyEnergy.hidden).toBe(false);
     expect(homeyEnergy.textContent).toContain("Only if the draw stays steady");
@@ -353,13 +354,13 @@ describe('Guided device setup', () => {
   });
 
   it('retains the draft for retry after a partial save or skipped refresh', async () => {
-    const { actions, dialog, refresh, manage, save } = setup();
+    const { dialog, refresh, manage, save } = setup();
     review(save);
     const control = query<MdFilledSelect>('binary');
     write.mockResolvedValueOnce({}).mockResolvedValueOnce(null);
     refresh.mockImplementationOnce(async () => {
       accept({ binarySwitchId: 'onoff.heater' });
-      renderDevicePowerSetup(actions);
+      renderDevicePowerSetup();
       return true;
     }).mockResolvedValueOnce(false);
     save.click();

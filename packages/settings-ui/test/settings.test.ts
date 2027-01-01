@@ -66,6 +66,23 @@ describe('settings script', () => {
     expect(document.querySelector('#empty-state')?.hasAttribute('hidden')).toBe(true);
   });
 
+  it('leaves the hidden device list alone on a tab change and draws it when Devices opens', async () => {
+    await loadSettingsScript();
+    const { showTab } = await import('../src/ui/realtime.ts');
+    const firstRow = () => document.querySelector('#device-card-list .pels-device-card__row');
+    showTab('devices');
+    const drawn = firstRow();
+    expect(drawn).not.toBeNull();
+
+    showTab('budget');
+    showTab('overview');
+    expect(firstRow()).toBe(drawn);
+
+    showTab('devices');
+    expect(firstRow()).not.toBeNull();
+    expect(firstRow()).not.toBe(drawn);
+  });
+
   it('opens Budget → Adjust with a Settings return target via the budget-adjust deep link', async () => {
     await loadSettingsScript();
     const { showTab } = await import('../src/ui/realtime.ts');

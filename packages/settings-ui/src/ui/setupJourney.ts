@@ -480,7 +480,6 @@ export const initSetupJourney = (): void => {
       acknowledgeSetupSaveFailures();
     }
     paintJourney();
-    if (state.devicesLoaded) renderDevices(state.latestDevices);
     void refreshLivePreview();
   });
   // A save starting or ending, or a setup fact arriving, changes what the page

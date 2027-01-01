@@ -532,9 +532,13 @@ const devicePageContainers = (): HTMLElement[] => DEVICE_PAGE_PARTS.flatMap(([id
   return container ? [container] : [];
 });
 
-export function renderDevicePowerSetup(actions: GuidedDeviceSetupActions): void {
+/** Give the setup forms, on the Devices page and on a device's own page, what they act through. */
+export function connectDevicePowerSetup(actions: GuidedDeviceSetupActions): void {
   guidedActions = actions;
   refreshDeviceSetup = async () => { await actions.refresh(); };
+}
+
+export function renderDevicePowerSetup(): void {
   devicePageContainers().forEach((container) => setupForms.get(container)?.render());
   refreshDeviceTemperatureSetup();
   const dialog = document.querySelector<MdDialog>('#device-power-setup');
