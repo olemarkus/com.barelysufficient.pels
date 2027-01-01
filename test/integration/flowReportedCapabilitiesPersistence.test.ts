@@ -1,5 +1,5 @@
 import type Homey from 'homey';
-import { mockHomeyInstance, resetMockHomey } from '../mocks/homey';
+import { declareFlowBackedCards, mockHomeyInstance, resetMockHomey } from '../mocks/homey';
 import { createFlowBackedDeviceState } from '../../setup/flowBackedCardAccess';
 import { SettingsRepository } from '../../setup/settingsRepository';
 import { FLOW_REPORTED_DEVICE_CAPABILITIES } from '../../lib/utils/settingsKeys';
@@ -43,6 +43,7 @@ describe('Flow capability persistence reads', () => {
 
   beforeEach(() => {
     resetMockHomey();
+    declareFlowBackedCards();
     mockHomeyInstance.settings.set('unrelated_key', true);
     reports = {};
     repository = new SettingsRepository(mockHomeyInstance as unknown as Homey.App['homey']);

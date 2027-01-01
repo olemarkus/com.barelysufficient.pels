@@ -1,8 +1,11 @@
 import { FakeInsightsDeviceBase } from '../helpers/pelsInsightsDeviceHarness';
 import { createMockImagesManager } from './homeyImages';
 import { EventEmitter } from 'events';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import { setRestClient } from '../../lib/device/transport/managerHomeyApi';
 import { HomeyHttpStatusError } from '../../lib/utils/homeyHttpStatusError';
+import { HOMES_CONFIG } from '../../lib/utils/settingsKeys';
 import { publishCapability, publishDeviceUpdate } from '../helpers/liveFeedSocketHarness';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 
@@ -51,7 +54,9 @@ const DEFAULT_EXTERNAL_CHANGE_BEHAVIOR: Required<MockCapabilityMutationBehavior>
 };
 
 export class MockSettings extends EventEmitter {
-  private store = new Map<string, unknown>();
+  // As JSON text: Homey keeps its own copy, so neither a caller's later edit of
+  // what it stored nor an edit of what it read back reaches the store.
+  private store = new Map<string, string>();
 
   // Mirror the real SDK's `ManagerSettings.get()`: an unset key (never written,
   // or `unset`) answers `null`, NOT `undefined`. A bare `Map.get` here disagrees
@@ -59,17 +64,25 @@ export class MockSettings extends EventEmitter {
   // which is how a reader gated only on `=== undefined` shipped green (the
   // v2.20.0 temperature-control policy regression). Do not "simplify" this back.
   get(key: string) {
-    return this.store.has(key) ? this.store.get(key) : null;
+    const stored = this.store.get(key);
+    return stored === undefined ? null : JSON.parse(stored);
   }
 
+  /** A value equal to the stored one writes nothing and emits no `set`; `undefined` unsets the key. */
   set(key: string, value: unknown) {
-    this.store.set(key, value);
+    if (value === undefined) {
+      this.unset(key);
+      return;
+    }
+    const next = JSON.stringify(value);
+    if (this.store.get(key) === next) return;
+    this.store.set(key, next);
     this.emit('set', key);
   }
 
+  /** Emits `unset` only for a key that was set. */
   unset(key: string) {
-    this.store.delete(key);
-    this.emit('unset', key);
+    if (this.store.delete(key)) this.emit('unset', key);
   }
 
   // Mirror the real SDK's `ManagerSettings.getKeys()`. The live key list is
@@ -83,12 +96,30 @@ export class MockSettings extends EventEmitter {
   }
 }
 
+const UNAVAILABLE_MESSAGE = 'This device is currently unavailable.';
+
+const toIsoStamp = (stampMs: number | undefined): string | undefined => (
+  stampMs === undefined ? undefined : new Date(stampMs).toISOString()
+);
+
+/** The JSON body Homey's Web API answers a failed request with. */
+const homeyErrorBody = (message: string): string => JSON.stringify({ error: message, error_description: message });
+
+const deviceNotFound = (deviceId: string): HomeyHttpStatusError => (
+  new HomeyHttpStatusError(404, homeyErrorBody(`Not Found: Device with ID ${deviceId}`))
+);
+
+const READ_ONLY_CAPABILITY = /^(measure|meter|alarm)_|^(evcharger|ev)_charging_state$/;
+
+/** Homey states `setable` on every capability; a reading is not setable unless the device says otherwise. */
+const isSetableByDefault = (capabilityId: string): boolean => !READ_ONLY_CAPABILITY.test(capabilityId);
+
 export class MockDevice {
   private capabilityValues = new Map<string, unknown>();
   private actualCapabilityValues = new Map<string, unknown>();
   private lastRequestedCapabilityValues = new Map<string, unknown>();
-  private capabilityUpdatedAt = new Map<string, string>();
-  private actualCapabilityUpdatedAt = new Map<string, string>();
+  private capabilityUpdatedAt = new Map<string, number>();
+  private actualCapabilityUpdatedAt = new Map<string, number>();
   private settings: Record<string, unknown> = {};
   private behaviorByCapability = new Map<string, MockCapabilityBehaviorConfig>();
   private capabilityMetadata = new Map<string, MockCapabilityMetadata>();
@@ -111,12 +142,12 @@ export class MockDevice {
   ) {
     if (capabilities.includes('target_temperature')) {
       // Homey dates every value it holds, a default included.
-      const nowIso = new Date().toISOString();
+      const nowMs = Date.now();
       for (const [capabilityId, value] of [['target_temperature', 21], ['measure_temperature', 20]] as const) {
         this.capabilityValues.set(capabilityId, value);
         this.actualCapabilityValues.set(capabilityId, value);
-        this.capabilityUpdatedAt.set(capabilityId, nowIso);
-        this.actualCapabilityUpdatedAt.set(capabilityId, nowIso);
+        this.capabilityUpdatedAt.set(capabilityId, nowMs);
+        this.actualCapabilityUpdatedAt.set(capabilityId, nowMs);
       }
     }
   }
@@ -171,12 +202,31 @@ export class MockDevice {
 
   // Toggle the device's availability, mirroring the real SDK's `device.available`
   // (offline = false). The next snapshot fetch reflects it.
+  // Homey pushes the change as a `device.update`.
   setAvailable(available: boolean): void {
+    if (this.available === available) return;
     this.available = available;
+    publishDeviceUpdate(this.toHomeyApiDevice());
   }
 
   async getCapabilityValue(capabilityId: string): Promise<unknown> {
     return this.capabilityValues.get(capabilityId);
+  }
+
+  /** A write through the Web API, which Homey refuses in these cases without asking the device. */
+  async writeCapabilityFromApi(capabilityId: string, value: unknown, transactionId?: string): Promise<void> {
+    if (!this.available) throw new HomeyHttpStatusError(500, homeyErrorBody(UNAVAILABLE_MESSAGE));
+    if (!this.getCapabilities().includes(capabilityId)) {
+      throw new HomeyHttpStatusError(404, homeyErrorBody(`Invalid Capability: ${capabilityId}`));
+    }
+    if (!this.isSetable(capabilityId)) {
+      throw new HomeyHttpStatusError(400, homeyErrorBody('Capability Not Setable'));
+    }
+    await this.setCapabilityValue(capabilityId, value, transactionId);
+  }
+
+  private isSetable(capabilityId: string): boolean {
+    return this.capabilityMetadata.get(capabilityId)?.setable ?? isSetableByDefault(capabilityId);
   }
 
   /** `transactionId`: the writer's, which Homey's capability event for the write carries back. */
@@ -185,7 +235,9 @@ export class MockDevice {
     const behavior = this.resolveApiWriteBehavior(capabilityId);
     if (!behavior.accept) {
       // As the Homey REST client surfaces a capability listener's throw: an answered HTTP error.
-      throw new HomeyHttpStatusError(500, `Mock capability write rejected for ${this.name}:${capabilityId}`);
+      throw new HomeyHttpStatusError(
+        500, homeyErrorBody(`Mock capability write rejected for ${this.name}:${capabilityId}`),
+      );
     }
     this.applyCapabilityMutation(capabilityId, value, behavior, transactionId);
   }
@@ -217,11 +269,11 @@ export class MockDevice {
   }
 
   getCapabilityLastUpdated(capabilityId: string): string | undefined {
-    return this.capabilityUpdatedAt.get(capabilityId);
+    return toIsoStamp(this.capabilityUpdatedAt.get(capabilityId));
   }
 
   getActualCapabilityLastUpdated(capabilityId: string): string | undefined {
-    return this.actualCapabilityUpdatedAt.get(capabilityId);
+    return toIsoStamp(this.actualCapabilityUpdatedAt.get(capabilityId));
   }
 
   setApiCapabilityValue(
@@ -303,10 +355,14 @@ export class MockDevice {
     const caps = this.getCapabilities();
     const capabilitiesObj: Record<string, unknown> = {};
     for (const cap of caps) {
-      const nextValue = this.capabilityValues.get(cap);
-      const entry: Record<string, unknown> = { id: cap, value: nextValue };
       const metadata = this.capabilityMetadata.get(cap);
-      const lastUpdated = this.capabilityUpdatedAt.get(cap);
+      // A capability the device never reported is `null`, undated.
+      const entry: Record<string, unknown> = {
+        id: cap,
+        value: this.capabilityValues.get(cap) ?? null,
+        lastUpdated: this.capabilityUpdatedAt.get(cap) ?? null,
+        setable: this.isSetable(cap),
+      };
       if (metadata?.units) entry.units = metadata.units;
       if (typeof metadata?.min === 'number') entry.min = metadata.min;
       if (typeof metadata?.max === 'number') entry.max = metadata.max;
@@ -314,8 +370,6 @@ export class MockDevice {
       if (typeof metadata?.excludeMin === 'number') entry.excludeMin = metadata.excludeMin;
       if (typeof metadata?.excludeMax === 'number') entry.excludeMax = metadata.excludeMax;
       if (metadata?.values) entry.values = metadata.values.map((value) => ({ ...value }));
-      if (typeof metadata?.setable === 'boolean') entry.setable = metadata.setable;
-      if (lastUpdated) entry.lastUpdated = lastUpdated;
       capabilitiesObj[cap] = entry;
     }
     return {
@@ -329,6 +383,7 @@ export class MockDevice {
       settings: this.settings,
       energyObj: this.readHomeyEnergyObj(),
       available: this.available,
+      unavailableMessage: this.available ? null : UNAVAILABLE_MESSAGE,
       ready: true,
       ...(this.zone !== undefined ? { zone: this.zone } : {}),
       ...this.driverIdentity,
@@ -359,14 +414,14 @@ export class MockDevice {
     behavior: MockCapabilityMutationBehavior,
     transactionId?: string,
   ): void {
-    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
     if (behavior.updateActual !== false) {
       this.actualCapabilityValues.set(capabilityId, value);
-      this.actualCapabilityUpdatedAt.set(capabilityId, nowIso);
+      this.actualCapabilityUpdatedAt.set(capabilityId, nowMs);
     }
     if (behavior.updateApi !== false) {
       this.capabilityValues.set(capabilityId, value);
-      this.capabilityUpdatedAt.set(capabilityId, nowIso);
+      this.capabilityUpdatedAt.set(capabilityId, nowMs);
     }
     // Homey pushes both frames over its Web API socket; they reach PELS only
     // through a connected live feed (`test/helpers/liveFeedSocketHarness.ts`).
@@ -425,6 +480,20 @@ const findMockDeviceById = (deviceId: string): MockDevice | null => {
 };
 
 
+/**
+ * A meter the home or one of its areas selects is a device Homey has. Most specs
+ * select one without creating it, and a 404 would tell PELS the meter was removed.
+ * To remove it, have the spec answer its device read with a 404.
+ */
+const isSelectedMeter = (deviceId: string): boolean => {
+  const { settings } = mockHomeyInstance;
+  if (settings.get('homey_energy_meter_device_id') === deviceId) return true;
+  const homes = settings.get(HOMES_CONFIG) as { subHomes?: Array<{ meterDeviceId: string | null }> } | null;
+  return homes?.subHomes?.some(({ meterDeviceId }) => meterDeviceId === deviceId) ?? false;
+};
+
+const plainMeter = (deviceId: string): MockDevice => new MockDevice(deviceId, 'Meter', ['measure_power'], 'sensor');
+
 /** A Flow token as `flow.createToken` registers it, plus the call record specs assert against. */
 // Homey's two production trigger ports disagree about the token type — `object` in
 // `lib/device/transport/transportTypes.ts`, `Record<string, unknown>` in
@@ -434,6 +503,66 @@ const findMockDeviceById = (deviceId: string): MockDevice | null => {
 const asTriggerRecord = (value?: object): Record<string, unknown> | undefined => (
   value as Record<string, unknown> | undefined
 );
+
+type ManifestFlowCard = {
+  id: string;
+  args?: ReadonlyArray<{ name: string }>;
+  tokens?: ReadonlyArray<{ name: string; type?: string }>;
+};
+type ManifestFlow = Record<'triggers' | 'conditions' | 'actions', ManifestFlowCard[]>;
+
+const manifestFlow = (
+  JSON.parse(readFileSync(resolve(__dirname, '../../app.json'), 'utf8')) as { flow: ManifestFlow }
+).flow;
+
+const noExtraCards = (): ManifestFlow => ({ triggers: [], conditions: [], actions: [] });
+let extraCards = noExtraCards();
+
+/**
+ * Declare the flow-backed device cards, which the shipped manifest leaves out,
+ * so a spec can exercise the code behind them. `resetMockHomey` drops them.
+ */
+export const declareFlowBackedCards = (): void => {
+  const withArgs = (names: string[]) => (id: string): ManifestFlowCard => ({ id, args: names.map((name) => ({ name })) });
+  extraCards = {
+    ...noExtraCards(),
+    triggers: [
+      'flow_backed_device_refresh_requested',
+      'flow_backed_device_turn_on_requested',
+      'flow_backed_device_turn_off_requested',
+      'flow_backed_device_start_charging_requested',
+      'flow_backed_device_stop_charging_requested',
+    ].map(withArgs(['device'])),
+    actions: [
+      'report_flow_backed_device_onoff',
+      'report_flow_backed_device_evcharger_charging',
+      'report_flow_backed_device_evcharger_car_connected',
+      'report_flow_backed_device_evcharger_resumable',
+    ].map(withArgs(['device', 'state'])),
+  };
+};
+
+/** The app's declared card; the SDK throws for an id the manifest does not declare. */
+const findManifestCard = (kind: keyof ManifestFlow, cardId: string): ManifestFlowCard => {
+  const card = [...manifestFlow[kind], ...extraCards[kind]].find(({ id }) => id === cardId);
+  if (!card) throw new Error(`Invalid Flow Card ID: ${cardId}`);
+  return card;
+};
+
+const assertCardArgument = (card: ManifestFlowCard, arg: string): void => {
+  if (!card.args?.some(({ name }) => name === arg)) throw new Error(`Could not get argument by name: ${arg}`);
+};
+
+/** The SDK rejects a trigger that leaves out a declared token or gives it another type. */
+const assertTriggerTokens = (card: ManifestFlowCard, tokens: Record<string, unknown>): void => {
+  for (const { name, type = 'string' } of card.tokens ?? []) {
+    const expected = type === 'image' ? 'object' : type;
+    if (typeof tokens[name] !== expected) {
+      throw new Error(`Could not trigger Flow card with id "${card.id}": Invalid value for token ${name}. `
+        + `Expected ${expected} but got ${typeof tokens[name]}`);
+    }
+  }
+};
 
 export type MockFlowToken = {
   value: unknown;
@@ -574,10 +703,9 @@ export const mockHomeyInstance = {
       const byIdMatch = path.match(/^manager\/devices\/device\/([^/]+)$/);
       if (byIdMatch) {
         const device = findMockDeviceById(byIdMatch[1]);
-        if (!device) {
-          throw new Error(`Mock API GET 404 for device: ${byIdMatch[1]}`);
-        }
-        return device.toHomeyApiDevice();
+        if (device) return device.toHomeyApiDevice();
+        if (isSelectedMeter(byIdMatch[1])) return plainMeter(byIdMatch[1]).toHomeyApiDevice();
+        throw deviceNotFound(byIdMatch[1]);
       }
       const flows = mockHomeyInstance.api._userFlows;
       if (flows && path === 'manager/flow/flow/') return flows.regular;
@@ -639,24 +767,20 @@ export const mockHomeyInstance = {
       if (capMatch) {
         const [, deviceId, capabilityId] = capMatch;
         const device = findMockDeviceById(deviceId);
-        if (device) {
-          // The SDK's `api.put` body is arbitrary; this mock serves only the capability
-          // write, so the shape is asserted here, where it is actually interpreted.
-          const write = body as { value?: unknown; transactionId?: string } | undefined;
-          await device.setCapabilityValue(capabilityId, write?.value, write?.transactionId);
-        }
+        if (!device) throw deviceNotFound(deviceId);
+        // The SDK's `api.put` body is arbitrary; this mock serves only the capability
+        // write, so the shape is asserted here, where it is actually interpreted.
+        const write = body as { value?: unknown; transactionId?: string } | undefined;
+        await device.writeCapabilityFromApi(capabilityId, write?.value, write?.transactionId);
         return;
       }
       throw new Error(`Mock API PUT not implemented for: ${path}`);
     },
-    post: async (path: string, body?: unknown) => {
+    post: async (path: string, _body?: unknown) => {
       const flowMatch = path.match(/^manager\/flow\/flowcardaction\/(.+?)\/(.+?)\/run$/);
       if (flowMatch) {
-        return {
-          ok: true,
-          path,
-          body,
-        };
+        // A card that fails is still HTTP 200, with the failure in `error`.
+        return { returnTokens: null, usedTokens: {}, error: null, elapsedTime: 1 };
       }
       throw new Error(`Mock API POST not implemented for: ${path}`);
     },
@@ -695,55 +819,70 @@ export const mockHomeyInstance = {
       mockHomeyInstance.flow._tokens[id] = entry;
       return {
         setValue: async (nextValue: unknown) => {
+          if (opts.type !== undefined && opts.type !== 'image' && typeof nextValue !== opts.type) {
+            throw new Error(`Invalid Type. Got: ${typeof nextValue}. Expected: ${opts.type}`);
+          }
           entry.value = nextValue;
           entry.setValueCount += 1;
           entry.setValueCalls.push(nextValue);
         },
       };
     },
-    getActionCard: (cardId: string) => ({
-      registerRunListener: (listener: (args: unknown) => Promise<unknown>) => {
-        mockHomeyInstance.flow._actionCardListeners[cardId] = listener;
-      },
-      registerArgumentAutocompleteListener: (arg: string, listener: (query: string) => Promise<unknown>) => {
-        if (!mockHomeyInstance.flow._actionCardAutocompleteListeners[cardId]) {
-          mockHomeyInstance.flow._actionCardAutocompleteListeners[cardId] = {};
-        }
-        mockHomeyInstance.flow._actionCardAutocompleteListeners[cardId][arg] = listener;
-      },
-    }),
-    getConditionCard: (cardId: string) => ({
-      registerRunListener: (listener: (args: unknown) => Promise<unknown>) => {
-        mockHomeyInstance.flow._conditionCardListeners[cardId] = listener;
-      },
-      registerArgumentAutocompleteListener: (arg: string, listener: (query: string) => Promise<unknown>) => {
-        if (!mockHomeyInstance.flow._conditionCardAutocompleteListeners[cardId]) {
-          mockHomeyInstance.flow._conditionCardAutocompleteListeners[cardId] = {};
-        }
-        mockHomeyInstance.flow._conditionCardAutocompleteListeners[cardId][arg] = listener;
-      },
-    }),
-    getTriggerCard: (cardId: string) => ({
-      registerRunListener: (listener: (args: unknown, state: unknown) => Promise<unknown>) => {
-        mockHomeyInstance.flow._triggerCardRunListeners[cardId] = listener;
-      },
-      registerArgumentAutocompleteListener: (arg: string, listener: (query: string) => Promise<unknown>) => {
-        if (!mockHomeyInstance.flow._triggerCardAutocompleteListeners[cardId]) {
-          mockHomeyInstance.flow._triggerCardAutocompleteListeners[cardId] = {};
-        }
-        mockHomeyInstance.flow._triggerCardAutocompleteListeners[cardId][arg] = listener;
-      },
-      trigger: (tokens?: object, state?: object) => {
-        if (!mockHomeyInstance.flow._triggerCardTriggers[cardId]) {
-          mockHomeyInstance.flow._triggerCardTriggers[cardId] = [];
-        }
-        mockHomeyInstance.flow._triggerCardTriggers[cardId].push({
-          tokens: asTriggerRecord(tokens) ?? {},
-          state: asTriggerRecord(state) ?? {},
-        });
-        return Promise.resolve(true);
-      },
-    }),
+    getActionCard: (cardId: string) => {
+      const card = findManifestCard('actions', cardId);
+      return {
+        registerRunListener: (listener: (args: unknown) => Promise<unknown>) => {
+          mockHomeyInstance.flow._actionCardListeners[cardId] = listener;
+        },
+        registerArgumentAutocompleteListener: (arg: string, listener: (query: string) => Promise<unknown>) => {
+          assertCardArgument(card, arg);
+          if (!mockHomeyInstance.flow._actionCardAutocompleteListeners[cardId]) {
+            mockHomeyInstance.flow._actionCardAutocompleteListeners[cardId] = {};
+          }
+          mockHomeyInstance.flow._actionCardAutocompleteListeners[cardId][arg] = listener;
+        },
+      };
+    },
+    getConditionCard: (cardId: string) => {
+      const card = findManifestCard('conditions', cardId);
+      return {
+        registerRunListener: (listener: (args: unknown) => Promise<unknown>) => {
+          mockHomeyInstance.flow._conditionCardListeners[cardId] = listener;
+        },
+        registerArgumentAutocompleteListener: (arg: string, listener: (query: string) => Promise<unknown>) => {
+          assertCardArgument(card, arg);
+          if (!mockHomeyInstance.flow._conditionCardAutocompleteListeners[cardId]) {
+            mockHomeyInstance.flow._conditionCardAutocompleteListeners[cardId] = {};
+          }
+          mockHomeyInstance.flow._conditionCardAutocompleteListeners[cardId][arg] = listener;
+        },
+      };
+    },
+    getTriggerCard: (cardId: string) => {
+      const card = findManifestCard('triggers', cardId);
+      return {
+        registerRunListener: (listener: (args: unknown, state: unknown) => Promise<unknown>) => {
+          mockHomeyInstance.flow._triggerCardRunListeners[cardId] = listener;
+        },
+        registerArgumentAutocompleteListener: (arg: string, listener: (query: string) => Promise<unknown>) => {
+          assertCardArgument(card, arg);
+          if (!mockHomeyInstance.flow._triggerCardAutocompleteListeners[cardId]) {
+            mockHomeyInstance.flow._triggerCardAutocompleteListeners[cardId] = {};
+          }
+          mockHomeyInstance.flow._triggerCardAutocompleteListeners[cardId][arg] = listener;
+        },
+        trigger: async (tokens?: object, state?: object): Promise<void> => {
+          assertTriggerTokens(card, asTriggerRecord(tokens) ?? {});
+          if (!mockHomeyInstance.flow._triggerCardTriggers[cardId]) {
+            mockHomeyInstance.flow._triggerCardTriggers[cardId] = [];
+          }
+          mockHomeyInstance.flow._triggerCardTriggers[cardId].push({
+            tokens: asTriggerRecord(tokens) ?? {},
+            state: asTriggerRecord(state) ?? {},
+          });
+        },
+      };
+    },
   },
   drivers: {
     getDrivers: (): Record<string, MockDriver> => ({}),
@@ -808,6 +947,7 @@ export const resetMockHomey = (): void => {
   flow._actionCardAutocompleteListeners = {};
   flow._conditionCardAutocompleteListeners = {};
   flow._triggerCardAutocompleteListeners = {};
+  extraCards = noExtraCards();
   mockHomeyInstance.api._userFlows = null;
   mockHomeyInstance.api.clearRealtimeEvents();
 };
@@ -855,11 +995,14 @@ class MockApp {
   }
 }
 
+/** A body crosses the wire as JSON: nothing is shared with the sender, and NaN arrives as null. */
+const overTheWire = (body: unknown): unknown => (body === undefined ? undefined : JSON.parse(JSON.stringify(body)));
+
 // Set the REST client so production code uses the mock API methods
 // instead of trying real HTTP requests during tests.
 setRestClient({
-  get: (path: string) => mockHomeyInstance.api.get(path),
-  put: (path: string, body: unknown) => mockHomeyInstance.api.put(path, body),
+  get: async (path: string) => overTheWire(await mockHomeyInstance.api.get(path)),
+  put: async (path: string, body: unknown) => overTheWire(await mockHomeyInstance.api.put(path, overTheWire(body))),
 });
 
 const homeyModule = {

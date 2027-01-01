@@ -43,7 +43,7 @@ describe('device power history import', () => {
 
   it('ignores a stored request at startup and imports the selected meter only on an explicit request', async () => {
     const { importer, settings, get, save, refresh } = setup();
-    settings.set(DEVICE_POWER_HISTORY_IMPORT, request);
+    settings.set(DEVICE_POWER_HISTORY_IMPORT, { ...request, id: '3f1b6a52-8f0e-4c7d-9a53-0c2f4e7b9d11' });
     settings.set(DEVICE_EXPECTED_POWER_OVERRIDES, { heater: { kw: 2.5, ts: NOW, origin: 'settings' } });
     const detach = importer.attach();
     expect(get).not.toHaveBeenCalled();

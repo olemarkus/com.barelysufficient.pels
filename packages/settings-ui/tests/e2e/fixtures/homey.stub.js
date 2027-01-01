@@ -2724,15 +2724,18 @@
 
     get: (key, cb) => {
       setTimeout(() => {
-        cb(null, settings[key]);
+        // Homey answers a key that was never written with `null`, and hands out a copy.
+        cb(null, structuredClone(settings[key] ?? null));
       }, initialOverrides.latencyMs ?? 5);
     },
 
     set: (key, value, cb) => {
+      // Homey publishes a write only when it changes the stored value.
+      const changed = JSON.stringify(settings[key]) !== JSON.stringify(value);
       settings[key] = value;
       setTimeout(() => {
         cb(null);
-        emit('settings.set', key);
+        if (changed) emit('settings.set', key);
       }, initialOverrides.latencyMs ?? 5);
     },
 

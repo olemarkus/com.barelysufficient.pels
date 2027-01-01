@@ -60,7 +60,6 @@ describe('HomeModeOwnershipStore', () => {
 
   it.each([
     ['array', ['h_area']],
-    ['class instance', new (class Ledger { heater = 'h_area'; })()],
     ['invalid owner', { heater: 'invalid:home' }],
     ['mixed validity', { heater: 'h_area', broken: 'invalid:home' }],
   ])('rejects a malformed %s ledger as a whole', (_label, value) => {
