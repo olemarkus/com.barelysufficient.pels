@@ -1,4 +1,4 @@
-import { SmartTaskReadRetry } from './smartTaskReadRetry.ts';
+import { ReadRetry } from './readRetry.ts';
 import { isSmartTaskLiveCause } from '../../../shared-domain/src/smartTaskCopy/listStatus.ts';
 import { isFiniteNumber } from '../../../shared-domain/src/numberGuards';
 import type {
@@ -68,7 +68,7 @@ export const SMART_TASK_LIVE_REPORT_UPDATED = 'smart-task-live-report-updated';
 
 let pending: SmartTaskReport | undefined;
 let confirming = false;
-const confirmationRetry = new SmartTaskReadRetry();
+const confirmationRetry = new ReadRetry();
 
 export const captureSmartTaskSession = (): string | undefined => state.smartTaskReport?.liveUpdate.sessionId;
 

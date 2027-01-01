@@ -45,6 +45,7 @@ import {
   resolveConfidenceData,
   resolveEffectiveLocalView,
   resolveHeroData,
+  UNREAD_BUDGET_HERO,
   resolvePlanPayload,
   resolveStatus,
   resolveViewPayload,
@@ -59,6 +60,8 @@ export type { BudgetDayView } from './budgetRedesignResolvers.ts';
 
 type RenderState = {
   payload: DailyBudgetUiPayload | null;
+  /** The budget read got no answer, so there is no payload to show. */
+  readFailed: boolean;
   view: BudgetDayView;
   costDisplay: CostDisplay;
   priceLevel: string | null;
@@ -80,6 +83,7 @@ let currentChartMode: BudgetRedesignChartMode = 'progress';
 let currentChartUnit: BudgetChartUnit = 'energy';
 let latestRenderState: RenderState = {
   payload: null,
+  readFailed: false,
   view: 'today',
   costDisplay: { unit: 'kr', divisor: 100 },
   priceLevel: null,
@@ -244,7 +248,7 @@ const buildProps = (): BudgetOverviewProps => {
   return {
     localView: effectiveLocalView,
     view,
-    hero: resolveHeroData(
+    hero: budgetEnabled && latestRenderState.readFailed ? UNREAD_BUDGET_HERO : resolveHeroData(
       viewPayload,
       view,
       costDisplay,
@@ -365,8 +369,9 @@ export const renderBudgetRedesign = (
   view: BudgetDayView,
   costDisplay: CostDisplay,
   priceRows: CombinedPriceRow[] = [],
+  readFailed = false,
 ) => {
-  latestRenderState = { ...latestRenderState, payload, view, costDisplay, priceRows };
+  latestRenderState = { ...latestRenderState, payload, readFailed, view, costDisplay, priceRows };
   budgetReadResolved = true;
   doRender();
 };

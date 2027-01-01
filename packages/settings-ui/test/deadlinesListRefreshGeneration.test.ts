@@ -257,3 +257,38 @@ it('retries a visible failed list and repaints later reports without fetching', 
     document.body.replaceChildren();
   }
 });
+
+describe('refreshDeadlinesList over a list already drawn', () => {
+  beforeEach(() => {
+    callApiMock.mockReset();
+    logSettingsErrorMock.mockReset().mockResolvedValue(undefined);
+    installSurfaces();
+  });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it('keeps the list up while it is read again, and when that read gets no answer', async () => {
+    const history = makeDeferred();
+    history.resolve(historyEmpty());
+    await startRefresh(history);
+    await flush();
+    expect(activeSurface().querySelector('[data-state="empty"]')).not.toBeNull();
+
+    let refuse: (error: Error) => void = () => {};
+    callApiMock.mockImplementation(() => new Promise((_resolve, reject) => { refuse = reject; }));
+    const reopened = refreshDeadlinesList();
+    await flush();
+    expect(activeSurface().querySelector('[data-state="loading"]')).toBeNull();
+    expect(activeSurface().querySelector('[data-state="empty"]')).not.toBeNull();
+
+    callApiMock.mockRejectedValue(new Error('App is not available'));
+    await refreshDeadlinesList();
+    refuse(new Error('App is not available'));
+    await flush();
+    expect(activeSurface().querySelector('[data-state="error"]')).toBeNull();
+    expect(activeSurface().querySelector('[data-state="empty"]')).not.toBeNull();
+    void reopened;
+  });
+});

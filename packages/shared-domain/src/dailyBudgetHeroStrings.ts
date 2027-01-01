@@ -46,6 +46,10 @@ export const DAILY_BUDGET_HEADLINE_LABEL_BY_VIEW: Record<DailyBudgetHeroDayView,
 export const DAILY_BUDGET_DISABLED_WAITING = 'Waiting for daily budget data';
 export const DAILY_BUDGET_DISABLED_OFF = 'Daily budget off';
 
+// Shown when the budget could not be read, which says nothing about the plan itself.
+export const DAILY_BUDGET_UNREAD = 'Daily budget couldn’t be read';
+export const DAILY_BUDGET_UNREAD_RETRYING = 'PELS tries again shortly.';
+
 // Hero delta-pill labels for the today / tomorrow comparison row. The
 // `composeBudgetHeroOverBy` helper owns its own kWh formatting (one decimal)
 // so the runtime logger can quote the exact pill label without re-importing

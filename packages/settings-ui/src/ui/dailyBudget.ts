@@ -1,6 +1,7 @@
 import type { DailyBudgetUiPayload, DailyBudgetUiRead } from '../../../contracts/src/dailyBudgetTypes.ts';
-import { callApi, getSetting } from './homey.ts';
+import { callApi, getHomeyTimezone, getSetting } from './homey.ts';
 import { logSettingsError } from './logging.ts';
+import { ReadRetry } from './readRetry.ts';
 import { type CostDisplay } from './dailyBudgetCost.ts';
 import { getPricesReadModel } from './prices.ts';
 import {
@@ -13,12 +14,15 @@ import { setBudgetAdjustRefresh } from './budgetAdjustController.ts';
 import { resolveCostDisplayFromCombinedPrices } from './priceUnit.ts';
 import { normalizeCombinedPrices, type CombinedPriceRow } from './combinedPrices.ts';
 import { setActiveDailyBudgetFromPayload } from './activeDailyBudget.ts';
+import { getDateKeyInTimeZone } from '../../../shared-domain/src/utils/dateUtils.ts';
 import {
   EXPORT_PRICE_ENABLED,
 } from '../../../shared-domain/src/settings/settingsKeys.ts';
 
 let currentDailyBudgetView: BudgetDayView = 'today';
-let latestDailyBudgetRead: DailyBudgetUiRead = { kind: 'unavailable' };
+// `failed` is a read that got no answer; `unavailable` is the app's own answer.
+type ShownBudgetRead = DailyBudgetUiRead | { kind: 'failed' };
+let latestDailyBudgetRead: ShownBudgetRead = { kind: 'unavailable' };
 let costDisplay: CostDisplay = resolveCostDisplayFromCombinedPrices(null);
 // Normalized combined-price rows for the hero's "Export price now" subline —
 // refreshed alongside costDisplay from the same prices read-model fetch.
@@ -54,14 +58,16 @@ export const asBudgetPayload = (read: unknown): DailyBudgetUiPayload | null => {
   return payload as DailyBudgetUiPayload;
 };
 
-const renderDailyBudget = (read: DailyBudgetUiRead) => {
+const renderDailyBudget = (read: ShownBudgetRead) => {
   const payload = asBudgetPayload(read);
-  latestDailyBudgetRead = payload === null ? { kind: 'unavailable' } : { kind: 'budget', payload };
+  const readFailed = read.kind === 'failed';
+  if (payload !== null) latestDailyBudgetRead = { kind: 'budget', payload };
+  else latestDailyBudgetRead = { kind: readFailed ? 'failed' : 'unavailable' };
   // Keep the chart-overlay budget source in lockstep with what the Budget
   // hero renders (see `activeDailyBudget.ts` for why the budget-adjust draft
   // is not a valid source).
   setActiveDailyBudgetFromPayload(payload);
-  renderBudgetRedesign(payload, currentDailyBudgetView, costDisplay, latestPriceRows);
+  renderBudgetRedesign(payload, currentDailyBudgetView, costDisplay, latestPriceRows, readFailed);
 };
 
 // Side-channel for power-derived signals that aren't carried on the daily
@@ -79,6 +85,18 @@ export const updateBudgetPower = (
 const BOOT_SNAPSHOT_ORDER = 0;
 let latestStartedOrder = BOOT_SNAPSHOT_ORDER;
 let latestPaintedOrder = BOOT_SNAPSHOT_ORDER;
+const budgetReadRetry = new ReadRetry();
+
+/** A held budget is worth keeping only on its own day: after midnight its `today` is yesterday. */
+const holdsTodaysBudget = (): boolean => (
+  latestDailyBudgetRead.kind === 'budget'
+    && latestDailyBudgetRead.payload.todayKey === getDateKeyInTimeZone(new Date(), getHomeyTimezone())
+);
+
+const retryFailedRead = (): void => {
+  // Opening Budget reads it anyway, so a hidden panel has nothing to retry for.
+  if (document.querySelector('#budget-panel:not(.hidden)')) void refreshDailyBudgetPlan();
+};
 
 const loadAndRenderDailyBudget = async (order: number, readOverride?: DailyBudgetUiRead) => {
   try {
@@ -92,12 +110,16 @@ const loadAndRenderDailyBudget = async (order: number, readOverride?: DailyBudge
     ]);
     if (order < latestPaintedOrder) return;
     latestPaintedOrder = order;
+    budgetReadRetry.reset();
     costDisplay = resolveCostDisplayFromCombinedPrices(combinedPrices);
     latestPriceRows = gateExportPriceRows(normalizeCombinedPrices(combinedPrices), exportEnabled);
     renderDailyBudget(read);
   } catch (error) {
     await logSettingsError('Failed to load daily budget plan', error, 'refreshDailyBudgetPlan');
-    if (order >= latestPaintedOrder) renderDailyBudget({ kind: 'unavailable' });
+    if (order < latestPaintedOrder) return;
+    budgetReadRetry.afterFailure(retryFailedRead);
+    // Today's budget stays up: a read without an answer says nothing about it.
+    if (!holdsTodaysBudget()) renderDailyBudget({ kind: 'failed' });
   }
 };
 

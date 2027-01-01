@@ -1,5 +1,5 @@
 import { resolveSmartTaskEverydayTarget } from './smartTaskEverydayTarget.ts';
-import { SmartTaskReadRetry } from './smartTaskReadRetry.ts';
+import { ReadRetry } from './readRetry.ts';
 import { callApi, getHomeyClient } from './homey.ts';
 import {
   fetchSmartTaskBootstrap,
@@ -288,7 +288,7 @@ type ActiveMount = {
 };
 let activeMount: ActiveMount | null = null;
 let runtimeRefreshBound = false;
-const detailReadRetry = new SmartTaskReadRetry();
+const detailReadRetry = new ReadRetry();
 
 // Build the edit-lane props for the current mount, or undefined when the page
 // has no editable task (no deviceId, no boot yet, or the device's objective

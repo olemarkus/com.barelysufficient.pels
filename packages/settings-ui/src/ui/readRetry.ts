@@ -1,8 +1,8 @@
 const FIRST_RETRY_MS = 5_000;
 const MAX_RETRY_MS = 60_000;
 
-/** Backoff for one Smart task read lane. A successful read clears its own retry. */
-export class SmartTaskReadRetry {
+/** Backoff for one page's failed read. A successful read clears its own retry. */
+export class ReadRetry {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private delayMs = 0;
 

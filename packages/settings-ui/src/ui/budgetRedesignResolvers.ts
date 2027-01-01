@@ -36,6 +36,8 @@ import {
   type BudgetConfidenceLabel,
   DAILY_BUDGET_DISABLED_OFF,
   DAILY_BUDGET_DISABLED_WAITING,
+  DAILY_BUDGET_UNREAD,
+  DAILY_BUDGET_UNREAD_RETRYING,
   DAILY_BUDGET_HEADLINE_LABEL_BY_VIEW,
   YESTERDAY_FINISHED_OVER_BUDGET,
   YESTERDAY_FINISHED_WITHIN_BUDGET,
@@ -375,6 +377,15 @@ const HERO_WITHOUT_BUDGET_FIGURES = {
   delta: null, budgetRemainingLine: null, estimatedCost: null, split: null, priceTagline: null, recourse: null,
   heroTone: 'ok',
 } as const satisfies Partial<BudgetHeroData>;
+
+/** The hero when the budget read got no answer and no earlier budget is held. */
+export const UNREAD_BUDGET_HERO: BudgetHeroData = {
+  ...HERO_WITHOUT_BUDGET_FIGURES,
+  headlineLabel: null,
+  comparison: DAILY_BUDGET_UNREAD,
+  exportPriceLine: null,
+  decision: DAILY_BUDGET_UNREAD_RETRYING,
+};
 
 // A closed day with no recorded budget has nothing to compare against, and no
 // budget data will arrive for it: the hero gives its usage and says so.

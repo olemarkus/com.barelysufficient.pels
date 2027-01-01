@@ -8,7 +8,7 @@ import {
 import { getTargetDevices, renderDevices } from './devices.ts';
 import { loadStaleDataStatus } from './capacity.ts';
 import { refreshHomeBadges } from './homeBadges.ts';
-import { refreshHomeScopeAndNotify, subscribeToHomeScope } from './homeScope.ts';
+import { getHomeScope, refreshHomeScopeAndNotify, subscribeToHomeScope } from './homeScope.ts';
 import { invalidateApiCache, invalidateApiCacheForAllHomes } from './homey.ts';
 import { loadModeAndPriorities, renderPriorities } from './modes.ts';
 import { refreshCurrentPriceView, refreshPriceConfigView, renderPriceConfigDevices } from './priceConfig.ts';
@@ -24,7 +24,9 @@ import {
   markUsagePanelPendingForScopeChange,
   renderPowerStatsFromRead,
   renderPowerUsage,
+  showKeptUsage,
 } from './power.ts';
+import { ReadRetry } from './readRetry.ts';
 import { readUsagePower } from './usagePowerRead.ts';
 import { state } from './state.ts';
 import { notifySetupPathChange } from './setupPathFacts.ts';
@@ -53,6 +55,11 @@ let lastPowerUsageRefreshStartedAt = 0;
 // Each run stamps itself and every paint is gated on still being the latest
 // run — the `rosterGeneration` precedent in `homeScope.ts`.
 let powerRefreshGeneration = 0;
+
+// The home whose complete figures are drawn on the Usage panel. A re-read for
+// that home that gets no answer leaves them up; any other home gets the notice.
+let drawnUsageHomeId: string | null = null;
+const usageReadRetry = new ReadRetry();
 
 /** Run a fire-and-forget task, routing any rejection to the app log. */
 export const runLoggedTask = (task: Promise<unknown>, message: string, context: string) => {
@@ -144,15 +151,28 @@ export const refreshPowerData = async () => {
   // unavailable Main read must not be flattened to an empty hourly list and
   // then masked by a second successful stats read.
   const monthlyReadStamp = captureMonthlyCapacityRead();
+  const { selectedHomeId } = getHomeScope();
+  usageReadRetry.cancel();
   const read = await readUsagePower();
   // A newer run started while this read was in flight; its answer owns the
   // panel. Dropping the whole completion keeps every Usage surface on the
   // same selected-home generation.
   if (!isCurrentRun()) return;
+  if (read.state === 'failed') {
+    usageReadRetry.afterFailure(() => refreshPowerDataIfVisible('usageReadRetry', { force: true }));
+    if (drawnUsageHomeId === selectedHomeId) {
+      showKeptUsage();
+      return;
+    }
+  } else {
+    usageReadRetry.reset();
+    drawnUsageHomeId = null;
+  }
   if (read.state === 'served') {
     renderPowerUsage(getPowerUsageFromRead(read));
   }
   await renderPowerStatsFromRead(read, isCurrentRun, monthlyReadStamp);
+  if (read.state === 'served' && isCurrentRun()) drawnUsageHomeId = selectedHomeId;
 };
 
 export const refreshPowerDataIfVisible = (

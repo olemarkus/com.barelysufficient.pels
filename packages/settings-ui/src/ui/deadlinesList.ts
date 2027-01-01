@@ -1,5 +1,5 @@
 import { resolveSmartTaskEverydayTarget } from './smartTaskEverydayTarget.ts';
-import { SmartTaskReadRetry } from './smartTaskReadRetry.ts';
+import { ReadRetry } from './readRetry.ts';
 import { temperatureHoldExplanation } from '../../../shared-domain/src/smartTaskCopy/pendingReasons.ts';
 import { resolveDepartureFallbackLine, resolveDepartureWindow } from './smartTaskDeparture.ts';
 import { state } from './state.ts';
@@ -266,7 +266,12 @@ const ensureDeviceFilterInitialized = (): void => {
 let refreshGeneration = 0;
 let historyRefreshGeneration = 0;
 let repaintLiveReports: (() => void) | undefined;
-const listReadRetry = new SmartTaskReadRetry();
+const listReadRetry = new ReadRetry();
+
+// The last device and history answers, so reopening the list, or a re-read that
+// gets no answer, keeps showing it. The tasks themselves are in `state.smartTaskReport`.
+let heldDevices: SettingsUiDevicesPayload | undefined;
+let heldHistoryPresent: boolean | undefined;
 
 const isActiveListVisible = (): boolean => (
   document.querySelector('#deadlines-panel:not(.hidden)') !== null && getSurface()?.hidden === false
@@ -331,8 +336,6 @@ export const refreshDeadlinesList = async (): Promise<void> => {
   void refreshModePreparation();
   const generation = ++refreshGeneration;
   listReadRetry.cancel();
-  repaintLiveReports = undefined;
-  renderDeadlinesList(surface, { status: 'loading' }, listActions);
 
   // Coordinate the active list's empty state with the (independently fetched)
   // history archive. The active list's zero-card branch must distinguish a
@@ -345,7 +348,7 @@ export const refreshDeadlinesList = async (): Promise<void> => {
   // The combiner reads whichever of the two signals have arrived; either the
   // bootstrap `.then` (cards) or the history `.then` (presence) can trigger it.
   let latestCards: DeadlinesListCard[] | null = null;
-  let historyPresent: boolean | undefined;
+  let historyPresent = heldHistoryPresent;
   const renderActiveReady = (): void => {
     if (generation !== refreshGeneration || latestCards === null) return;
     const state: DeadlinesListState = {
@@ -378,10 +381,17 @@ export const refreshDeadlinesList = async (): Promise<void> => {
     renderActiveReady();
   };
 
+  const held = state.smartTaskReport?.liveUpdate.roster ? heldDevices : undefined;
+  const drawHeld = held && (() => renderFromReport(held));
+  repaintLiveReports = drawHeld;
+  if (drawHeld) drawHeld();
+  else renderDeadlinesList(surface, { status: 'loading' }, listActions);
+
   // History only informs the landing page's empty-state copy and never gates
   // the active list. The archive renders on its own page.
   void readDeferredObjectiveHistory('deadlines').then((payload) => {
     historyPresent = resolveDeadlinesHistoryEntries(payload).length > 0;
+    if (generation === refreshGeneration) heldHistoryPresent = historyPresent;
     if (latestCards?.length === 0) renderActiveReady();
   }, () => {});
 
@@ -396,20 +406,27 @@ export const refreshDeadlinesList = async (): Promise<void> => {
       schedulesNotRunning = devicesPayload.schedules.data.entries
         .filter((entry) => entry.schedule.action.type === 'task' && entry.state === 'invalid').length;
     }
+    heldDevices = devicesPayload;
     renderFromReport(devicesPayload);
     repaintLiveReports = () => renderFromReport(devicesPayload);
     listReadRetry.reset();
   } catch (error) {
     await logSettingsError('Failed to load deadlines list', error, 'refreshDeadlinesList');
     if (generation !== refreshGeneration) return;
-    renderDeadlinesList(surface, {
-      status: 'error',
-      message: SMART_TASK_LIST_LOAD_ERROR_COPY,
-    }, listActions);
-    repaintLiveReports = () => listReadRetry.afterFailure(() => {
+    if (!drawHeld) {
+      renderDeadlinesList(surface, {
+        status: 'error',
+        message: SMART_TASK_LIST_LOAD_ERROR_COPY,
+      }, listActions);
+    }
+    const retryRead = (): void => listReadRetry.afterFailure(() => {
       if (generation === refreshGeneration && isActiveListVisible()) void refreshDeadlinesList();
     });
-    if (isActiveListVisible()) repaintLiveReports();
+    repaintLiveReports = () => {
+      drawHeld?.();
+      retryRead();
+    };
+    if (isActiveListVisible()) retryRead();
   }
 };
 
