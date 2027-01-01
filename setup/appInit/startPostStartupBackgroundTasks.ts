@@ -23,6 +23,7 @@ export { markSetupMessagePending } from '../../lib/diagnostics/setupMessagePromp
 const NATIVE_WIRING_REQUERY_INTERVAL_MS = 30 * 60 * 1000;
 // The price, solar and device timers also count from boot, in multiples of five
 // minutes. Starting this one off that grid keeps the Flow read out of their burst.
+// The hourly power history prune runs four minutes after it (`homeTrackerPersistence`).
 const NATIVE_WIRING_REQUERY_OFFSET_MS = 3 * 60 * 1000;
 
 /**

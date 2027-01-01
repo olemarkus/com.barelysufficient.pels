@@ -998,7 +998,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     writeHomesConfig({ subHomes: [HOME_A] });
     rig.registry.reconcile();
     await drainPending();
-    await vi.advanceTimersByTimeAsync(3 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(7 * 60 * 1000);
     expect(rig.ctx.timers.has('home:h_a:trackerPruneInterval')).toBe(true);
 
     const sampleTs = Date.now();

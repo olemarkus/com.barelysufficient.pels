@@ -3987,24 +3987,45 @@ describe('periodic snapshot refresh scheduling', () => {
       app['powerTrackerHelpers'].startPowerTrackerPruning();
 
       const minute = 60 * 1000;
-      await vi.advanceTimersByTimeAsync(3 * minute - 1);
-      expect(pruneSpy).not.toHaveBeenCalled();
-
-      await vi.advanceTimersByTimeAsync(1);
-      expect(pruneSpy).toHaveBeenCalledTimes(1);
-      expect(calibrationSpy).not.toHaveBeenCalled();
-      expect(app.timers.has('trackerPruneInitial')).toBe(false);
-
-      await vi.advanceTimersByTimeAsync(minute);
+      await vi.advanceTimersByTimeAsync(4 * minute);
       expect(calibrationSpy).toHaveBeenCalledTimes(1);
+      expect(pruneSpy).not.toHaveBeenCalled();
       expect(app.timers.has('powerCalibrationPruneInitial')).toBe(false);
 
-      await vi.advanceTimersByTimeAsync(59 * minute);
-      expect(pruneSpy).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(3 * minute);
+      expect(pruneSpy).toHaveBeenCalledTimes(1);
       expect(calibrationSpy).toHaveBeenCalledTimes(1);
+      expect(app.timers.has('trackerPruneInitial')).toBe(false);
 
-      await vi.advanceTimersByTimeAsync(minute);
+      await vi.advanceTimersByTimeAsync(57 * minute);
       expect(calibrationSpy).toHaveBeenCalledTimes(2);
+      expect(pruneSpy).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(3 * minute);
+      expect(pruneSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never prunes the power history within a minute of a scheduled Flow scan', async () => {
+    vi.useFakeTimers();
+    try {
+      const app = createApp();
+      await app.onInit();
+      const bootMs = Date.now();
+      const pruneMinutes: number[] = [];
+      const scanMinutes: number[] = [];
+      const minuteNow = () => Math.round((Date.now() - bootMs) / 60_000);
+      vi.spyOn(app.mainTracker, 'prune').mockImplementation(() => { pruneMinutes.push(minuteNow()); });
+      vi.spyOn(app.builtInControlFlowConflicts, 'runBackgroundScan')
+        .mockImplementation((trigger) => { if (trigger === 'scheduled') scanMinutes.push(minuteNow()); });
+
+      await vi.advanceTimersByTimeAsync(70 * 60_000);
+
+      expect(scanMinutes).toHaveLength(2);
+      expect(pruneMinutes).toHaveLength(2);
+      expect(pruneMinutes.filter((prune) => scanMinutes.some((scan) => Math.abs(prune - scan) <= 1))).toEqual([]);
     } finally {
       vi.useRealTimers();
     }
