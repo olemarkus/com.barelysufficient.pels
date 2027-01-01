@@ -1,5 +1,5 @@
 import { createSettingsUiChargingPhaseRead, readSettingsUiPhaseFootprint } from './settingsUiPhaseFootprint';
-import { projectPhaseLoadForUi } from '../lib/power/phaseReading';
+import { classifyMainPowerStatus, readMainPhaseLoad, readPlanStatusForUi } from '../lib/app/mainPowerReads';
 import type Homey from 'homey';
 import type {
   DailyBudgetModelPreviewResponse,
@@ -12,7 +12,6 @@ import { getLogger } from '../lib/logging/logger';
 import { readSettingsUiBootstrapSettings } from '../lib/app/settingsUiBootstrapSettings';
 import { readSettingsUiBatteryEfficiency, readSettingsUiBatteryPlans } from '../lib/app/settingsUiBatteryPlans';
 import { readSettingsUiInverterDevices } from '../lib/app/settingsUiInverterDevices';
-import { MAIN_HOME_ID } from '../lib/utils/settingsKeys';
 import {
   SettingsUiHomeScopeAdapter,
   type ResolvedSubHomeScope,
@@ -40,7 +39,6 @@ import type {
 } from '../packages/contracts/src/settingsUi/plan';
 import type {
   SettingsUiPowerPayload,
-  SettingsUiPowerStatusRead,
   SettingsUiResetPowerStatsResponse,
 } from '../packages/contracts/src/settingsUi/power';
 import type {
@@ -66,7 +64,6 @@ import {
 import type { WeatherAdvisorReadout } from '../packages/contracts/src/weatherAdvisorTypes';
 import {
   appNotReadyError,
-  readPlanStatusForUi,
   resetPowerStatsForUi,
 } from './settingsUiAppRuntime';
 import { classifyLatchedPowerStatusRead } from '../lib/power/powerStatusRead';
@@ -324,17 +321,6 @@ const getSettingsUiPlan = (homey: ApiContext['homey']): SettingsUiPlanSnapshot |
   readPelsHost(homey)?.getLatestPlanSnapshotForUi() ?? null
 );
 
-/**
- * The whole-home classification asks the LIVE tracker, never the persisted
- * rows. The live latch is itself restored across an ordinary restart
- * (`hydratePowerTracker`). The tracker may have a reading before this run has
- * published a plan. The status read still needs a status from this run.
- */
-const classifyMainPowerStatus = (host: PelsHost): SettingsUiPowerStatusRead => classifyLatchedPowerStatusRead(
-  host.mainTracker.getState(),
-  readPlanStatusForUi(host, MAIN_HOME_ID),
-);
-
 const getSettingsUiPower = (host: PelsHost): SettingsUiPowerPayload => {
   // The tracker keeps the persisted fallback: it carries usage HISTORY
   // (buckets, daily totals, solar families) whose consumers age it themselves
@@ -345,11 +331,7 @@ const getSettingsUiPower = (host: PelsHost): SettingsUiPowerPayload => {
     tracker: projectPowerTrackerForUi(tracker, Date.now()),
     readings: resolvePowerReadingsForUi(tracker),
     status: classifyMainPowerStatus(host),
-    phaseLoad: projectPhaseLoadForUi(
-      host.capacityGuard.phaseReadings.current(),
-      host.capacitySettingsStore.mainFuse(),
-      host.capacityGuard.phaseReadings.meterCapabilityIds(),
-    ),
+    phaseLoad: readMainPhaseLoad(host),
     phasePeaks: host.capacityGuard.phasePeaks.recent(Date.now()),
     hardCapShortfalls: host.capacityGuard.shortfallLog.recent(Date.now()),
     capacityScalars: { state: 'resolved', scalars: host.getCapacityScalars() },

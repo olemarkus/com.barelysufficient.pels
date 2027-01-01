@@ -77,6 +77,7 @@ type OverviewProps = {
   // Whether the device list ends with the way into Activity. Activity records
   // the Main home only, so the orchestrator offers it on the Main home alone.
   activityLink: boolean;
+  dryRun: boolean;
   context: HeroContext;
   // Changes with each visit to the Overview (see `PlanHero`).
   visit: number;
@@ -220,8 +221,8 @@ const PlanUndecidedCard = ({ row, warning }: {
   </Card>
 );
 
-const OverviewDeviceCards = ({ devices, controlWarnings, evStateLines, context, nowMs }: Pick<
-  OverviewProps, 'devices' | 'controlWarnings' | 'evStateLines' | 'context' | 'nowMs'
+const OverviewDeviceCards = ({ devices, controlWarnings, evStateLines, dryRun, nowMs }: Pick<
+  OverviewProps, 'devices' | 'controlWarnings' | 'evStateLines' | 'dryRun' | 'nowMs'
 >) => {
   const standardCards: VNode[] = [];
   const lastResortCards: VNode[] = [];
@@ -238,7 +239,7 @@ const OverviewDeviceCards = ({ devices, controlWarnings, evStateLines, context, 
       <PlanCard
         key={id}
         dev={row.plan}
-        dryRun={context.dryRun}
+        dryRun={dryRun}
         nowMs={nowMs}
         evStateLine={evStateLines.get(id) ?? null}
         warning={warning}
@@ -281,13 +282,16 @@ const PriceOnlyOverview = ({ prices, nowMs }: { prices: SettingsUiPricesPayload 
   </section>;
 };
 
-const OverviewHero = ({ priceOnly, showHero, plan, prices, solarNowInput, phaseLoad, context, visit, nowMs }: Pick<
-  OverviewProps, 'priceOnly' | 'plan' | 'prices' | 'solarNowInput' | 'phaseLoad' | 'context' | 'visit' | 'nowMs'
+const OverviewHero = ({
+  priceOnly, showHero, plan, prices, solarNowInput, phaseLoad, dryRun, context, visit, nowMs,
+}: Pick<
+  OverviewProps,
+  'priceOnly' | 'plan' | 'prices' | 'solarNowInput' | 'phaseLoad' | 'dryRun' | 'context' | 'visit' | 'nowMs'
 > & { showHero: boolean }) => {
   if (priceOnly) return <PriceOnlyOverview prices={prices} nowMs={nowMs} />;
   if (!showHero) return null;
   return (
-    <PlanHero plan={plan} phaseLoad={phaseLoad} context={context} visit={visit}
+    <PlanHero plan={plan} phaseLoad={phaseLoad} dryRun={dryRun} context={context} visit={visit}
       solarNow={resolveSolarNow(solarNowInput, nowMs)} cheapestHour={readCheapestUpcomingHour(prices, nowMs)} />
   );
 };
@@ -321,7 +325,7 @@ const OverviewSkeleton = () => (
 
 const PlanOverviewRoot = ({
   devices, controlWarnings, plan, loading, planResolved, priceOnly, scopeUnavailable, prices, solarNowInput, smartTaskRow, phaseLoad, monthlyCapacity, evStateLines, setupPath,
-  activityLink, context, visit, nowMs, missedTask, smartTaskStatuses, onSmartTaskAction,
+  activityLink, dryRun, context, visit, nowMs, missedTask, smartTaskStatuses, onSmartTaskAction,
 }: OverviewProps) => {
   if (scopeUnavailable) {
     return <div><ScopeUnavailableNotice /></div>;
@@ -370,7 +374,7 @@ const PlanOverviewRoot = ({
         <SetupPathCard path={setupPath.path} surface="overview" />
       )}
       <OverviewHero priceOnly={priceOnly} plan={plan} prices={prices} solarNowInput={solarNowInput}
-        phaseLoad={phaseLoad} context={context} visit={visit} nowMs={nowMs} showHero={showHero} />
+        phaseLoad={phaseLoad} dryRun={dryRun} context={context} visit={visit} nowMs={nowMs} showHero={showHero} />
       <MonthlyCapacityOverview read={monthlyCapacity} />
       <div id="plan-hour-strip" class="plan-hour-strip" hidden />
       <SmartTaskStatuses rows={smartTaskStatuses} onAction={onSmartTaskAction} />
@@ -398,7 +402,7 @@ const PlanOverviewRoot = ({
         </div>
       )}
       <OverviewDeviceCards devices={devices} controlWarnings={controlWarnings} evStateLines={evStateLines}
-        context={context} nowMs={nowMs} />
+        dryRun={dryRun} nowMs={nowMs} />
       <ActivityLink offered={activityLink} devices={devices} />
     </div>
   );

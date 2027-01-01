@@ -418,7 +418,7 @@ becoming a generic settings dump.
 Use the product mental model consistently:
 
 - `Reduction threshold` = dynamic level where PELS starts reducing loads (the planner's safe pace;
-  the Available power widget shows it as `Safe pace now`)
+  the Overview and the Available power widget show it as `Reduces near N kW`)
 - `Peak demand target` = configured average-power ceiling for the selected hour or quarter-hour
 - `Safety margin` = buffer below the configured capacity/tariff limit
 

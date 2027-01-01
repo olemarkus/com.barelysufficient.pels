@@ -648,7 +648,7 @@ Two further consequences:
   separate decision: the member was deleted on 2026-08-15 for having no producer at
   any layer. The contract (`SoftLimitSource`, `packages/contracts/src/settingsUi/plan.ts`)
   carries `'capacity' | 'daily' | 'grid' | null` (`null` when no limit is on); the
-  hero's reason (`bindingLimitReason`, `packages/settings-ui/src/ui/overviewHero.ts`) names one of them. `notes/ui-terminology.md` rules there are exactly two pace sources, never a third.
+  hero's reason (`bindingLimitReason`, `packages/shared-domain/src/powerSituation/situation.ts`) names one of them. `notes/ui-terminology.md` rules there are exactly two pace sources, never a third.
 
   Do not build a second fold for it. `resolveLimitReason`
   (`lib/plan/pelsStatus.ts`) already computes

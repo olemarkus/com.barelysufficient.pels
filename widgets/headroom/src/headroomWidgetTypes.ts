@@ -1,24 +1,21 @@
-import type {
-  HeadroomWidgetLimitState,
-  HeadroomWidgetPriceCopyLevel,
-} from '../../../packages/shared-domain/src/headroomWidgetCopy';
+import type { MeterLayout } from '../../../packages/shared-domain/src/meterLayout';
 
-export type HeadroomWidgetPriceLevel = HeadroomWidgetPriceCopyLevel;
+export type HeadroomWidgetPriceChip = { label: string; tone: 'ok' | 'warn' };
 
+/** Everything the tile prints, resolved by the payload builder. */
 export type HeadroomWidgetReadyPayload = {
   state: 'ready';
-  /** Power now (current instantaneous draw), kW. */
-  currentKw: number;
-  /** Safe pace now (dynamic hourly threshold), kW. */
-  hourBudgetKw: number;
-  headroomKw: number;
-  shedCount: number;
-  priceLevel: HeadroomWidgetPriceLevel;
-  /**
-   * At-limit state, resolved by the payload producer so the renderer never
-   * branches on raw kW comparisons (layering: resolution belongs in producer).
-   */
-  limitState: HeadroomWidgetLimitState;
+  /** The gauge's figure and what it is: `4.2` and `kW now`. */
+  figure: string;
+  unit: string;
+  /** The limit the figure is drawn against; `null` while none applies. */
+  limit: string | null;
+  meter: MeterLayout | null;
+  line: string;
+  /** The Overview hero's alarm: a limit is exceeded and the owner is needed. */
+  alarming: boolean;
+  priceChip: HeadroomWidgetPriceChip | null;
+  /** The reading is old: the figures are the last known ones. */
   stale: boolean;
 };
 

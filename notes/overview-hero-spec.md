@@ -55,9 +55,13 @@ measured. Price-only Main has no measured power either and renders
 
 ## The answer
 
-`resolveOverviewHero` (`packages/settings-ui/src/ui/overviewHero.ts`) asks one
-resolver per situation, in this order. The first **alarm** leads; without one,
-the first answer does.
+`resolvePressingSituation`
+(`packages/shared-domain/src/powerSituation/situation.ts`) asks one resolver per
+situation, in this order. The first **alarm** leads; without one, the first
+answer does. The **Available power** widget prints the same heading and gauge, so
+the two cannot disagree. With nothing pressing, `resolveOverviewHero`
+(`packages/settings-ui/src/ui/overviewHero.ts`) gives the page's quiet line and
+the widget says how much power is available.
 
 | Situation | Calm | The owner is needed |
 |---|---|---|
@@ -124,7 +128,7 @@ fresh prices). The hour running now may be cheaper still, hence "ahead".
 
 ## The gauge
 
-One gauge, for the limit the answer is about (`overviewHeroGauge.ts`):
+One gauge, for the limit the answer is about (`packages/shared-domain/src/powerSituation/gauge.ts`):
 
 | Gauge | Figure | Limit |
 |---|---|---|

@@ -149,6 +149,8 @@ export type SettingsUiPlanMetaUnmeasuredFields = {
 export type SettingsUiMeteredPlanMetaSnapshot = SettingsUiPlanMetaSnapshotBase
   & (SettingsUiPlanMetaMeasuredFields | SettingsUiPlanMetaUnmeasuredFields)
   & { operatingMode?: 'metered'; generation?: number };
+/** The meta of a measured cycle: the only one a surface draws power figures from. */
+export type SettingsUiMeasuredPlanMetaSnapshot = Extract<SettingsUiMeteredPlanMetaSnapshot, { powerIsMeasured: true }>;
 export type SettingsUiPriceOnlyPlanMetaSnapshot = {
   operatingMode: 'price_only'; generation: number; powerIsMeasured: false;
 } & { [K in keyof SettingsUiPlanMetaSnapshotBase | 'silentMeterDirective']?: never };

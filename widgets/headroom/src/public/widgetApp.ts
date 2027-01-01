@@ -22,32 +22,33 @@ export type WidgetHomey = WidgetHomeyBase;
 
 export type WidgetController = SharedWidgetController<WidgetHomey>;
 
-const resolveTargets = (widgetDocument: Document): RenderTargets | null => {
+export const resolveTargets = (widgetDocument: Document): RenderTargets | null => {
   const root = widgetDocument.getElementById('widget-root');
-  const currentEl = widgetDocument.querySelector('[data-current]');
-  const budgetEl = widgetDocument.querySelector('[data-budget]');
-  const captionCurrentEl = widgetDocument.querySelector('[data-caption-current]');
-  const captionBudgetEl = widgetDocument.querySelector('[data-caption-budget]');
+  const figureEl = widgetDocument.querySelector('[data-figure]');
+  const unitEl = widgetDocument.querySelector('[data-unit]');
+  const limitEl = widgetDocument.querySelector('[data-limit]');
+  const barEl = widgetDocument.querySelector('[data-bar]');
+  const fillEl = widgetDocument.querySelector('[data-fill]');
+  const criticalEl = widgetDocument.querySelector('[data-critical]');
+  const markerEl = widgetDocument.querySelector('[data-marker]');
+  const lineEl = widgetDocument.querySelector('[data-line]');
   const chipEl = widgetDocument.querySelector('[data-price]');
-  const barFillEl = widgetDocument.querySelector('[data-bar]');
-  const stateLabelEl = widgetDocument.querySelector('[data-state-label]');
-  const metaEl = widgetDocument.querySelector('[data-meta]');
   if (
     !(root instanceof HTMLElement)
-    || !(currentEl instanceof HTMLElement)
-    || !(budgetEl instanceof HTMLElement)
-    || !(captionCurrentEl instanceof HTMLElement)
-    || !(captionBudgetEl instanceof HTMLElement)
+    || !(figureEl instanceof HTMLElement)
+    || !(unitEl instanceof HTMLElement)
+    || !(limitEl instanceof HTMLElement)
+    || !(barEl instanceof HTMLElement)
+    || !(fillEl instanceof HTMLElement)
+    || !(criticalEl instanceof HTMLElement)
+    || !(markerEl instanceof HTMLElement)
+    || !(lineEl instanceof HTMLElement)
     || !(chipEl instanceof HTMLElement)
-    || !(barFillEl instanceof HTMLElement)
-    || !(stateLabelEl instanceof HTMLElement)
-    || !(metaEl instanceof HTMLElement)
   ) {
     return null;
   }
   return {
-    root, currentEl, budgetEl, captionCurrentEl, captionBudgetEl,
-    chipEl, barFillEl, stateLabelEl, metaEl,
+    root, figureEl, unitEl, limitEl, barEl, fillEl, criticalEl, markerEl, lineEl, chipEl,
   };
 };
 

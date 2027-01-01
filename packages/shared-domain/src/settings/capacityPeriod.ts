@@ -19,3 +19,8 @@ export const capacityPeriodHours = (periodMinutes: CapacityPeriodMinutes): numbe
 export const capacityPeriodEnergyKWh = (kw: number, periodMinutes: CapacityPeriodMinutes): number => (
   kw * capacityPeriodHours(periodMinutes)
 );
+
+/** How copy names the capacity period in running text. */
+export const capacityPeriodNoun = (periodMinutes: CapacityPeriodMinutes): 'quarter' | 'hour' => (
+  periodMinutes === 15 ? 'quarter' : 'hour'
+);

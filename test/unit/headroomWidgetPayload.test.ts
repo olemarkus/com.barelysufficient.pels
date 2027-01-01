@@ -1,141 +1,115 @@
 /**
  * @vitest-environment node
  */
-import { HEADROOM_WIDGET_COPY } from '../../packages/shared-domain/src/headroomWidgetCopy';
+import type { PelsHost } from '../../lib/app/pelsHost';
+import { createPlanStatusRegistry } from '../../lib/plan/planStatusRegistry';
+import { MAIN_HOME_ID } from '../../lib/utils/settingsKeys';
+import type { SettingsUiPlanMetaSnapshot, SettingsUiPlanSnapshot } from '../../packages/contracts/src/settingsUi/plan';
+import { uiDeviceFixture } from '../../packages/settings-ui/test/helpers/deviceStatusFixture';
+import { buildPlanMeta, buildUnmeasuredPlanMeta } from '../../packages/settings-ui/test/helpers/planMetaFixture';
 import { buildHeadroomWidgetPayload } from '../../widgets/headroom/src/headroomWidgetPayload';
 
-const NOW = new Date('2026-03-19T10:00:00.000Z').getTime();
+// The widget's own part: which state the tile is in, and how the shared answer
+// maps onto it. What the answer is for each limit is the Overview hero's spec
+// (`packages/settings-ui/test/overviewHero.test.ts`).
+
+const NOW = Date.UTC(2026, 2, 19, 10);
+
+const heldHeater = uiDeviceFixture({
+  id: 'heater', name: 'Heater', currentState: 'off', plannedState: 'shed', currentDrawKw: 0,
+  reason: 'shed due to capacity',
+});
+
+type Home = {
+  meta?: SettingsUiPlanMetaSnapshot;
+  devices?: SettingsUiPlanSnapshot['devices'];
+  phaseAmps?: number;
+  measured?: boolean;
+  lastPowerUpdate?: number;
+  priceLevel?: string;
+  dryRun?: boolean;
+};
+
+const payload = ({
+  meta = buildPlanMeta(), devices = [], phaseAmps, measured = true, lastPowerUpdate = NOW - 5_000,
+  priceLevel = 'normal', dryRun = false,
+}: Home = {}) => {
+  const planStatuses = createPlanStatusRegistry();
+  planStatuses.publish(MAIN_HOME_ID, { priceLevel, lastPowerUpdate } as never);
+  return buildHeadroomWidgetPayload({
+    planStatuses,
+    getLatestPlanSnapshotForUi: () => ({ meta, devices }),
+    mainTracker: { getState: () => (measured ? { lastPowerW: 4200, lastTimestamp: lastPowerUpdate } : {}) },
+    capacityGuard: {
+      phaseReadings: {
+        current: () => (phaseAmps === undefined ? { kind: 'none' } : {
+          kind: 'healthy', signed: false, acceptedAtMs: NOW, phases: [{ phase: 'L1', kw: 5, currentA: phaseAmps }],
+        }),
+        meterCapabilityIds: () => [],
+      },
+    },
+    capacitySettingsStore: { mainFuse: () => ({ kind: 'on', supply: 'three_phase_neutral', amps: 25 }) },
+    getCapacityScalars: () => ({ dryRun }),
+  } as unknown as PelsHost, NOW);
+};
 
 describe('buildHeadroomWidgetPayload', () => {
-  test('renders a grid-only binding rate and distinguishes disabled limits from missing readings', () => {
-    expect(buildHeadroomWidgetPayload({ state: 'live', status: { powerKnown: true, powerLimitKw: 3.135, headroomKw: 0.535, lastPowerUpdate: NOW } }, NOW))
-      .toMatchObject({ state: 'ready', currentKw: expect.closeTo(2.6, 6), hourBudgetKw: 3.135 });
-    expect(buildHeadroomWidgetPayload({ state: 'live', status: { powerKnown: true, powerLimitKw: null } }, NOW))
-      .toEqual({ state: 'empty', subtitle: 'Power limits off' });
-  });
-
-  test('returns empty payload when no status blob is recorded', () => {
-    const payload = buildHeadroomWidgetPayload(
-      { state: 'unavailable', reason: 'no_status_recorded' },
-      NOW,
-    );
-    expect(payload).toEqual({ state: 'empty', subtitle: HEADROOM_WIDGET_COPY.noDataSubtitle });
-  });
-
-  test('a home with no measurement renders empty — never last run blob as current', () => {
-    // The app-side classifier (widget api.ts → classifyPowerStatusRead)
-    // answers `no_measurement` when the live tracker holds no latch (meter
-    // swap, corrupt restore, first boot). The widget must not present the
-    // persisted blob's numbers for even the first 90 seconds — timestamp
-    // aging alone cannot see a latch cleared moments after a fresh sample.
-    const payload = buildHeadroomWidgetPayload(
-      { state: 'unavailable', reason: 'no_measurement' },
-      NOW,
-    );
-    expect(payload).toEqual({ state: 'empty', subtitle: HEADROOM_WIDGET_COPY.noDataSubtitle });
-  });
-
-  test('a status the planner did not measure renders empty, naming the cause — never a derived figure', () => {
-    // `powerKnown: false` is the silent-meter fail-closed status. The blob
-    // carries no headroom for it, and even when an older blob does, nothing
-    // derived is honest to draw (owner ruling 2026-09-02) — this used to render
-    // the last-known figures dimmed, with `currentKw` computed from a headroom
-    // the planner had synthesized.
-    const payload = buildHeadroomWidgetPayload(
-      { state: 'live', status: { powerKnown: false, powerLimitKw: 7, lastPowerUpdate: NOW - 5_000 } },
-      NOW,
-    );
-    expect(payload).toEqual({ state: 'empty', subtitle: 'No new power readings' });
-  });
-
-  test('derives current draw from hourly limit minus headroom', () => {
-    const payload = buildHeadroomWidgetPayload(
-      {
-        state: 'live',
-        status: {
-          headroomKw: 3.8,
-          powerLimitKw: 7,
-          devicesOff: 2,
-          priceLevel: 'cheap',
-          lastPowerUpdate: NOW - 5_000,
-        },
-      },
-      NOW,
-    );
-    expect(payload).toMatchObject({
+  it('says how much room there is while no limit presses', () => {
+    expect(payload()).toEqual({
       state: 'ready',
-      currentKw: 3.2,
-      hourBudgetKw: 7,
-      headroomKw: 3.8,
-      shedCount: 2,
-      priceLevel: 'cheap',
-      limitState: 'under',
+      figure: '4.2',
+      unit: 'kW now',
+      limit: 'Reduces near 9.5 kW',
+      meter: expect.objectContaining({ critical: null }),
+      line: '5.3 kW available',
+      alarming: false,
+      priceChip: null,
       stale: false,
     });
   });
 
-  test('reports at_pace (not danger) when draw reaches safe pace with the hour on track', () => {
-    const payload = buildHeadroomWidgetPayload(
-      { state: 'live', status: { headroomKw: 0, powerLimitKw: 6.3, projectedOverHardCap: false } },
-      NOW,
-    );
-    expect(payload).toMatchObject({ state: 'ready', currentKw: 6.3, limitState: 'at_pace' });
+  it('gives the shared answer and its gauge while a limit presses', () => {
+    expect(payload({ devices: [heldHeater] })).toMatchObject({ line: 'Holding back 1 device', alarming: false });
+    expect(payload({ devices: [heldHeater], dryRun: true })).toMatchObject({ line: 'Would hold back 1 device' });
+    const fuse = { gridImportCeiling: { kind: 'on', limitKw: 17.25, source: 'main_fuse' } } as const;
+    expect(payload({ meta: buildPlanMeta({ ...fuse, unrelievedPhase: 'L1' }), phaseAmps: 27 })).toMatchObject({
+      figure: '27', unit: 'A on L1', limit: 'Main fuse 25 A', line: 'L1 is over your main fuse', alarming: true,
+      meter: { critical: expect.any(String) },
+    });
   });
 
-  test('reports near when approaching but below the safe pace', () => {
-    const payload = buildHeadroomWidgetPayload(
-      { state: 'live', status: { headroomKw: 0.5, powerLimitKw: 6 } },
-      NOW,
-    );
-    expect(payload).toMatchObject({ state: 'ready', limitState: 'near' });
+  it('draws no meter while the home exports', () => {
+    expect(payload({ meta: buildPlanMeta({ totalKw: -2 }) })).toMatchObject({
+      figure: '2.0', unit: 'kW exported now', limit: null, meter: null, line: '11.5 kW available',
+    });
   });
 
-  test('reports over_cap only on the producer-resolved trajectory flag', () => {
-    // The flag means "this hour is projected past the cap's kWh" — it is never
-    // derived widget-side from instantaneous kW vs the cap.
-    const payload = buildHeadroomWidgetPayload(
-      { state: 'live', status: { headroomKw: 0, powerLimitKw: 6.3, projectedOverHardCap: true } },
-      NOW,
-    );
-    expect(payload).toMatchObject({ state: 'ready', limitState: 'over_cap' });
+  it('keeps the last figures of an old reading and withdraws every claim about now', () => {
+    const old = payload({
+      meta: buildPlanMeta({ totalKw: 20, unrelievedPhase: 'L1' }), devices: [heldHeater], phaseAmps: 27,
+      lastPowerUpdate: NOW - 120_000,
+    });
+    expect(old).toMatchObject({
+      figure: '20.0', unit: 'kW now', line: 'No recent power reading', alarming: false, stale: true,
+      meter: { critical: null },
+    });
   });
 
-  test('does not escalate to over_cap when the trajectory flag is absent', () => {
-    const payload = buildHeadroomWidgetPayload(
-      { state: 'live', status: { headroomKw: -0.5, powerLimitKw: 6 } },
-      NOW,
-    );
-    expect(payload).toMatchObject({ state: 'ready', limitState: 'at_pace' });
+  it('marks a cheap and an expensive price, the latter never in the alarm\'s red', () => {
+    expect(payload({ priceLevel: 'cheap' })).toMatchObject({ priceChip: { label: 'Price low', tone: 'ok' } });
+    expect(payload({ priceLevel: 'expensive' })).toMatchObject({ priceChip: { label: 'Price high', tone: 'warn' } });
   });
 
-  test('clamps negative current to zero', () => {
-    const payload = buildHeadroomWidgetPayload(
-      { state: 'live', status: { headroomKw: 8, powerLimitKw: 7 } },
-      NOW,
-    );
-    expect(payload).toMatchObject({ state: 'ready', currentKw: 0 });
+  it('names why there is nothing to draw', () => {
+    const empty = (subtitle: string) => ({ state: 'empty', subtitle });
+    expect(payload({ measured: false })).toEqual(empty('No data yet'));
+    expect(payload({ meta: buildUnmeasuredPlanMeta() })).toEqual(empty('No new power readings'));
+    expect(payload({ meta: buildPlanMeta({ softLimitKw: null, softLimitSource: null }) }))
+      .toEqual(empty('Power limits off'));
   });
 
-  test('flags stale when last power update is older than 90s', () => {
-    const payload = buildHeadroomWidgetPayload(
-      {
-        state: 'live',
-        status: {
-          headroomKw: 1,
-          powerLimitKw: 5,
-          lastPowerUpdate: NOW - 120_000,
-        },
-      },
-      NOW,
-    );
-    expect(payload).toMatchObject({ state: 'ready', stale: true });
-  });
-
-  test('maps unknown price level to "unknown"', () => {
-    const payload = buildHeadroomWidgetPayload(
-      { state: 'live', status: { headroomKw: 1, powerLimitKw: 5, priceLevel: undefined } },
-      NOW,
-    );
-    expect(payload).toMatchObject({ state: 'ready', priceLevel: 'unknown' });
+  it('has no limit to show in a price-only home, which never has a reading', () => {
+    const meta = { operatingMode: 'price_only', generation: 1, powerIsMeasured: false } as const;
+    expect(payload({ meta, measured: false })).toEqual({ state: 'empty', subtitle: 'Power limits off' });
   });
 });

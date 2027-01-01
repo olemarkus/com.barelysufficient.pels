@@ -1,4 +1,4 @@
-import { gridImportCeilingLabel } from '../../packages/settings-ui/src/ui/gridImportCeilingCopy';
+import { gridImportCeilingLabel } from '../../packages/shared-domain/src/powerLimitNames';
 import { formatHeroHelp } from '../../packages/settings-ui/src/ui/overviewHeroHelp';
 import type { PlanMetaSnapshot } from '../../packages/settings-ui/src/ui/planTypes';
 import { buildPlanMeta } from '../../packages/settings-ui/test/helpers/planMetaFixture';

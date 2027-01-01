@@ -140,7 +140,7 @@ describe('planner peer source guard', () => {
     expect(runGuard(fixture, 'widgets')).toContain('arch:grep OK');
 
     const rejected = createFixture({
-      'setupValue.ts': "import { readPlanStatusForUi } from '../../setup/settingsUiAppRuntime.js';\nvoid readPlanStatusForUi;\n",
+      'setupValue.ts': "import { appNotReadyError } from '../../setup/settingsUiAppRuntime.js';\nvoid appNotReadyError;\n",
       'setupType.ts': "import type { Api } from '../../setup/settingsUiApi.js';\nexport type { Api };\n",
     });
     const stderr = guardFailure(rejected, 'widgets');

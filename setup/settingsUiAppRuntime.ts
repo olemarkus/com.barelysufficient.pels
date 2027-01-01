@@ -10,9 +10,9 @@ import {
   MAIN_HOME_ID,
   PLAN_STATUS_PUBLISHED_EVENT,
   POWER_TRACKER_PERSISTED_EVENT,
-  type HomeId,
 } from '../lib/utils/settingsKeys';
 import type Homey from 'homey';
+import { readPlanStatusForUi } from '../lib/app/mainPowerReads';
 import { readPelsHost, type PelsHost } from '../lib/app/pelsHost';
 import type { PowerTrackerState } from '../lib/power/tracker';
 import { hasPowerMeasurement, resolveDisplayedPowerUpdateMs } from '../lib/power/lastTotalPower';
@@ -25,16 +25,6 @@ import {
 } from '../lib/power/powerStatusRead';
 import { getHourBucketKey } from '../lib/utils/hourBuckets';
 export { appNotReadyError } from '../lib/app/settingsUiReadiness';
-
-/**
- * One home's status out of the running app's registry. `absent` before the
- * home's first plan of this run and after its teardown — never a previous
- * run's blob.
- */
-export const readPlanStatusForUi = (host: PelsHost, homeId: HomeId): PowerStatusBlobRead => {
-  const read = host.planStatuses.read(homeId);
-  return read.state === 'resolved' ? { state: 'resolved', status: read.status } : { state: 'absent' };
-};
 
 /**
  * The push's evidence: it rides a recorded sample, so the tracker handed in is

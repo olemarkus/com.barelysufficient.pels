@@ -1,9 +1,11 @@
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import type { SettingsUiPhaseLoad } from '../../../contracts/src/settingsUi/power.ts';
-import { gridImportCeilingLabel } from './gridImportCeilingCopy.ts';
-import type { HeroDevices } from './overviewHeroDevices.ts';
-import { hasLoadBeyondBudget, type HeroGauge, type HeroSituation } from './overviewHeroGauge.ts';
+import { gridImportCeilingLabel } from '../../../shared-domain/src/powerLimitNames.ts';
+import type { PlanDeviceGroups } from '../../../shared-domain/src/powerSituation/deviceGroups.ts';
+import type { LimitGauge } from '../../../shared-domain/src/powerSituation/gauge.ts';
+import type { PowerSituation } from '../../../shared-domain/src/powerSituation/situation.ts';
 import type { OverviewHeroInput } from './overviewHeroInput.ts';
+import { hasLoadBeyondBudget } from './overviewHeroPeriod.ts';
 import type { MeasuredPlanMetaSnapshot, PlanDeviceSnapshot } from './planTypes.ts';
 import { formatSolarNow } from './solarNow.ts';
 
@@ -23,7 +25,7 @@ const heldLabel = (dryRun: boolean, needsOwner: boolean): string => {
 };
 
 const deviceRows = (
-  { context: { dryRun } }: OverviewHeroInput, devices: HeroDevices, needsOwner: boolean,
+  { dryRun }: OverviewHeroInput, devices: PlanDeviceGroups, needsOwner: boolean,
 ): HeroDetail[] => [
   ...row(heldLabel(dryRun, needsOwner), names(devices.held)),
   ...row('Power-limit control off', names(devices.controlOff)),
@@ -54,9 +56,9 @@ const splitRows = ({ meta, devices }: OverviewHeroInput): HeroDetail[] => {
 };
 
 /** The limits the gauge is not drawn against. */
-const limitRows = (meta: MeasuredPlanMetaSnapshot, gauge: HeroGauge): HeroDetail[] => {
+const limitRows = (meta: MeasuredPlanMetaSnapshot, gauge: LimitGauge): HeroDetail[] => {
   const ceiling = meta.gridImportCeiling;
-  const shows = (kind: HeroGauge['kind']): boolean => gauge.kind === kind && gauge.limit !== null;
+  const shows = (kind: LimitGauge['kind']): boolean => gauge.kind === kind && gauge.limit !== null;
   return [
     ...row('Reduces near', meta.softLimitKw === null || shows('power_threshold') ? null : kw(meta.softLimitKw)),
     // Part of today's budget threshold is room for devices allowed beyond the budget.
@@ -68,7 +70,7 @@ const limitRows = (meta: MeasuredPlanMetaSnapshot, gauge: HeroGauge): HeroDetail
 };
 
 /** The house's power, and the energy so far, when the gauge shows something else. */
-const gaugeComplement = (meta: MeasuredPlanMetaSnapshot, { kind, decimals }: HeroGauge): HeroDetail[] => {
+const gaugeComplement = (meta: MeasuredPlanMetaSnapshot, { kind, decimals }: LimitGauge): HeroDetail[] => {
   if (kind === 'power_threshold' || kind === 'power_ceiling') return [];
   const power = meta.totalKw < 0 ? `${kw(-meta.totalKw)} exported` : kw(meta.totalKw);
   return [
@@ -84,7 +86,7 @@ const targetRows = ({ meta, context }: OverviewHeroInput): HeroDetail[] => [
 ];
 
 export const buildHeroDetails = (
-  input: OverviewHeroInput, devices: HeroDevices, situation: HeroSituation,
+  input: OverviewHeroInput, devices: PlanDeviceGroups, situation: PowerSituation,
 ): HeroDetail[] => {
   const { meta } = input;
   const { needsOwner, support, gauge } = situation;
