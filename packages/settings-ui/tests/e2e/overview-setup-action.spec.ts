@@ -25,7 +25,7 @@ const openOverview = async (page: Page, scenario: Scenario) => {
           priceConfigured: false, surplusWilling: true, surplusDelta: 0 } } : {},
         plan_snapshot: {
           meta: {
-            totalKw: 1, powerIsMeasured: true, controlledKw: 0, uncontrolledKw: 1, lastPowerUpdateMs: Date.now(),
+            totalKw: 1, powerIsMeasured: true, controlledKw: 0, lastPowerUpdateMs: Date.now(),
             softLimitKw: null, capacitySoftLimitKw: null, softLimitSource: null, budgetPaceKw: null,
             projectedExemptKw: null, gridImportCeiling: { kind: 'off' }, gridImportTargetKw: null,
             hardCapLimitKw: 10, hardCapSource: 'configured', configuredHardCapLimitKw: 10,
@@ -34,7 +34,7 @@ const openOverview = async (page: Page, scenario: Scenario) => {
           },
           devices: [{ id: charger.id, name: charger.name, isEvCharger: true,
             status: { cardKind: 'stepped', kind: 'idle', label: 'Idle', tone: 'idle', powerText: null,
-              powerVariant: 'live', factText: null, limited: false, wouldLimit: false, canEaseOff: false,
+              powerVariant: 'live', factText: null, limited: false, wouldLimit: false,
               controlOffDrawing: false, holdCause: null, reason: null, rail: null, reading: null } }],
         },
         ui_devices_has_managed_solar: vehicle, ui_devices_surplus_pool_reachable: vehicle,

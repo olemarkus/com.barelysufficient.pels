@@ -558,7 +558,7 @@ function buildUnavailableAdapterStatus(device: DeviceStatusInput): DeviceStatus 
     powerText: null, powerVariant: 'live',
     factText: status.factText === null ? null : [status.factText, battery].filter(Boolean).join(' · '), reading,
     reason: status.reasonText === null ? null : { text: status.reasonText },
-    rail: null, limited: false, wouldLimit: false, canEaseOff: false,
+    rail: null, limited: false, wouldLimit: false,
     controlOffDrawing: false, holdCause: null,
   };
 }
@@ -580,7 +580,7 @@ function observedOnlyStatus(device: DeviceStatusInput): DeviceStatus {
     factText: resolveFactText(device, kind, false), reading: resolveReading(device),
     powerText: draw === undefined ? null : `${draw.toFixed(1)} kW`, powerVariant: 'live',
     reason: device.execution.available ? null : { text: HOMEY_UNAVAILABLE_REASON_TEXT },
-    rail: null, limited: false, wouldLimit: false, canEaseOff: false,
+    rail: null, limited: false, wouldLimit: false,
     controlOffDrawing: (draw ?? 0) > 0, holdCause: null,
     ...(device.lastResort ? { lastResort: true as const } : {}),
   };
@@ -604,7 +604,6 @@ export function buildDeviceStatus(source: DeviceStatusInput, dryRun: boolean, no
   const label = [stateLabel, physicalFact].filter(Boolean).join(' · ');
   const cardKind = resolveCardKind(device);
   const presented = withPresentedTarget(device);
-  const draw = device.currentDrawKw;
   const previousPower = resolvePowerBeforeSwitchOff(device, kind, dryRun);
   const powerPredatesSwitchOff = previousPower !== undefined;
   const reason = buildReason(device, dryRun, nowMs, powerPredatesSwitchOff, baseKind, intentKind);
@@ -616,7 +615,6 @@ export function buildDeviceStatus(source: DeviceStatusInput, dryRun: boolean, no
     ...optionalTargetDetail(resolveTargetDetail(presented, dryRun)),
     reason: withManualTemperatureHoldReason(device, reason, dryRun),
     rail: resolveRail(device), limited, wouldLimit: dryRun && limited,
-    canEaseOff: device.controllable && (kind === 'active' || (limited && !powerPredatesSwitchOff && (draw ?? 0) > 0)),
     controlOffDrawing: isControlOffDrawing(device),
     holdCause: resolveHoldCause(device),
     ...resolveCardMarks(device, cardKind),

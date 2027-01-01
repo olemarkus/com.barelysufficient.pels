@@ -1,20 +1,8 @@
 import { resolveHourlyUsageSplit } from '../../lib/power/energyAccounting';
-import {
-  getHourUsageSplit,
-  resolveDailySoftLimitBucket,
-} from '../../lib/plan/planDailyBudgetWindow';
+import { resolveDailySoftLimitBucket } from '../../lib/plan/planDailyBudgetWindow';
 import type { DailyBudgetUiPayload } from '../../packages/contracts/src/dailyBudgetTypes';
 
-describe('plan daily budget current-hour usage split', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-04-29T10:35:00.000Z'));
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
+describe('resolveHourlyUsageSplit', () => {
   it('uses both gross split buckets directly when present (managed+background reflect actual consumption)', () => {
     const result = resolveHourlyUsageSplit(1.8, 0.6, 0.15);
 
@@ -47,26 +35,6 @@ describe('plan daily budget current-hour usage split', () => {
     expect(resolveHourlyUsageSplit(undefined, undefined, 0.15)).toEqual({
       controlledKWh: undefined,
       uncontrolledKWh: 0.15,
-    });
-  });
-
-  it('reads the requested UTC hour from the power tracker', () => {
-    const currentHourKey = '2026-04-29T10:00:00.000Z';
-
-    expect(getHourUsageSplit({
-      buckets: {
-        [currentHourKey]: 2.4,
-      },
-      controlledBuckets: {
-        [currentHourKey]: 1.1,
-      },
-      uncontrolledBuckets: {
-        [currentHourKey]: 0.2,
-      },
-    }, currentHourKey)).toEqual({
-      totalKWh: 2.4,
-      controlledKWh: 1.1,
-      uncontrolledKWh: 0.2,
     });
   });
 });

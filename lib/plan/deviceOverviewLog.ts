@@ -139,13 +139,12 @@ export function buildOverviewSignatureForDevice(
   reason: string | null,
   decision: Pick<OverviewDecisionFacts, 'steppedStepUpHold'>,
 ): string {
-  const { kind, label, tone, canEaseOff, reason: _reason, holdCause: _holdCause, ...status } = device.status;
+  const { kind, label, tone, reason: _reason, holdCause: _holdCause, ...status } = device.status;
   const leftOn = kind === 'active' || kind === 'idle' || decision.steppedStepUpHold;
   return JSON.stringify({
     ...status,
     kind: leftOn ? 'left_on' : kind,
-    // For a device left on, the ease-off control follows whether it is running.
-    ...(leftOn ? {} : { label, tone, canEaseOff }),
+    ...(leftOn ? {} : { label, tone }),
     // The wait to step up reads as the device would without it: not limited.
     ...(decision.steppedStepUpHold ? { limited: false, wouldLimit: false } : {}),
     powerText: toNullableSentenceShape(status.powerText),

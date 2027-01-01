@@ -296,7 +296,6 @@ export function buildHomeBatteryStatus(
     rail: null,
     limited: false,
     wouldLimit: false,
-    canEaseOff: false,
     controlOffDrawing: false,
     holdCause: null,
   };

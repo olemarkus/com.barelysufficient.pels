@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe('Redesign plan UI', () => {
-  
+
   const setupPlanDom = () => {
     document.body.innerHTML = `
       <section id="overview-panel">
@@ -25,7 +25,7 @@ describe('Redesign plan UI', () => {
       </section>
     `;
   };
-  
+
   const admitMainHomeMembership = async () => {
     const homey = installHomeyMock();
     const { setHomeyClient } = await import('../src/ui/homey.ts');
@@ -33,7 +33,7 @@ describe('Redesign plan UI', () => {
     const { refreshHomeScope } = await import('../src/ui/homeScope.ts');
     await refreshHomeScope();
   };
-  
+
   const normalizePlanSnapshot = (plan: unknown): unknown => {
     if (!plan || typeof plan !== 'object') return plan;
     const snapshot = plan as { devices?: Array<Record<string, unknown>>; generatedAtMs?: number };
@@ -66,29 +66,29 @@ describe('Redesign plan UI', () => {
     const { renderPlan } = await import('../src/ui/plan.ts');
     renderPlan(normalized as Parameters<typeof renderPlan>[0]);
   };
-  
+
   const getFirstPlanCard = (): HTMLElement | null => (
     document.querySelector('[data-device-id]') as HTMLElement | null
   );
-  
+
   const getReasonText = (deviceId: string): string | undefined => (
     (document.querySelector(`[data-device-id="${deviceId}"] .plan-card__reason`) as HTMLElement | null)
       ?.textContent
       ?.trim()
   );
-  
+
   const getMetricText = (deviceId: string): string | undefined => (
     (document.querySelector(`[data-device-id="${deviceId}"] .plan-card__state-power`) as HTMLElement | null)
       ?.textContent
       ?.trim()
   );
-  
+
   afterEach(() => {
     vi.clearAllTimers();
     vi.useRealTimers();
     delete (document as unknown as { hidden?: boolean }).hidden;
   });
-  
+
   describe('Overview plan UI', () => {
     const heroText = (selector: string): string | undefined => (
       document.querySelector(`.plan-hero ${selector}`)?.textContent?.trim()
@@ -99,7 +99,7 @@ describe('Redesign plan UI', () => {
     it('renders the hero and priority-sorted cards', async () => {
       await renderPlanSnapshot({
         meta: buildPlanMeta({
-          totalKw: 5.2, softLimitKw: 11, hardCapLimitKw: 14, controlledKw: 3.1, uncontrolledKw: 2.1,
+          totalKw: 5.2, softLimitKw: 11, hardCapLimitKw: 14, controlledKw: 3.1,
           usedKWh: 4.2, hourBudgetKWh: 11, softLimitSource: 'daily', capacityPeriodProjection: projectedPeriod(4.9),
         }),
         devices: [
@@ -128,7 +128,7 @@ describe('Redesign plan UI', () => {
           // 1 kWh + 6 kW × 5 min = 1.5 kWh, past the 1.25 kWh quarter cap.
           capacityPeriodProjection: projectedPeriod(1.5, true),
           reliefExhausted: true,
-          capacityPeriodMinutes: 15, totalKw: 6, hardCapLimitKw: 5, usedKWh: 1, hourBudgetKWh: 1.2, minutesRemaining: 5,
+          capacityPeriodMinutes: 15, totalKw: 6, hardCapLimitKw: 5, usedKWh: 1, hourBudgetKWh: 1.2,
         }),
         devices: [{ id: 'dev-1', name: 'Heater', priority: 1, currentState: 'off', plannedState: 'shed' }],
       });
@@ -144,8 +144,8 @@ describe('Redesign plan UI', () => {
     it('withholds the trajectory while the quarter has partial coverage', async () => {
       await renderPlanSnapshot({
         meta: buildPlanMeta({
-          capacityPeriodProjection: { kind: 'none' }, capacityPeriodMinutes: 15, capacityPeriodCoverageComplete: false,
-          totalKw: 6, hardCapLimitKw: 5, usedKWh: 1, hourBudgetKWh: 1.2, minutesRemaining: 5,
+          capacityPeriodProjection: { kind: 'none' }, capacityPeriodMinutes: 15,
+          totalKw: 6, hardCapLimitKw: 5, usedKWh: 1, hourBudgetKWh: 1.2,
         }),
         devices: [{ id: 'dev-1', name: 'Heater', priority: 1, currentState: 'on', plannedState: 'keep' }],
       });
@@ -239,7 +239,7 @@ describe('Redesign plan UI', () => {
           },
         ],
       });
-  
+
       const card = getFirstPlanCard();
       expect(
         card?.querySelectorAll(':scope > *:not(md-ripple)'),
@@ -279,7 +279,7 @@ describe('Redesign plan UI', () => {
       expect(card?.querySelector('.plan-card__state-power')).toBeNull();
       expect(card?.textContent ?? '').not.toContain('kW');
     });
-  
+
     it('prefers structured state presentation from the snapshot payload', async () => {
       await renderPlanSnapshot({
         meta: buildPlanMeta({ totalKw: 0, softLimitKw: 5}),
@@ -294,11 +294,11 @@ describe('Redesign plan UI', () => {
           },
         ],
       });
-  
+
       const chip = document.querySelector('[data-device-id="dev-held"] .plan-state-chip-wrap .plan-chip') as HTMLElement | null;
       expect(chip).toBeNull();
     });
-  
+
     it('surfaces starvation badges and the held-back reason line', async () => {
       await renderPlanSnapshot({
         meta: buildPlanMeta({ totalKw: 4.2, softLimitKw: 5}),
@@ -315,14 +315,14 @@ describe('Redesign plan UI', () => {
           },
         ],
       });
-  
+
       const badgeTexts = Array.from(document.querySelectorAll('[data-device-id="dev-starved"] .plan-chip'))
         .map((el) => el.textContent?.trim());
       expect(badgeTexts).toContain('Held back');
       expect(getReasonText('dev-starved')).toBe('Waiting for available power');
       // Starvation summary is shown on device card, not in hero
     });
-  
+
     it('updates countdown-based reasons during live ticks', async () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2026-04-20T12:00:00Z'));
@@ -342,7 +342,7 @@ describe('Redesign plan UI', () => {
           },
         ],
       });
-  
+
       const timer = document.querySelector(
         '[data-device-id="dev-cooldown"] .plan-state-chip__timer',
       ) as (HTMLElement & { value?: number }) | null;
@@ -428,7 +428,7 @@ describe('Redesign plan UI', () => {
       expect(timer === null || timer.hidden).toBe(true);
       // Cooldown summary lives on device card, not as a hero chip
     });
-  
+
     it('dims idle devices and marks missing devices unavailable via state kind', async () => {
       await renderPlanSnapshot({
         meta: buildPlanMeta({ totalKw: 0, softLimitKw: 5}),
@@ -437,11 +437,11 @@ describe('Redesign plan UI', () => {
           { id: 'missing', name: 'Missing device', currentState: 'unknown', plannedState: 'keep', stateKind: 'unavailable' },
         ],
       });
-  
+
       expect(document.querySelector('[data-device-id="idle"]')?.className).toContain('plan-card--dim');
       expect(document.querySelector('[data-device-id="missing"]')?.getAttribute('data-state-kind')).toBe('unavailable');
     });
-  
+
     it('offers power setup documentation without activating the device card', async () => {
       const onOpenDetail = vi.fn();
       document.addEventListener('open-device-detail', onOpenDetail);
@@ -480,22 +480,22 @@ describe('Redesign plan UI', () => {
       document.addEventListener('open-device-detail', ((event: Event) => {
         detailEvents.push((event as CustomEvent<{ deviceId: string }>).detail.deviceId);
       }) as EventListener);
-  
+
       await renderPlanSnapshot({
         meta: buildPlanMeta({ totalKw: 0, softLimitKw: 5}),
         devices: [{ id: 'dev-open', name: 'Overview Device', currentState: 'on', plannedState: 'keep' }],
       });
-  
+
       const row = document.querySelector('[data-device-id="dev-open"]') as HTMLElement;
       row.click();
       row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       row.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
       row.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }));
-  
+
       expect(detailEvents).toEqual(['dev-open', 'dev-open', 'dev-open']);
       expect(row.getAttribute('aria-label')).toBe('Open device details for Overview Device');
     });
-  
+
     it('keeps unavailable managed devices visible when a present plan has no device decisions', async () => {
       vi.resetModules();
       setupPlanDom();

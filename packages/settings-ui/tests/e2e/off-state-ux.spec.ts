@@ -51,7 +51,7 @@ test('distinguishes an observed Off device from an on-but-idle device', async ({
         cardKind: 'temperature', powerText: '0.0 kW', factText: '18.7 °C · target 5 °C',
         reason: reason.code === 'external_off_hold'
           ? { text: 'Turned off elsewhere — turn it on to resume' } : null,
-        limited: false, wouldLimit: false, canEaseOff: false, holdCause: null, rail: null,
+        limited: false, wouldLimit: false, holdCause: null, rail: null,
       },
     });
     const externalReason = { code: 'external_off_hold' };
@@ -67,7 +67,7 @@ test('distinguishes an observed Off device from an on-but-idle device', async ({
           status: { ...device('dev_waterheater').status, kind: 'off', tone: 'neutral', label: 'Off',
             powerText: '0.0 kW', reason: { text: 'Turned off elsewhere — turn it on to resume' },
             rail: { labels: ['Off', 'Low', 'Max'], activeIndex: 0 },
-            limited: false, wouldLimit: false, canEaseOff: false, holdCause: null,
+            limited: false, wouldLimit: false, holdCause: null,
           },
           currentState: 'off',
           plannedState: 'inactive',
@@ -81,7 +81,7 @@ test('distinguishes an observed Off device from an on-but-idle device', async ({
           status: { ...device('dev_connected300').status, kind: 'off', tone: 'neutral', label: 'Off',
             powerText: '0.0 kW', reason: { text: 'Turned off elsewhere — turn it on to resume' },
             rail: { labels: ['Off', 'Low', 'Max'], activeIndex: 0 },
-            limited: false, wouldLimit: false, canEaseOff: false, holdCause: null,
+            limited: false, wouldLimit: false, holdCause: null,
           },
           currentState: 'off',
           plannedState: 'inactive',
@@ -93,7 +93,7 @@ test('distinguishes an observed Off device from an on-but-idle device', async ({
         {
           ...device('dev_poolpump'),
           status: { ...device('dev_poolpump').status, kind: 'unavailable', tone: 'warning',
-            label: 'Unavailable', reason: null, limited: false, wouldLimit: false, canEaseOff: false },
+            label: 'Unavailable', reason: null, limited: false, wouldLimit: false },
           currentState: 'off',
           plannedState: 'inactive',
           stateKind: 'unavailable',

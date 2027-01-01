@@ -121,9 +121,9 @@ describe('planOverviewEmit — temperature facet at the log seam', () => {
     };
     const running = atTarget(0.8);
     const resting = atTarget(0);
-    // The producer really flips the card, ease-off control included.
-    expect(running.devices?.[0]?.status).toMatchObject({ kind: 'active', canEaseOff: true });
-    expect(resting.devices?.[0]?.status).toMatchObject({ kind: 'idle', canEaseOff: false });
+    // The producer really flips the card.
+    expect(running.devices?.[0]?.status).toMatchObject({ kind: 'active' });
+    expect(resting.devices?.[0]?.status).toMatchObject({ kind: 'idle' });
     for (const snapshot of [running, resting, running, resting]) {
       expect(transitions.capture(snapshot, recorder, describeKeep)).toBe(true);
     }

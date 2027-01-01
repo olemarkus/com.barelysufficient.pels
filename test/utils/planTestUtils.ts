@@ -1398,9 +1398,10 @@ export const buildSettingsUiPlanMeta = (
     ...base,
     powerIsMeasured: true,
     controlledKw: 2,
-    uncontrolledKw: 3,
-    // The planner resolves it from the same figures (`capacityPeriodProjection.ts`).
-    capacityPeriodProjection: resolveCapacityPeriodProjection(base),
+    // The planner resolves it from the same figures, half an hour into the period.
+    capacityPeriodProjection: resolveCapacityPeriodProjection({
+      ...base, minutesRemaining: 30, capacityPeriodCoverageComplete: true,
+    }),
     ...overrides,
   };
 };
@@ -1420,10 +1421,8 @@ const buildSettingsUiPlanMetaBase = (
   hardCapSource: 'configured',
   configuredHardCapLimitKw: 10,
   capacityPeriodMinutes: 60,
-  capacityPeriodCoverageComplete: true,
   usedKWh: 1,
   hourBudgetKWh: 6,
-  minutesRemaining: 30,
   lastPowerUpdateMs: Date.UTC(2026, 3, 18, 10, 0, 0),
   ...overrides,
 });

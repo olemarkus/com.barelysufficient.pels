@@ -62,7 +62,6 @@ export type DeviceStatus = {
   rail: { labels: string[]; activeIndex: number | null } | null;
   limited: boolean;
   wouldLimit: boolean;
-  canEaseOff: boolean;
   controlOffDrawing: boolean;
   /** An override is in force on the device: the card shows the Override chip. */
   override?: true;

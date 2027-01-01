@@ -131,8 +131,6 @@ export const normalizePlanMeta = (meta: DevicePlan['meta']): DevicePlan['meta'] 
     budgetKWh: roundTo(meta.budgetKWh, PLAN_META_KWH_STEP),
     capacityLimitKw: roundTo(meta.capacityLimitKw, PLAN_META_KW_STEP),
     minutesRemaining: normalizeMinutesRemaining(meta.minutesRemaining),
-    hourControlledKWh: roundTo(meta.hourControlledKWh, PLAN_META_KWH_STEP),
-    hourUncontrolledKWh: roundTo(meta.hourUncontrolledKWh, PLAN_META_KWH_STEP),
     dailyBudgetRemainingKWh: roundTo(meta.dailyBudgetRemainingKWh, PLAN_META_KWH_STEP),
     dailyBudgetHourKWh: roundTo(meta.dailyBudgetHourKWh, PLAN_META_KWH_STEP),
     ...(meta.withControlOn === undefined ? {} : {

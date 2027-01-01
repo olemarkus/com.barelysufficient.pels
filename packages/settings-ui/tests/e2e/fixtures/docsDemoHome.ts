@@ -82,7 +82,7 @@ export const seedDocsDemoHome = async (page: Page, battery: DemoBattery): Promis
   const status = (fields: Record<string, unknown>) => ({
     cardKind: 'binary', kind: 'active', tone: 'active', label: 'Running', powerText: null,
     powerVariant: 'live', factText: null, reading: null, reason: null, rail: null, limited: false,
-    wouldLimit: false, canEaseOff: true, controlOffDrawing: false, holdCause: null, ...fields,
+    wouldLimit: false, controlOffDrawing: false, holdCause: null, ...fields,
   });
   const planDevices = [
     {
@@ -94,7 +94,6 @@ export const seedDocsDemoHome = async (page: Page, battery: DemoBattery): Promis
         factText: `${battery.percent} % charged`,
         reading: { kind: 'battery', percent: battery.percent },
         reason: { text: battery.reason },
-        canEaseOff: false,
       }),
       homeBattery: {
         activity: 'supplying',
@@ -166,7 +165,7 @@ export const seedDocsDemoHome = async (page: Page, battery: DemoBattery): Promis
             configuredHardCapLimitKw: 5, budgetPaceKw: null, projectedExemptKw: null,
             softLimitSource: 'capacity', capacityPeriodMinutes: 60, capacityPeriodCoverageComplete: true,
             powerIsMeasured: true, usedKWh: 2.24, hourBudgetKWh: 4.7, minutesRemaining: 32,
-            controlledKw: 2.9, uncontrolledKw: 1.4, hourControlledKWh: 1.4, hourUncontrolledKWh: 0.84,
+            controlledKw: 2.9,
           },
           devices,
         },

@@ -87,17 +87,14 @@ describe('parsePlanSnapshot meta guard', () => {
     hardCapSource: 'configured',
     configuredHardCapLimitKw: 12,
     capacityPeriodMinutes: 60,
-    capacityPeriodCoverageComplete: true,
     usedKWh: 1.2,
     hourBudgetKWh: 9.5,
-    minutesRemaining: 30,
     lastPowerUpdateMs: 1_700_000_000_000,
   };
   const validMeta = {
     ...baseMeta,
     powerIsMeasured: true,
     controlledKw: 2,
-    uncontrolledKw: 2.2,
   };
 
   it('accepts genuine absence of both control axes and a grid-only snapshot', () => {
@@ -155,7 +152,7 @@ describe('parsePlanSnapshot meta guard', () => {
     };
     expect(parsePlanSnapshot(paceNull)).toBe(paceNull);
     expect(parsePlanSnapshot({
-      meta: { ...validMeta, totalKw: null, uncontrolledKw: null },
+      meta: { ...validMeta, totalKw: null },
       devices: [],
     })).toBeNull();
   });
@@ -165,14 +162,13 @@ describe('parsePlanSnapshot meta guard', () => {
     ['a null where null is not a value', { softLimitKw: null }],
     ['NaN', { controlledKw: Number.NaN }],
     ['Infinity', { usedKWh: Number.POSITIVE_INFINITY }],
-    ['a non-number', { minutesRemaining: '30' }],
+    ['a non-number', { hourBudgetKWh: '6' }],
     ['a non-member softLimitSource', { softLimitSource: 'both' }],
     ['a missing hardCapSource', { hardCapSource: undefined }],
     ['a missing configured hard cap', { configuredHardCapLimitKw: undefined }],
     ['a non-member hardCapSource', { hardCapSource: 'meter' }],
     ['a missing capacity period', { capacityPeriodMinutes: undefined }],
     ['an unsupported capacity period', { capacityPeriodMinutes: 30 }],
-    ['a missing capacity-period coverage verdict', { capacityPeriodCoverageComplete: undefined }],
   ])('rejects the whole payload for %s', (_label, patch) => {
     // Rejecting rather than repairing: there is no useful hero to draw from a
     // partial meta, and the hero reads these numbers without hedging — before
@@ -181,8 +177,8 @@ describe('parsePlanSnapshot meta guard', () => {
   });
 
   it.each([
-    ['a reading but no background split', { totalKw: 4.2, uncontrolledKw: null }],
-    ['a background split but no reading', { totalKw: null, uncontrolledKw: 2.2 }],
+    ['a reading but no managed draw', { totalKw: 4.2, controlledKw: null }],
+    ['a managed draw but no reading', { totalKw: null, controlledKw: 2 }],
   ])('rejects %s — the meter pair is one fact', (_label, patch) => {
     // Accepting a mismatched pair is worse than a wrong number: the hero needs
     // both to build its input, so it would fall to the loading skeleton while
@@ -193,8 +189,7 @@ describe('parsePlanSnapshot meta guard', () => {
   it('accepts the unmeasured variant with no derived figures, and requires them on the measured one', () => {
     // The wire meta is a union on `powerIsMeasured`. Unmeasured carries the
     // bare signal and what the silent-meter pass did — the hero draws nothing
-    // from it, so there is no headroom or managed/background split to require.
-    // Measured requires all three.
+    // from it, so there is no managed draw to require.
     for (const silentMeterDirective of ['shed', 'hold']) {
       const unmeasured = {
         meta: { ...baseMeta, powerIsMeasured: false, silentMeterDirective }, devices: [], rescuableDeviceIds: [],
@@ -203,7 +198,7 @@ describe('parsePlanSnapshot meta guard', () => {
     }
     expect(parsePlanSnapshot({ meta: { ...baseMeta, powerIsMeasured: false }, devices: [] })).toBeNull();
     expect(parsePlanSnapshot({ meta: { ...baseMeta, powerIsMeasured: true }, devices: [] })).toBeNull();
-    expect(parsePlanSnapshot({ meta: { ...validMeta, uncontrolledKw: undefined }, devices: [] })).toBeNull();
+    expect(parsePlanSnapshot({ meta: { ...validMeta, controlledKw: undefined }, devices: [] })).toBeNull();
   });
 
   it('rejects a meta that does not say whether it was measured', () => {

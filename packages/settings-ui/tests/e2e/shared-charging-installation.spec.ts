@@ -36,7 +36,7 @@ test.beforeEach(async ({ page }) => {
             softLimitKw: 12, capacitySoftLimitKw: 12, budgetPaceKw: null, projectedExemptKw: null,
             softLimitSource: 'capacity', capacityPeriodMinutes: 60, capacityPeriodCoverageComplete: true,
             powerIsMeasured: true, hardCapLimitKw: 13, hardCapSource: 'configured', configuredHardCapLimitKw: 13,
-            controlledKw: 10.4, uncontrolledKw: 0.6, usedKWh: 5, hourBudgetKWh: 13, minutesRemaining: 30,
+            controlledKw: 10.4, usedKWh: 5, hourBudgetKWh: 13, minutesRemaining: 30,
           },
           devices: chargers.map(({ id, name, measuredPowerKw, role }) => {
             const main = role === 'main';
@@ -47,7 +47,7 @@ test.beforeEach(async ({ page }) => {
               powerVariant: 'live', factText: main ? 'Charging' : 'Waiting for current',
               reason: { text: main ? 'Sets the available current for this installation.'
                 : `Its current is set through ${mainName}. The chargers share the available current between the cars that are charging.` },
-              reading: null, rail: null, limited: false, wouldLimit: false, canEaseOff: false,
+              reading: null, rail: null, limited: false, wouldLimit: false,
               controlOffDrawing: false, holdCause: null,
             } };
           }),

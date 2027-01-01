@@ -2265,7 +2265,6 @@
     rail: null,
     limited: false,
     wouldLimit: false,
-    canEaseOff: true,
     controlOffDrawing: false,
     holdCause: null,
     ...fields
@@ -2393,8 +2392,7 @@
           factText: "54.0 \xB0C \xB7 target 65 \xB0C",
           reading: { kind: "temperature", currentC: 54, targetC: 65 },
           reason: { text: "Waiting to resume \u2014 0.8 kW more needed" },
-          limited: true,
-          canEaseOff: false
+          limited: true
         })
       },
       task: { kind: "none" },
@@ -2430,7 +2428,7 @@
         id: "ev",
         name: "Garage charger",
         carName: null,
-        status: status({ kind: "idle", tone: "idle", label: "Idle", factText: "Unplugged", canEaseOff: false })
+        status: status({ kind: "idle", tone: "idle", label: "Idle", factText: "Unplugged" })
       },
       task: { kind: "none" },
       override: null,

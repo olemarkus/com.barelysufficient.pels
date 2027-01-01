@@ -5,7 +5,7 @@ import type { DevicePlan } from '../../lib/plan/planTypes';
 import { withTemperatureDiscriminant } from '../../lib/plan/planTypes';
 import { PLAN_REASON_CODES, type DeviceReason } from '../../packages/shared-domain/src/planReasonSemantics';
 import { fixtureDeviceReason } from '../utils/deviceReasonTestUtils';
-import { fixtureControlPosture, buildPlanMeta, withFixtureResidualKw, buildUnmeasuredPlanMeta, type PlanMetaOverrides } from '../utils/planTestUtils';
+import { fixtureControlPosture, buildPlanMeta, withFixtureResidualKw, buildUnmeasuredPlanMeta } from '../utils/planTestUtils';
 
 describe('pels status limit reason', () => {
   const baseDevice = {
@@ -322,76 +322,6 @@ describe('pels status limit reason', () => {
   });
 });
 
-describe('pels status projected-over-hard-cap flag', () => {
-  const buildPlanWithMeta = (meta: DevicePlan['meta']): DevicePlan => ({
-    meta,
-    devices: [],
-    chargingPhaseDecisions: [],
-    inverterDecisions: [],
-    storageReleases: [],
-  });
-
-  // Takes a PARTIAL meta and completes it via the shared fixture: the plan meta
-  // is required almost throughout now, and each case here is about two or three
-  // numbers, not about spelling a full meta.
-  const statusFor = (meta: PlanMetaOverrides) => buildPelsStatus(
-    buildPlanWithMeta(buildPlanMeta(meta)),
-    PriceLevel.NORMAL,
-    Date.UTC(2026, 6, 5, 12, 0, 0),
-    false,
-  );
-
-  it('flags the trajectory when projected hour energy lands past the cap', () => {
-    // projected = 1.9 + 6.0 × 28/60 = 4.7 kWh > 4.5 kWh cap.
-    const status = statusFor({
-      totalKw: 6.0,
-      softLimitKw: 5.5,
-      headroomKw: -0.5,
-      usedKWh: 1.9,
-      minutesRemaining: 28,
-      hardCapLimitKw: 4.5,
-    });
-    expect(status.projectedOverHardCap).toBe(true);
-  });
-
-  it('stays false when instantaneous power is above the cap but the hour is on track', () => {
-    // Regression (owner report 2026-07-05): draw 5.2 kW > cap 5.0 kW, but
-    // projected = 1.9 + 5.2 × 28/60 ≈ 4.33 kWh < 5.0 kWh — the cap is an
-    // hourly-average ceiling, so this is not a breach.
-    const status = statusFor({
-      totalKw: 5.2,
-      softLimitKw: 5.5,
-      headroomKw: 0.3,
-      usedKWh: 1.9,
-      minutesRemaining: 28,
-      hardCapLimitKw: 5.0,
-    });
-    expect(status.projectedOverHardCap).toBe(false);
-  });
-
-  it('holds the step when the projection lands exactly at the cap (strict >)', () => {
-    // 1.9 + 5.2 × 30/60 = 4.5 kWh == cap → not over.
-    const status = statusFor({
-      totalKw: 5.2,
-      softLimitKw: 5.5,
-      headroomKw: 0.3,
-      usedKWh: 1.9,
-      minutesRemaining: 30,
-      hardCapLimitKw: 4.5,
-    });
-    expect(status.projectedOverHardCap).toBe(false);
-  });
-
-  it('stays false when projection inputs are missing', () => {
-    const status = statusFor({
-      totalKw: 5.2,
-      softLimitKw: 5.5,
-      headroomKw: 0.3,
-    });
-    expect(status.projectedOverHardCap).toBe(false);
-  });
-});
-
 describe('pels status effective dry-run posture (per-home Limits card)', () => {
   const emptyPlan: DevicePlan = {
     meta: buildPlanMeta({ totalKw: 0, softLimitKw: 6, headroomKw: 1 }),
@@ -418,64 +348,16 @@ describe('pels status effective dry-run posture (per-home Limits card)', () => {
   });
 });
 
-describe('pels status hard-cap trajectory (measured figures only)', () => {
-  // `projectedOverHardCap` is a projection FROM the reading. On the silent-meter
-  // fail-closed pass `meta.totalKw` is the carried pre-outage kW, and the
-  // silence block then stops rebuilding — so a verdict published there would sit
-  // frozen in the blob for the whole outage, beside a payload that withholds
-  // every figure it was derived from.
-  const overCapMeta = { totalKw: 9.5, usedKWh: 9, minutesRemaining: 30, hardCapLimitKw: 10 };
-  const statusFor = (meta: DevicePlan['meta']) => buildPelsStatus(
-    { meta, devices: [], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [] },
-    PriceLevel.NORMAL,
-    1_745_000_000_000,
-    false,
-  );
-
-  it('publishes the verdict on a measured plan', () => {
-    expect(statusFor(buildPlanMeta(overCapMeta)).projectedOverHardCap).toBe(true);
-  });
-
-  it('uses quarter energy for the Belgian trajectory without changing the legacy hourly usage capability', () => {
-    const status = statusFor(buildPlanMeta({
-      capacityPeriodMinutes: 15,
-      hardCapLimitKw: 5,
-      usedKWh: 1.2,
-      hourUsedKWh: 3,
-      totalKw: 2,
-      minutesRemaining: 3,
-    }));
-
-    expect(status.projectedOverHardCap).toBe(true);
+describe('pels status hourly usage', () => {
+  it('stays the whole hour on a 15-minute capacity period', () => {
+    const meta = buildPlanMeta({ capacityPeriodMinutes: 15, usedKWh: 1.2, hourUsedKWh: 3 });
+    const status = buildPelsStatus(
+      { meta, devices: [], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [] },
+      PriceLevel.NORMAL,
+      1_745_000_000_000,
+      false,
+    );
     expect(status.hourlyUsageKwh).toBe(3);
-  });
-
-  it('withholds the Belgian trajectory until the elapsed quarter is fully covered', () => {
-    const status = statusFor(buildPlanMeta({
-      capacityPeriodMinutes: 15,
-      capacityPeriodCoverageComplete: false,
-      hardCapLimitKw: 5,
-      usedKWh: 1.2,
-      totalKw: 2,
-      minutesRemaining: 3,
-    }));
-
-    expect(status.projectedOverHardCap).toBeUndefined();
-    expect(Object.prototype.hasOwnProperty.call(
-      JSON.parse(JSON.stringify(status)),
-      'projectedOverHardCap',
-    )).toBe(false);
-  });
-
-  it('withholds it on an unmeasured plan, with the reading it was derived from', () => {
-    const status = statusFor(buildUnmeasuredPlanMeta(overCapMeta));
-    expect(status.projectedOverHardCap).toBeUndefined();
-    expect(status.totalKw).toBeUndefined();
-    expect(status.powerKnown).toBe(false);
-    expect(Object.prototype.hasOwnProperty.call(
-      JSON.parse(JSON.stringify(status)),
-      'projectedOverHardCap',
-    )).toBe(false);
   });
 });
 

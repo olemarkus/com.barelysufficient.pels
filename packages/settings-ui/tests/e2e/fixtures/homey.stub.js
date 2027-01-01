@@ -1,6 +1,6 @@
 (() => {
   // Complete backend presentations for the declared fixture cases.
-  const FIXTURE_STATUS_BASE = {"cardKind":"binary","kind":"active","tone":"active","label":"Running","powerText":null,"powerVariant":"expected","factText":null,"reading":null,"reason":null,"rail":null,"limited":false,"wouldLimit":false,"canEaseOff":true,"controlOffDrawing":false,"holdCause":null};
+  const FIXTURE_STATUS_BASE = {"cardKind":"binary","kind":"active","tone":"active","label":"Running","powerText":null,"powerVariant":"expected","factText":null,"reading":null,"reason":null,"rail":null,"limited":false,"wouldLimit":false,"controlOffDrawing":false,"holdCause":null};
   const listeners = Object.create(null);
   const initialOverrides = (
     window.__PELS_HOMEY_STUB__ && typeof window.__PELS_HOMEY_STUB__ === 'object'
@@ -214,9 +214,6 @@
         // renders "Managed 0.0 kW" above a visibly running managed device on
         // every default-fixture screenshot (pels-ux-fit, PR #1970).
         controlledKw: 1.2,
-        uncontrolledKw: 0.3,
-        hourControlledKWh: 0.0,
-        hourUncontrolledKWh: 0.11,
       },
       devices: [
         {
@@ -267,7 +264,7 @@
           shedAction: 'turn_off',
         },
         {
-          fixtureStatus: { live: { ...FIXTURE_STATUS_BASE, "kind":"held","tone":"held","label":"Limited · Off","powerText":"≈ 1.0 kW when active","reason":{"text":"Waiting for solar surplus"},"limited":true,"holdCause":"solar_surplus","canEaseOff":false }, simulation: { ...FIXTURE_STATUS_BASE, "kind":"off","tone":"idle","label":"Off","powerText":"≈ 1.0 kW when active","reason":{"text":"Waiting for solar surplus"},"limited":true,"holdCause":"solar_surplus","wouldLimit":true,"canEaseOff":false } },
+          fixtureStatus: { live: { ...FIXTURE_STATUS_BASE, "kind":"held","tone":"held","label":"Limited · Off","powerText":"≈ 1.0 kW when active","reason":{"text":"Waiting for solar surplus"},"limited":true,"holdCause":"solar_surplus" }, simulation: { ...FIXTURE_STATUS_BASE, "kind":"off","tone":"idle","label":"Off","powerText":"≈ 1.0 kW when active","reason":{"text":"Waiting for solar surplus"},"limited":true,"holdCause":"solar_surplus","wouldLimit":true } },
           id: 'dev_poolpump',
           // Required on the plan snapshot: a binary load the owner sheds by turning off.
           name: 'Pool Pump',
@@ -307,7 +304,7 @@
           shedTemperature: 15,
         },
         {
-          fixtureStatus: { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"resuming","tone":"resuming","label":"Resuming","powerText":"0.0 kW","powerVariant":"live","factText":"19.1 °C · target 20 °C","reason":{"text":"Waiting to resume — 0.6 kW more needed"},"canEaseOff":false }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"off","tone":"idle","label":"Off","powerText":"0.0 kW","powerVariant":"live","factText":"19.1 °C · target 20 °C","reason":{"text":"Would be waiting to resume — 0.6 kW more needed (simulation)"},"canEaseOff":false } },
+          fixtureStatus: { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"resuming","tone":"resuming","label":"Resuming","powerText":"0.0 kW","powerVariant":"live","factText":"19.1 °C · target 20 °C","reason":{"text":"Waiting to resume — 0.6 kW more needed"} }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"off","tone":"idle","label":"Off","powerText":"0.0 kW","powerVariant":"live","factText":"19.1 °C · target 20 °C","reason":{"text":"Would be waiting to resume — 0.6 kW more needed (simulation)"} } },
           id: 'dev_hallway',
           name: 'Hallway Thermostat',
           currentState: 'off',
@@ -382,7 +379,7 @@
           },
         },
         {
-          fixtureStatus: { live: { ...FIXTURE_STATUS_BASE, "cardKind":"stepped","kind":"resuming","tone":"resuming","label":"Resuming","powerText":"0.0 kW","powerVariant":"live","factText":"51.1 °C · target 65 °C","reason":{"text":"Waiting to resume — 0.2 kW more needed"},"rail":{"labels":["Low","Medium","High"],"activeIndex":null},"canEaseOff":false }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"stepped","kind":"off","tone":"idle","label":"Off","powerText":"0.0 kW","powerVariant":"live","factText":"51.1 °C · target 65 °C","reason":{"text":"Would be waiting to resume — 0.2 kW more needed (simulation)"},"rail":{"labels":["Low","Medium","High"],"activeIndex":null},"canEaseOff":false } },
+          fixtureStatus: { live: { ...FIXTURE_STATUS_BASE, "cardKind":"stepped","kind":"resuming","tone":"resuming","label":"Resuming","powerText":"0.0 kW","powerVariant":"live","factText":"51.1 °C · target 65 °C","reason":{"text":"Waiting to resume — 0.2 kW more needed"},"rail":{"labels":["Low","Medium","High"],"activeIndex":null} }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"stepped","kind":"off","tone":"idle","label":"Off","powerText":"0.0 kW","powerVariant":"live","factText":"51.1 °C · target 65 °C","reason":{"text":"Would be waiting to resume — 0.2 kW more needed (simulation)"},"rail":{"labels":["Low","Medium","High"],"activeIndex":null} } },
           id: 'dev_connected300',
           name: 'Connected 300',
           currentState: 'off',
@@ -580,7 +577,7 @@
   // reason (the runtime boundary rejects prose reasons) and the priority the
   // capacity_priorities map actually assigns this device.
   const evPlanDevice = {
-                         fixtureStatus: { live: { ...FIXTURE_STATUS_BASE, "kind":"held","tone":"held","label":"Limited · Off","powerText":"≈ 7.2 kW when active","reason":{"text":"Waiting to resume — 5.8 kW more needed"},"limited":true,"canEaseOff":false }, simulation: { ...FIXTURE_STATUS_BASE, "kind":"off","tone":"idle","label":"Off","powerText":"≈ 7.2 kW when active","reason":{"text":"Would be waiting to resume — 5.8 kW more needed (simulation)"},"limited":true,"wouldLimit":true,"canEaseOff":false } },
+                         fixtureStatus: { live: { ...FIXTURE_STATUS_BASE, "kind":"held","tone":"held","label":"Limited · Off","powerText":"≈ 7.2 kW when active","reason":{"text":"Waiting to resume — 5.8 kW more needed"},"limited":true }, simulation: { ...FIXTURE_STATUS_BASE, "kind":"off","tone":"idle","label":"Off","powerText":"≈ 7.2 kW when active","reason":{"text":"Would be waiting to resume — 5.8 kW more needed (simulation)"},"limited":true,"wouldLimit":true } },
     id: 'dev_evcharger',
     // Required on the plan snapshot: a binary load the owner sheds by turning off.
     name: 'Generic EV Charger',
@@ -2402,9 +2399,6 @@
       hourBudgetKWh: 4.5,
       minutesRemaining: 14,
       controlledKw: 6.3,
-      uncontrolledKw: 2.3,
-      hourControlledKWh: 1.6,
-      hourUncontrolledKWh: 0.6,
     },
     devices: [
       {
@@ -2466,16 +2460,16 @@
     for (let i = 0; i < 12; i += 1) {
       devices.push({
                      fixtureStatus: [
-                     { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"resuming","tone":"resuming","label":"Resuming","powerText":"0.0 kW","powerVariant":"live","factText":"19.0 °C · target 21 °C","canEaseOff":false }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"off","tone":"idle","label":"Off","powerText":"0.0 kW","powerVariant":"live","factText":"19.0 °C · target 21 °C","canEaseOff":false } },
+                     { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"resuming","tone":"resuming","label":"Resuming","powerText":"0.0 kW","powerVariant":"live","factText":"19.0 °C · target 21 °C" }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"off","tone":"idle","label":"Off","powerText":"0.0 kW","powerVariant":"live","factText":"19.0 °C · target 21 °C" } },
                      { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"20.0 °C · target 21 °C" }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"20.0 °C · target 21 °C" } },
                      { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"21.0 °C · target 21 °C" }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"21.0 °C · target 21 °C" } },
-                     { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"resuming","tone":"resuming","label":"Resuming","powerText":"0.0 kW","powerVariant":"live","factText":"22.0 °C · target 21 °C","canEaseOff":false }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"off","tone":"idle","label":"Off","powerText":"0.0 kW","powerVariant":"live","factText":"22.0 °C · target 21 °C","canEaseOff":false } },
+                     { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"resuming","tone":"resuming","label":"Resuming","powerText":"0.0 kW","powerVariant":"live","factText":"22.0 °C · target 21 °C" }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"off","tone":"idle","label":"Off","powerText":"0.0 kW","powerVariant":"live","factText":"22.0 °C · target 21 °C" } },
                      { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"23.0 °C · target 21 °C" }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"23.0 °C · target 21 °C" } },
                      { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"19.0 °C · target 21 °C" }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"19.0 °C · target 21 °C" } },
-                     { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"resuming","tone":"resuming","label":"Resuming","powerText":"0.0 kW","powerVariant":"live","factText":"20.0 °C · target 21 °C","canEaseOff":false }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"off","tone":"idle","label":"Off","powerText":"0.0 kW","powerVariant":"live","factText":"20.0 °C · target 21 °C","canEaseOff":false } },
+                     { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"resuming","tone":"resuming","label":"Resuming","powerText":"0.0 kW","powerVariant":"live","factText":"20.0 °C · target 21 °C" }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"off","tone":"idle","label":"Off","powerText":"0.0 kW","powerVariant":"live","factText":"20.0 °C · target 21 °C" } },
                      { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"21.0 °C · target 21 °C" }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"21.0 °C · target 21 °C" } },
                      { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"22.0 °C · target 21 °C" }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"22.0 °C · target 21 °C" } },
-                     { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"resuming","tone":"resuming","label":"Resuming","powerText":"0.0 kW","powerVariant":"live","factText":"23.0 °C · target 21 °C","canEaseOff":false }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"off","tone":"idle","label":"Off","powerText":"0.0 kW","powerVariant":"live","factText":"23.0 °C · target 21 °C","canEaseOff":false } },
+                     { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"resuming","tone":"resuming","label":"Resuming","powerText":"0.0 kW","powerVariant":"live","factText":"23.0 °C · target 21 °C" }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","kind":"off","tone":"idle","label":"Off","powerText":"0.0 kW","powerVariant":"live","factText":"23.0 °C · target 21 °C" } },
                      { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"19.0 °C · target 21 °C" }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"19.0 °C · target 21 °C" } },
                      { live: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"20.0 °C · target 21 °C" }, simulation: { ...FIXTURE_STATUS_BASE, "cardKind":"temperature","powerText":"0.3 kW","powerVariant":"live","factText":"20.0 °C · target 21 °C" } },
                      ][i],
@@ -2516,9 +2510,6 @@
         hourBudgetKWh: 4.5,
         minutesRemaining: 33,
         controlledKw: 2.5,
-        uncontrolledKw: 2.2,
-        hourControlledKWh: 0.6,
-        hourUncontrolledKWh: 0.6,
       },
       devices,
     };
@@ -2556,7 +2547,6 @@
           hourBudgetKWh: 9,
           minutesRemaining: 21,
           controlledKw: 7.5,
-          uncontrolledKw: 5,
         },
         devices: [
           {

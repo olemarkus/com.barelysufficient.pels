@@ -855,10 +855,6 @@ export type PlanMetaBase = {
   budgetKWh: number;
   capacityLimitKw: number;
   minutesRemaining: number;
-  // Genuinely absent when the hour has no bucket data yet
-  // (`resolveHourlyUsageSplit` returns `{}`).
-  hourControlledKWh?: number;
-  hourUncontrolledKWh?: number;
   dailyBudgetRemainingKWh: number;
   dailyBudgetExceeded: boolean;
   // Genuinely absent when the daily budget is disabled or the bucket index is

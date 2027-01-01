@@ -13,7 +13,7 @@ const showChargerAtCarLimit = (page: Page) => page.evaluate((reason) => {
     status: {
       ...device.status, cardKind: 'stepped', kind: 'idle', tone: 'idle', label: 'Idle', powerText: '0.0 kW',
       factText: 'Not charging · 80 %', reading: { kind: 'battery', percent: 80 }, reason: { text: reason },
-      rail: { labels: ['Off', '6 A', '10 A', '16 A'], activeIndex: 0 }, limited: false, canEaseOff: false,
+      rail: { labels: ['Off', '6 A', '10 A', '16 A'], activeIndex: 0 }, limited: false,
     },
   } : device)) });
 }, REASON);
