@@ -23,10 +23,7 @@ import { resolveCapacityPeriodProjection } from './capacityPeriodProjection';
 import { splitControlledUsageKwFor } from '../power/usageAttribution';
 import { toMeteredUsageDevices } from './planUsage';
 import { getCurrentCapacityPeriodContext, getCurrentHourContext } from './planHourContext';
-import {
-  extractDailyBudgetHourKWh as extractPlanDailyBudgetHourKWh,
-  getHourUsageSplit,
-} from './planDailyBudgetWindow';
+import { extractDailyBudgetHourKWh as extractPlanDailyBudgetHourKWh } from './planDailyBudgetWindow';
 
 /**
  * The facts every plan meta is written from, measured or not: the cycle's
@@ -93,7 +90,6 @@ export function buildPlanMetaBase(facts: PlanMetaCycleFacts): PlanMetaBase {
     context, reading, dailyBudgetSnapshot, powerTracker, capacityGuard,
     capacityLimitKw, hardCapSource, configuredHardCapLimitKw, hourlyBudgetExhausted,
   } = facts;
-  const currentHourUsageSplit = getHourUsageSplit(powerTracker, context.hourBucketKey);
   const today = dailyBudgetSnapshot?.days[dailyBudgetSnapshot.todayKey] ?? null;
   return {
     totalKw: reading.totalKw,
@@ -115,8 +111,6 @@ export function buildPlanMetaBase(facts: PlanMetaCycleFacts): PlanMetaBase {
     budgetKWh: context.budgetKWh,
     capacityLimitKw,
     minutesRemaining: context.minutesRemaining,
-    hourControlledKWh: context.capacityPeriodMinutes === 60 ? currentHourUsageSplit.controlledKWh : undefined,
-    hourUncontrolledKWh: context.capacityPeriodMinutes === 60 ? currentHourUsageSplit.uncontrolledKWh : undefined,
     dailyBudgetRemainingKWh: today?.state.remainingKWh ?? 0,
     dailyBudgetExceeded: today?.state.exceeded ?? false,
     dailyBudgetHourKWh: extractPlanDailyBudgetHourKWh(dailyBudgetSnapshot),

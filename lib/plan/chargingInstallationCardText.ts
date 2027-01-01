@@ -70,7 +70,7 @@ function buildSecondaryChargerStatus(
       text: `Its current is set through ${installation.mainName}. `
         + 'The chargers share the available current between the cars that are charging.',
     },
-    rail: null, limited: false, wouldLimit: false, canEaseOff: false, controlOffDrawing: false, holdCause: null,
+    rail: null, limited: false, wouldLimit: false, controlOffDrawing: false, holdCause: null,
   };
 }
 

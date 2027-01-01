@@ -23,7 +23,7 @@ test('places last-resort devices below the main list in priority order', async (
     const devices = plan.devices.map((device) => {
       if (device.id === 'dev_waterheater') {
         return { ...device, status: { ...device.status, lastResort: true, kind: 'held', tone: 'held',
-          label: 'Limited · Off', powerText: null, reason: { text: offReason }, canEaseOff: false } };
+          label: 'Limited · Off', powerText: null, reason: { text: offReason } } };
       }
       if (device.id === 'dev_poolpump') {
         return { ...device, status: { ...device.status, lastResort: true, kind: 'active', tone: 'active',

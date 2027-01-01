@@ -38,7 +38,7 @@ describe('last-resort relay reporting its own power', () => {
   it.each([true, false])('shows the measured power and withdraws Ease off with plan authority=%s', (controllable) => {
     for (const draw of [0, 0.42]) {
       expect(buildDeviceStatus(relay(draw, controllable), false, 0)).toMatchObject({
-        label: 'Manual', canEaseOff: false, controlOffDrawing: draw > 0,
+        label: 'Manual', controlOffDrawing: draw > 0,
         powerText: draw === 0 ? '0.0 kW' : '0.4 kW',
         reason: { text: 'Now measured. Use the reading under Power.' },
       });
@@ -166,7 +166,7 @@ describe('simulation action previews', () => {
     for (const target of [40, 60]) {
       const status = buildDeviceStatus(modeTemperature(target, controllable), true, 0);
       expect(status).toMatchObject({ label: 'Running', limited: false, wouldLimit: false,
-        canEaseOff: controllable, controlOffDrawing: !controllable,
+        controlOffDrawing: !controllable,
         factText: `50.0 °C · set to 55 °C → planned ${target} °C`,
         reading: { kind: 'temperature', currentC: 50, targetC: target },
         reason: { text: `Would set target to ${target} °C (simulation)` },
@@ -180,7 +180,7 @@ describe('simulation action previews', () => {
       execution: { ...device.execution, targetProgress: 'settled' },
     }, dryRun, 0);
     expect(status).toMatchObject({ label: 'Running', reason: null, limited: false, wouldLimit: false,
-      canEaseOff: false, controlOffDrawing: true });
+      controlOffDrawing: true });
   });
 
   it.each(['undriven', 'unavailable', 'external_off'] as const)(
@@ -709,7 +709,7 @@ describe('live charging between plan builds', () => {
 
   it.each([0, 0.05, undefined])('shows a finished session as idle at %s kW', (currentDrawKw) => {
     expect(buildDeviceStatus({ ...finished, currentDrawKw }, false, 0)).toMatchObject({
-      label: 'Idle', factText: 'Charging finished · Level 32 A', canEaseOff: false,
+      label: 'Idle', factText: 'Charging finished · Level 32 A',
     });
   });
 
@@ -771,7 +771,7 @@ describe('a charger the charge target or the car\'s own limit stops', () => {
   // A car limit below the setting or below a Smart task's goal carries this reason.
   it.each([['on/off', {}], ['stepped', stepped]] as const)('reads idle at the car\'s limit on a %s card', (_kind, kind) => {
     expect(buildDeviceStatus(off(carLimit, kind), false, 0)).toMatchObject({
-      kind: 'idle', label: 'Idle', limited: false, canEaseOff: false, holdCause: null,
+      kind: 'idle', label: 'Idle', limited: false, holdCause: null,
       factText: 'Not charging · 80 %', reason: { text: AT_LIMIT },
     });
   });

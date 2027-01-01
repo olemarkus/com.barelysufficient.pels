@@ -77,7 +77,7 @@ const applyProdHeldState = async (page: Page) => {
           status: { ...base.status, kind: 'held', tone: 'held', label: 'Limited · Off',
             cardKind: 'temperature', powerText: '0.0 kW', factText: '20.3 °C · target 22 °C',
             reason: { text: 'Waiting to resume — 0.9 kW more needed' }, rail: null,
-            limited: true, wouldLimit: false, canEaseOff: false, holdCause: 'daily_budget',
+            limited: true, wouldLimit: false, holdCause: 'daily_budget',
           },
         },
       ],

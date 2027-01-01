@@ -70,14 +70,8 @@ export type SettingsUiPlanMetaSnapshotBase = {
   /** The owner's ordinary target, before the tariff calendar or monthly peak is applied. */
   configuredHardCapLimitKw: number;
   capacityPeriodMinutes: CapacityPeriodMinutes;
-  /** Whether usedKWh covers the whole elapsed part of this capacity period. */
-  capacityPeriodCoverageComplete: boolean;
   usedKWh: number;
   hourBudgetKWh: number;
-  minutesRemaining: number;
-  /** Genuinely absent until the hour has bucket data. */
-  hourControlledKWh?: number;
-  hourUncontrolledKWh?: number;
   /**
    * The meter evidence stamp this cycle planned against — always present (see
    * `totalKw`): the latest sample's own stamp, or, once the reading is judged
@@ -96,9 +90,9 @@ export type SettingsUiPlanMetaSnapshotBase = {
 /**
  * Where the capacity period lands if the current draw holds, resolved once by
  * the planner from its unrounded figures (`lib/plan/capacityPeriodProjection.ts`)
- * and read as is by the `pels_status` blob and the Overview hero, so the two
- * cannot disagree. In Simulation mode it follows the period as live control
- * would have it (`withControlOn`).
+ * and read as is by the Overview hero and the Available power widget. In
+ * Simulation mode it follows the period as live control would have it
+ * (`withControlOn`).
  *
  * `none`: Capacity limit is off, or the period's elapsed energy is only partly
  * observed, so there is no trajectory to judge.
@@ -113,8 +107,8 @@ export type CapacityPeriodProjection =
 /**
  * The power-derived figures the hero draws, present ONLY when the cycle had a
  * measurement. On the one unmeasured cycle (the silent-meter fail-closed pass)
- * the wire carries the bare signal and no headroom or managed/background
- * split at all — never a stand-in number the view could compare or subtract
+ * the wire carries the bare signal and no headroom or managed
+ * draw at all — never a stand-in number the view could compare or subtract
  * (owner ruling 2026-09-02). The view branches on the discriminant once, at
  * the hero's mount, and renders nothing computed when it is false.
  *
@@ -124,7 +118,6 @@ export type CapacityPeriodProjection =
 export type SettingsUiPlanMetaMeasuredFields = {
   powerIsMeasured: true;
   controlledKw: number;
-  uncontrolledKw: number;
   /** Where this capacity period is on pace to land, resolved once by the planner. */
   capacityPeriodProjection: CapacityPeriodProjection;
   /** The worst phase still breached with nothing left to limit on it; absent otherwise. */

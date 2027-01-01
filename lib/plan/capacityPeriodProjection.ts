@@ -22,9 +22,9 @@ export const isProjectedOverHardCap = (projectedKWh: number, hardCapKWh: number)
 /**
  * The ONE "above the peak demand target" judgement, resolved per plan build
  * from the planner's unrounded figures and published on the measured meta
- * (`PlanMeasuredMetaFields.capacityPeriodProjection`). The `pels_status` blob
- * (headroom widget) and the Overview hero both read this result, so they
- * cannot disagree near the boundary.
+ * (`PlanMeasuredMetaFields.capacityPeriodProjection`). The Overview hero and the
+ * Available power widget both read this result, so they cannot disagree near
+ * the boundary.
  *
  * A trajectory, never instantaneous kW against the cap: the cap is an average
  * tariff-step ceiling, and no control path treats a momentary excursion as a

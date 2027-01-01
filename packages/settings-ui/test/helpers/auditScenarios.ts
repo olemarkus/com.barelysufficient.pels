@@ -241,20 +241,15 @@ const buildPressurePlanSnapshot = (): SettingsUiPlanSnapshot => {
     projectedExemptKw: null,
     softLimitSource: 'capacity',
     capacityPeriodMinutes: 60,
-    capacityPeriodCoverageComplete: true,
     powerIsMeasured: true,
     hardCapLimitKw: 8.0,
     hardCapSource: 'configured',
     configuredHardCapLimitKw: 8.0,
     usedKWh: 3.8,
     hourBudgetKWh: 4.5,
-    minutesRemaining: 14,
     controlledKw: 6.3,
-    uncontrolledKw: 2.3,
     // 3.8 kWh + 8.6 kW × 14 min, short of the 8 kWh cap.
     capacityPeriodProjection: { kind: 'projected', projectedKWh: 5.81, overHardCap: false },
-    hourControlledKWh: 1.6,
-    hourUncontrolledKWh: 0.6,
     lastPowerUpdateMs: Date.UTC(2026, 3, 18, 10, 0, 0),
   };
   const devices = [
@@ -322,20 +317,15 @@ const buildDenseDevicePlan = (): SettingsUiPlanSnapshot => {
     projectedExemptKw: null,
     softLimitSource: 'capacity',
     capacityPeriodMinutes: 60,
-    capacityPeriodCoverageComplete: true,
     powerIsMeasured: true,
     hardCapLimitKw: 8.0,
     hardCapSource: 'configured',
     configuredHardCapLimitKw: 8.0,
     usedKWh: 1.2,
     hourBudgetKWh: 4.5,
-    minutesRemaining: 33,
     controlledKw: 2.5,
-    uncontrolledKw: 2.2,
     // 1.2 kWh + 4.7 kW × 33 min, short of the 8 kWh cap.
     capacityPeriodProjection: { kind: 'projected', projectedKWh: 3.79, overHardCap: false },
-    hourControlledKWh: 0.6,
-    hourUncontrolledKWh: 0.6,
     lastPowerUpdateMs: Date.UTC(2026, 3, 18, 10, 0, 0),
   };
   const devices: SettingsUiPlanDeviceSnapshot[] = [];
@@ -428,9 +418,7 @@ const SCENARIO_FACTORIES: Record<AuditScenarioName, () => BootstrapAuditScenario
         hardCapLimitKw: 14,
         usedKWh: 6.2,
         hourBudgetKWh: 9,
-        minutesRemaining: 21,
-        controlledKw: 7.5,
-        uncontrolledKw: 5}),
+        controlledKw: 7.5}),
       devices: [
         uiDeviceFixture({
           id: 'dev_budget_allowed_charger',

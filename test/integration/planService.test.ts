@@ -1292,7 +1292,6 @@ describe('PlanService', () => {
         // themselves are local to the read model and no longer on the wire, so
         // this is where their normalization is observable.
         hourBudgetKWh: 1.99,
-        minutesRemaining: 8,
       }),
       devices: [
         expect.objectContaining({

@@ -289,7 +289,7 @@ const seedHeatPumpAndCharger = async (
               isEvCharger: false, priceOnlyJob: 'temperature', status: {
                 cardKind: 'temperature', kind: 'active', tone: 'active', label: 'Heating',
                 powerText: null, powerVariant: 'expected', factText: 'Target 22 °C', limited: false,
-                wouldLimit: false, canEaseOff: false, controlOffDrawing: false, holdCause: null,
+                wouldLimit: false, controlOffDrawing: false, holdCause: null,
                 reason: { text: 'Cheap electricity' }, rail: null, reading: null,
               } }],
           },

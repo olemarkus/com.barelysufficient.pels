@@ -1,8 +1,6 @@
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
 import { noPlanServiceObservedReads } from '../helpers/observedDeviceReadsDouble';
 import { buildSettingsOverviewReadModel as buildPlan } from '../../lib/plan/settingsOverviewReadModel';
-import { buildPelsStatus } from '../../lib/plan/pelsStatus';
-import { PriceLevel } from '../../lib/price/priceLevels';
 import { buildOverviewDeviceCard, overviewReadModelWiring } from '../utils/settingsOverviewFixture';
 import { CAR_DRAWS_BELOW_OFFER_REASON_TEXT, CAR_NOT_TAKING_POWER_REASON_TEXT } from '../../lib/plan/deviceStatusReasonOffers';
 import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
@@ -157,7 +155,7 @@ describe('settingsOverviewReadModel', () => {
       getDeviceExecutionState: () => ({ ...executionStateFixture(device), targetProgress: 'unmet' }),
     });
     expect(card.controllable).toBe(false);
-    expect(card.status).toMatchObject({ label: 'Running', limited: false, wouldLimit: false, canEaseOff: false,
+    expect(card.status).toMatchObject({ label: 'Running', limited: false, wouldLimit: false,
       factText: '50.0 °C · set to 55 °C → planned 60 °C',
       reason: { text: 'Would set target to 60 °C (simulation)' },
     });
@@ -180,7 +178,7 @@ describe('settingsOverviewReadModel', () => {
         expect(card.available).toBe(false);
         expect(card.status).toMatchObject({ kind: 'idle', tone: 'idle', label: 'Idle', factText: fact,
           reason: null, powerText: null, rail: null, limited: false, wouldLimit: false,
-          canEaseOff: false, holdCause: null });
+          holdCause: null });
         expect(buildDeviceLogEntry(card, 1_000)).toMatchObject({
           stateMsg: 'Idle', stateKind: 'idle', usageMsg: fact, statusMsg: '',
         });
@@ -318,27 +316,23 @@ describe('settingsOverviewReadModel', () => {
     });
   });
 
-  it('publishes the planner\'s one over-cap verdict, the same the status blob carries, near the boundary', () => {
+  it('publishes the planner\'s one over-cap verdict near the boundary', () => {
     // 2.50 kWh + 5.04 kW × 30 min = 5.02 kWh, past a 5 kWh hour. The wire rounds
     // the draw to 5.0 kW, from which a projection would land at exactly 5.00 kWh
-    // and hold the step; the verdict is decided on the unrounded figures, once,
-    // and both the headroom widget's status and the hero's snapshot read it.
+    // and hold the step; the verdict is decided on the unrounded figures, once.
     const meta = buildPlanMeta({ totalKw: 5.04, usedKWh: 2.5, minutesRemaining: 30, hardCapLimitKw: 5 });
     const plan = { meta, devices: [], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [] };
-    const status = buildPelsStatus(plan, PriceLevel.NORMAL, 0, false);
     const wire = buildSettingsOverviewReadModel(plan, absentTemperature)?.meta;
 
-    expect(status.projectedOverHardCap).toBe(true);
     expect(wire).toMatchObject({
       totalKw: 5,
       capacityPeriodProjection: { kind: 'projected', projectedKWh: expect.closeTo(5.02, 9), overHardCap: true },
     });
   });
 
-  it('publishes no trajectory, and the status no verdict, while the period is only partly observed', () => {
+  it('publishes no trajectory while the period is only partly observed', () => {
     const meta = buildPlanMeta({ capacityPeriodCoverageComplete: false });
     const plan = { meta, devices: [], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [] };
-    expect(buildPelsStatus(plan, PriceLevel.NORMAL, 0, false).projectedOverHardCap).toBeUndefined();
     expect(buildSettingsOverviewReadModel(plan, absentTemperature)?.meta)
       .toMatchObject({ capacityPeriodProjection: { kind: 'none' } });
   });
@@ -919,12 +913,12 @@ describe('settingsOverviewReadModel', () => {
     const stale = buildDeviceCard(device, { ...absentTemperature, observed });
     expect(stale.status).toMatchObject({
       label: 'Limited · Off', powerText: 'Last reported 2.8 kW', powerVariant: 'before_switch_off',
-      reason: { text: 'Waiting to resume — 1.0 kW more needed' }, canEaseOff: false,
+      reason: { text: 'Waiting to resume — 1.0 kW more needed' },
     });
 
     const fresh = buildDeviceCard(device, absentTemperature);
     expect(fresh.status.reason?.text).toBe('Still drawing 2.8 kW — this still counts toward your usage');
-    expect(fresh.status).toMatchObject({ powerVariant: 'reported', canEaseOff: true });
+    expect(fresh.status).toMatchObject({ powerVariant: 'reported' });
 
     const stopped = buildDeviceCard(heldOff(0), absentTemperature);
     expect(stopped.status.reason?.text).not.toMatch(/^Still drawing|Power reading is from/u);

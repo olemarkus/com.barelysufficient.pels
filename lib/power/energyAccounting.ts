@@ -89,12 +89,6 @@ export class EnergyAccounting {
     };
   }
 
-  hourUsage(key: string): HourUsage {
-    return resolveHourlyUsageSplit(
-      this.tracker.buckets?.[key], this.tracker.controlledBuckets?.[key], this.tracker.uncontrolledBuckets?.[key],
-    );
-  }
-
   window(bucketStartUtcMs: readonly number[]): EnergyWindow {
     const bucketKeys = bucketStartUtcMs.map((ts) => new Date(ts).toISOString());
     const buckets = bucketKeys.map((key) => this.bucket(key));
@@ -150,8 +144,7 @@ export function resolveHourlyUsageSplit(
 
   if (hasTotal) {
     const totalKWh = Math.max(0, totalRaw);
-    // plan.meta DISPLAY split (hourControlledKWh/hourUncontrolledKWh) via the shared
-    // gross-preferring resolver, consistent with the Power view and daily-budget view.
+    // Via the shared gross-preferring resolver, consistent with the Power view and daily-budget view.
     const { controlled, uncontrolled } = resolveAttributionSplit(
       totalKWh,
       hasControlled ? controlledRaw : undefined,

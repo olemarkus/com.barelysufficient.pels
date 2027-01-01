@@ -38,12 +38,9 @@ export type SettingsUiPowerStatus = {
   shortfallBudgetThresholdKw?: number | null;
   shortfallBudgetHeadroomKw?: number | null;
   // Instantaneous cap headroom — log/diagnostic parity only. Never derive an
-  // over-cap alarm from this (the cap is an hourly-average ceiling); consume
-  // the producer-resolved trajectory flag below instead.
+  // over-cap alarm from this: the cap is an hourly-average ceiling, and the plan
+  // meta's `capacityPeriodProjection` carries the verdict.
   hardCapHeadroomKw?: number | null;
-  // Producer-resolved "Above hard cap" trajectory verdict: projected this-hour
-  // energy past the cap's hourly kWh (`lib/plan/pelsStatus.ts`).
-  projectedOverHardCap?: boolean;
 };
 
 /**

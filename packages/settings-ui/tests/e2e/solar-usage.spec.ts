@@ -22,7 +22,6 @@ const EXPORTING_PLAN_META_PATCH = {
   powerIsMeasured: true,
   hardCapHeadroomKw: 10.1,
   controlledKw: 0,
-  uncontrolledKw: 1.1,
 } as const;
 
 // All-used-at-home story: production 3.2 kW fully consumed, net import 0.4 kW.
@@ -32,7 +31,6 @@ const ALL_USED_PLAN_META_PATCH = {
   powerIsMeasured: true,
   hardCapHeadroomKw: 7.6,
   controlledKw: 0,
-  uncontrolledKw: 0.4,
 } as const;
 
 const buildSolarTracker = (nowMs: number, trackerOverrides: Record<string, unknown> = {}) => {

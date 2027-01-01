@@ -23,7 +23,6 @@ const status = (fields: Partial<DeviceStatus>): DeviceStatus => ({
   rail: null,
   limited: false,
   wouldLimit: false,
-  canEaseOff: true,
   controlOffDrawing: false,
   holdCause: null,
   ...fields,
@@ -94,7 +93,7 @@ const PREVIEW_PAYLOADS: Record<string, DeviceWidgetPayload> = {
       id: 'heater', name: 'Water heater', carName: null,
       status: status({ cardKind: 'temperature', kind: 'held', tone: 'held', label: 'Limited', powerText: '0.0 kW',
         factText: '54.0 °C · target 65 °C', reading: { kind: 'temperature', currentC: 54, targetC: 65 },
-        reason: { text: 'Waiting to resume — 0.8 kW more needed' }, limited: true, canEaseOff: false }),
+        reason: { text: 'Waiting to resume — 0.8 kW more needed' }, limited: true }),
     },
     task: { kind: 'none' },
     override: {
@@ -118,7 +117,7 @@ const PREVIEW_PAYLOADS: Record<string, DeviceWidgetPayload> = {
     state: 'ready',
     device: {
       id: 'ev', name: 'Garage charger', carName: null,
-      status: status({ kind: 'idle', tone: 'idle', label: 'Idle', factText: 'Unplugged', canEaseOff: false }),
+      status: status({ kind: 'idle', tone: 'idle', label: 'Idle', factText: 'Unplugged' }),
     },
     task: { kind: 'none' },
     override: null,

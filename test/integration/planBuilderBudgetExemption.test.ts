@@ -186,42 +186,7 @@ describe('PlanBuilder budget exemption handling', () => {
     expect(plan.meta.projectedExemptKw).toBeNull();
   });
 
-  it('uses the producer-resolved gross uncontrolled bucket for plan meta hourly other energy', async () => {
-    const lastPowerW = (2.5) * 1000;
-    const currentHourIso = '2026-03-11T10:00:00.000Z';
-    const capacityGuard = createTestCapacityGuard({ homeId: 'main' });
-
-    const builder = new PlanBuilder({
-      ...planBuilderWiring(),
-      capacityGuard: capacityGuard,
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }),
-      getPowerTracker: () => ({
-        buckets: {
-          [currentHourIso]: 1.8,
-        },
-        controlledBuckets: {
-          [currentHourIso]: 0.6,
-        },
-        uncontrolledBuckets: {
-          [currentHourIso]: 0.15,
-        },
-        lastTimestamp: Date.now(),
-        lastPowerW,
-      }),
-    }, createPlanEngineState());
-
-    const plan = await builder.buildDevicePlanSnapshot([]);
-
-    // Gross attribution: managed (0.6) + background (0.15) come straight from the buckets,
-    // not re-derived from the net total (usedKWh stays the net 1.8 for pacing).
-    expect(plan.meta.hourControlledKWh).toBeCloseTo(0.6, 6);
-    expect(plan.meta.hourUncontrolledKWh).toBeCloseTo(0.15, 6);
-    expect(plan.meta.usedKWh).toBeCloseTo(1.8, 6);
-    expect(plan.meta.budgetPaceKw).toBeNull();
-    expect(plan.meta.projectedExemptKw).toBeNull();
-  });
-
-  it('uses the planning hour bucket for plan meta hourly energy split', async () => {
+  it('reads the energy used from the planning hour, not from the hour of the last sample', async () => {
     const lastPowerW = (2.5) * 1000;
     const currentHourIso = '2026-03-11T10:00:00.000Z';
     const lastSampleHourIso = '2026-03-11T09:00:00.000Z';
@@ -236,10 +201,6 @@ describe('PlanBuilder budget exemption handling', () => {
           [lastSampleHourIso]: 9,
           [currentHourIso]: 1.8,
         },
-        controlledBuckets: {
-          [lastSampleHourIso]: 8,
-          [currentHourIso]: 0.6,
-        },
         lastTimestamp: new Date(lastSampleHourIso).getTime(),
         lastPowerW,
       }),
@@ -248,7 +209,5 @@ describe('PlanBuilder budget exemption handling', () => {
     const plan = await builder.buildDevicePlanSnapshot([]);
 
     expect(plan.meta.usedKWh).toBeCloseTo(1.8, 6);
-    expect(plan.meta.hourControlledKWh).toBeCloseTo(0.6, 6);
-    expect(plan.meta.hourUncontrolledKWh).toBeCloseTo(1.2, 6);
   });
 });

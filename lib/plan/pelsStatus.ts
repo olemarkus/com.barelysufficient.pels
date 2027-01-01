@@ -50,7 +50,6 @@ export type PelsStatus = {
   shortfallBudgetThresholdKw: number | null;
   shortfallBudgetHeadroomKw?: number | null;
   hardCapHeadroomKw?: number | null;
-  projectedOverHardCap?: boolean;
   /**
    * The measured draw under a second name (see `resolveMeasuredStatusFields`).
    * Not declared in `SettingsUiPowerStatus` and read by nothing in this repo:
@@ -158,13 +157,12 @@ function resolveMeasuredStatusFields(
   PelsStatus,
   | 'powerNowKw' | 'powerKnown' | 'headroomKw' | 'shortfallBudgetHeadroomKw'
   | 'hardCapHeadroomKw' | 'controlledKw' | 'uncontrolledKw' | 'totalKw'
-  | 'projectedOverHardCap' | 'solarSurplusKw'
+  | 'solarSurplusKw'
 > {
   // `powerNowKw` is the status's "measured draw or null" and `powerKnown` its
   // backward-compatible twin; the driver was built against
   // both, so both keep their published spelling.
   if (!meta.powerIsMeasured) return { powerNowKw: null, powerKnown: false };
-  const projection = meta.capacityPeriodProjection;
   return {
     powerNowKw: meta.totalKw,
     powerKnown: true,
@@ -178,17 +176,6 @@ function resolveMeasuredStatusFields(
     // overloaded that boolean and published the figure on a meter area's
     // UNMEASURED plan.
     totalKw: meta.totalKw,
-    // A projection FROM the reading, so it stands or falls with the reading. On
-    // the silent-meter fail-closed pass `meta.totalKw` is the carried pre-outage
-    // kW, and publishing a cap-trajectory verdict derived from it — beside a blob
-    // that withholds every figure it was derived from — is the same stand-in an
-    // automation could compare against that the omission ruling (2026-09-02)
-    // keeps out, wearing a boolean instead of a number. The silence block stops
-    // rebuilding after that pass, so such a verdict would sit frozen in the blob
-    // for the whole outage with nothing scheduled to correct it.
-    // The planner's one verdict (`capacityPeriodProjection.ts`), the same the
-    // settings snapshot carries to the Overview hero.
-    ...(projection.kind === 'none' ? {} : { projectedOverHardCap: projection.overHardCap }),
     headroomKw: meta.headroomKw ?? undefined,
     shortfallBudgetHeadroomKw: meta.shortfallBudgetHeadroomKw,
     hardCapHeadroomKw: meta.hardCapHeadroomKw,

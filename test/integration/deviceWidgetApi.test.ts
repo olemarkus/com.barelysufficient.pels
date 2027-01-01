@@ -24,7 +24,7 @@ const STATUS: DeviceStatus = {
   cardKind: 'temperature', kind: 'held', tone: 'held', label: 'Limited', powerText: '0.0 kW',
   powerVariant: 'live', factText: '54.0 °C · target 65 °C', reading: { kind: 'temperature', currentC: 54, targetC: 65 },
   reason: { text: 'Waiting to resume — 0.8 kW more needed' }, rail: null, limited: true, wouldLimit: false,
-  canEaseOff: false, controlOffDrawing: false, holdCause: null,
+  controlOffDrawing: false, holdCause: null,
 };
 
 const planDevice = (id: string, name: string): SettingsUiPlanDeviceSnapshot => ({

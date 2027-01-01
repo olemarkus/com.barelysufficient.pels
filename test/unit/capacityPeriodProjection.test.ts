@@ -51,6 +51,12 @@ describe('resolveCapacityPeriodProjection', () => {
     expect(projection).toEqual({ kind: 'projected', projectedKWh: expect.closeTo(5.02, 8), overHardCap: true });
   });
 
+  it('is not over while the draw is above the cap but the hour is on track', () => {
+    // 1.9 kWh + 5.2 kW for 28 min = 4.33 kWh: the cap is an hourly average.
+    expect(resolveCapacityPeriodProjection(meta({ usedKWh: 1.9, totalKw: 5.2, minutesRemaining: 28 })))
+      .toEqual({ kind: 'projected', projectedKWh: expect.closeTo(4.327, 3), overHardCap: false });
+  });
+
   it('uses the 15-minute period energy of the cap', () => {
     // 1.2 kWh used + 4 kW for 3 min = 1.4 kWh against 5 kW × 15 min = 1.25 kWh.
     expect(resolveCapacityPeriodProjection(meta({

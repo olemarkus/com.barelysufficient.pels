@@ -54,10 +54,9 @@ const buildPlan = (params: { totalKw: number; deviceId: string; deviceName: stri
     totalKw: params.totalKw,
     softLimitKw: 3,
     controlledKw: 0.5,
-    uncontrolledKw: Math.max(0, params.totalKw - 0.5),
     usedKWh: 0.2,
     hourBudgetKWh: 3,
-    minutesRemaining: 30}),
+  }),
   devices: [uiDeviceFixture({
     id: params.deviceId,
     name: params.deviceName,

@@ -42,7 +42,6 @@ const buildPlanFixture = (totalKw: number, device: { id: string; name: string })
     hardCapSource: 'configured',
     configuredHardCapLimitKw: 10,
     controlledKw: 0.5,
-    uncontrolledKw: Math.max(0, totalKw - 0.5),
     usedKWh: 0.2,
     hourBudgetKWh: 3,
     minutesRemaining: 30,
@@ -58,7 +57,7 @@ const buildPlanFixture = (totalKw: number, device: { id: string; name: string })
     status: {
       cardKind: 'binary', kind: 'active', tone: 'active', label: 'Running',
       powerText: '0.5 kW', powerVariant: 'live', factText: null, reading: null, reason: null, rail: null,
-      limited: false, wouldLimit: false, canEaseOff: true, controlOffDrawing: false, holdCause: null,
+      limited: false, wouldLimit: false, controlOffDrawing: false, holdCause: null,
     },
   }],
 });

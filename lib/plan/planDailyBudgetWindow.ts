@@ -2,12 +2,6 @@ import type { DailyBudgetUiPayload } from '../dailyBudget/dailyBudgetTypes';
 import type { PowerTrackerState } from '../power/tracker';
 import { EnergyAccounting } from '../power/energyAccounting';
 
-export type CurrentHourUsageSplit = {
-  totalKWh?: number;
-  controlledKWh?: number;
-  uncontrolledKWh?: number;
-};
-
 /** One daily-budget bucket's plan and its window: what paces that bucket. */
 export type DailySoftLimitBucket = {
   plannedKWh: number;
@@ -21,10 +15,6 @@ type DailySoftLimitInput = {
   bucketStartIso: string;
   nextBucketStartIso?: string;
 };
-
-export function getHourUsageSplit(powerTracker: PowerTrackerState, bucketKey: string): CurrentHourUsageSplit {
-  return new EnergyAccounting(powerTracker).hourUsage(bucketKey);
-}
 
 /**
  * The bucket the snapshot calls current, while it still is. A rebuild no

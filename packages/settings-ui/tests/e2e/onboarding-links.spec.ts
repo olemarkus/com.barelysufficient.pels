@@ -492,7 +492,6 @@ test.describe('Onboarding links', () => {
           minutesRemaining: 30,
           capacityPeriodProjection: { kind: 'projected', projectedKWh: 0, overHardCap: false },
           controlledKw: 0,
-          uncontrolledKw: 0,
         },
         devices: [],
       });

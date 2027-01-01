@@ -26,7 +26,6 @@ export const buildPlanMeta = (
   ...buildPlanMetaBase(overrides),
   powerIsMeasured: true,
   controlledKw: 2,
-  uncontrolledKw: 2.2,
   // The planner's projection for the default figures (1.2 kWh + 4.2 kW × 30 min
   // against a 12 kWh cap). A spec about the projection or the over-cap verdict
   // passes its own, as the planner publishes it.
@@ -36,7 +35,7 @@ export const buildPlanMeta = (
 
 /**
  * The UNMEASURED wire meta: the silent-meter fail-closed cycle. The base
- * fields and the bare signal — no headroom, no managed/background split —
+ * fields and the bare signal — no headroom, no managed draw —
  * because the planner publishes none for it, and the hero draws nothing.
  */
 export const buildUnmeasuredPlanMeta = (
@@ -63,10 +62,8 @@ const buildPlanMetaBase = (
   hardCapSource: 'configured',
   configuredHardCapLimitKw: 12,
   capacityPeriodMinutes: 60,
-  capacityPeriodCoverageComplete: true,
   usedKWh: 1.2,
   hourBudgetKWh: 9.5,
-  minutesRemaining: 30,
   ...overrides,
 });
 

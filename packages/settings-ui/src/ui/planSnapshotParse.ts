@@ -85,7 +85,7 @@ const isStatus = (value: unknown): boolean => {
     && STATUS_KINDS.has(status.kind) && STATUS_TONES.has(status.tone)
     && typeof status.label === 'string' && isNullableText(status.powerText) && isNullableText(status.factText)
     && ['live', 'expected', 'reported', 'before_switch_off'].includes(status.powerVariant as string)
-    && ['limited', 'wouldLimit', 'canEaseOff', 'controlOffDrawing'].every((key) => typeof status[key] === 'boolean')
+    && ['limited', 'wouldLimit', 'controlOffDrawing'].every((key) => typeof status[key] === 'boolean')
     && HOLD_CAUSES.has(status.holdCause)
     && isOptionalOffer(status.powerLimitingNeedsReading)
     && isStatusReason(status.reason) && isStatusRail(status.rail) && isStatusReading(status.reading);
@@ -151,7 +151,7 @@ const withValidatedFacets = (device: PlanDeviceSnapshot): PlanDeviceSnapshot => 
 // `unavailable`.
 const REQUIRED_META_NUMBERS = [
   'hardCapLimitKw', 'configuredHardCapLimitKw',
-  'usedKWh', 'hourBudgetKWh', 'minutesRemaining',
+  'usedKWh', 'hourBudgetKWh',
   // The meter total and its stamp: always numbers — a snapshot exists only
   // behind the measurement gate, so its cycle always carried a reading.
   'totalKw', 'lastPowerUpdateMs',
@@ -161,7 +161,7 @@ const REQUIRED_META_NUMBERS = [
 // the total. An unmeasured meta carries none of them, and the hero draws
 // nothing computed from it — so the seam requires the discriminant itself
 // and, behind it, the numbers only on the measured variant.
-const MEASURED_META_NUMBERS = ['controlledKw', 'uncontrolledKw'] as const;
+const MEASURED_META_NUMBERS = ['controlledKw'] as const;
 
 // Present exactly when `powerIsMeasured` is false: what the silent-meter pass
 // did, which picks the no-readings banner's consequence line.
@@ -193,7 +193,6 @@ const isValidMeteredMeta = (meta: Record<string, unknown>): boolean => {
     && HARD_CAP_SOURCES.has(meta.hardCapSource)
     && ((meta.softLimitKw === null) === (meta.softLimitSource === null))
     && isCapacityPeriodMinutes(meta.capacityPeriodMinutes)
-    && typeof meta.capacityPeriodCoverageComplete === 'boolean'
     && typeof meta.powerIsMeasured === 'boolean'
     && (meta.powerIsMeasured
       ? MEASURED_META_NUMBERS.every((key) => isFiniteNumber(meta[key]))
