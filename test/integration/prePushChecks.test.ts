@@ -259,14 +259,14 @@ describe('pre-push checks script', () => {
     expect(result.stdout).toContain('pre-push: running npx vitest related --config vitest.config.changed.mts');
   });
 
-  it('runs full affected lanes when a pushed path was deleted', () => {
+  it('runs full affected lanes when a pushed source file was deleted', () => {
     const { dir } = createFakeGitDir();
     const result = runPrePush({
       PATH: `${dir}:${process.env.PATH ?? ''}`,
       FAKE_GIT_LOG: path.join(dir, 'git.log'),
       FAKE_DIFF_RANGE: 'remote-sha..local-sha',
-      FAKE_DIFF_OUTPUT: 'test/unit/removed.test.ts',
-      FAKE_DELETED_OUTPUT: 'test/unit/removed.test.ts',
+      FAKE_DIFF_OUTPUT: 'lib/plan/removed.ts',
+      FAKE_DELETED_OUTPUT: 'lib/plan/removed.ts',
     }, 'refs/heads/fix local-sha refs/heads/fix remote-sha\n');
 
     expect(result.status).toBe(0);
@@ -282,14 +282,49 @@ describe('pre-push checks script', () => {
       FAKE_GIT_LOG: path.join(dir, 'git.log'),
       FAKE_MERGE_BASE_VALUE: 'base-sha',
       FAKE_DIFF_RANGE: 'base-sha..local-sha',
-      FAKE_DIFF_OUTPUT: 'test/unit/removed.test.ts',
-      FAKE_DELETED_OUTPUT: 'test/unit/removed.test.ts',
+      FAKE_DIFF_OUTPUT: 'lib/plan/removed.ts',
+      FAKE_DELETED_OUTPUT: 'lib/plan/removed.ts',
     });
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('pre-push: running npx vitest run --config vitest.config.changed.mts');
     expect(result.stdout).toContain('pre-push: running node scripts/run-timezone-tests.mjs');
     expect(result.stdout).not.toContain('run-timezone-tests.mjs --related');
+  });
+
+  it('runs only the related tests when a spec was deleted beside other changes', () => {
+    const { dir } = createFakeGitDir();
+    const result = runPrePush({
+      PATH: `${dir}:${process.env.PATH ?? ''}`,
+      FAKE_GIT_LOG: path.join(dir, 'git.log'),
+      FAKE_MERGE_BASE_VALUE: 'base-sha',
+      FAKE_DIFF_RANGE: 'base-sha..local-sha',
+      FAKE_DIFF_OUTPUT: 'lib/plan/changed.ts\ntest/unit/removed.test.ts\npackages/settings-ui/test/removed.test.ts',
+      FAKE_DELETED_OUTPUT: 'test/unit/removed.test.ts\npackages/settings-ui/test/removed.test.ts',
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('--passWithNoTests lib/plan/changed.ts [test lock]');
+    expect(result.stdout).toContain('pre-push: running node scripts/run-timezone-tests.mjs --related lib/plan/changed.ts');
+    expect(result.stdout).not.toContain('vitest run');
+    expect(result.stdout).not.toContain('removed.test.ts');
+  });
+
+  it('runs only ci:checks when the push does nothing but delete specs', () => {
+    const { dir } = createFakeGitDir();
+    const result = runPrePush({
+      PATH: `${dir}:${process.env.PATH ?? ''}`,
+      FAKE_GIT_LOG: path.join(dir, 'git.log'),
+      FAKE_MERGE_BASE_VALUE: 'base-sha',
+      FAKE_DIFF_RANGE: 'base-sha..local-sha',
+      FAKE_DIFF_OUTPUT: 'test/unit/removed.test.ts',
+      FAKE_DELETED_OUTPUT: 'test/unit/removed.test.ts',
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('pre-push: running npm run ci:checks');
+    expect(result.stdout).not.toContain('vitest');
+    expect(result.stdout).not.toContain('run-timezone-tests');
   });
 
   it('runs the full UI suite for filesystem-read public assets', () => {

@@ -94,6 +94,11 @@ const getDiffRangeForPush = ({ localSha, remoteSha }) => {
   return `${remoteSha}..${localSha}`;
 };
 
+// Nothing imports a spec, so deleting one leaves no related tests to run. Any
+// other deletion runs the whole lane: `vitest related` cannot trace a file that
+// is gone.
+const isSpec = (file) => /\.test\.tsx?$/u.test(file);
+
 const planCommands = (changedFiles, deletedFiles) => {
   const commands = [
     { label: 'ci:checks', command: 'npm', args: ['run', 'ci:checks'] },
@@ -211,7 +216,11 @@ const main = async () => {
     const output = tryGit('diff', '--no-renames', '--name-only', '--diff-filter=D', range);
     return output?.split('\n').map((line) => line.trim()).filter(Boolean) ?? [];
   }))];
-  const commands = planCommands(changedFiles, deletedFiles);
+  const deletedSpecs = new Set(deletedFiles.filter(isSpec));
+  const commands = planCommands(
+    changedFiles.filter((file) => !deletedSpecs.has(file)),
+    deletedFiles.filter((file) => !deletedSpecs.has(file)),
+  );
   announce(commands);
 
   if (DRY_RUN) return;
