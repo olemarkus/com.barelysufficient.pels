@@ -389,15 +389,18 @@ export class HomeModeCatalogOwner implements HomeModeCatalog {
     )
   );
 
-  resolveModeName = (name: string): string => {
-    const snapshot = this.getSnapshot();
-    return resolveModeName(name, snapshot.aliases, getAllModes('', snapshot.priorities, snapshot.targets));
-  };
+  resolveModeName = (name: string): string => (
+    resolveModeName(name, this.lastGood.aliases, this.getAllModes())
+  );
 
-  getAllModes = (): Set<string> => {
-    const snapshot = this.getSnapshot();
-    return getAllModes(snapshot.operatingMode, snapshot.priorities, snapshot.targets);
-  };
+  /**
+   * The mode names of the accepted catalog. It already names every mode, so
+   * this does not rank the home's devices as `getSnapshot` does: schedules and
+   * mode preparations resolve names many times in one plan build.
+   */
+  getAllModes = (): Set<string> => (
+    getAllModes(this.lastGood.operatingMode, this.lastGood.priorities, this.lastGood.targets)
+  );
 
   resolveOperatingModeForDevice = (deviceId: string) => this.deviceModeResolver.resolve(deviceId);
 
