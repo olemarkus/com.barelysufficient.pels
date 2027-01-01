@@ -136,7 +136,7 @@ describe('callApi', () => {
       const cb = typeof bodyOrCallback === 'function' ? bodyOrCallback : callback;
       calls += 1;
       if (calls === 1) cb?.(null, { ok: true });
-      else cb?.(new Error('App is not available'));
+      else cb?.(new Error('App crashed'));
     });
     const { callApi, setHomeyClient } = await import('../src/ui/homey.ts');
     const { readCallFailure } = await import('../src/ui/apiCallFailure.ts');
@@ -147,7 +147,7 @@ describe('callApi', () => {
     const error = await callApi('GET', '/ui_power').catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toBe('Homey api GET /ui_power failed: App is not available');
+    expect((error as Error).message).toBe('Homey api GET /ui_power failed: App crashed');
     expect(readCallFailure(error)).toMatchObject({
       method: 'GET',
       uri: '/ui_power',
@@ -156,6 +156,36 @@ describe('callApi', () => {
       visibility: 'visible',
       sinceApiSuccessMs: 30_000,
     });
+  });
+
+  it('reads again when Homey refuses a GET while the phone wakes the page, but never repeats a write', async () => {
+    vi.useFakeTimers();
+    let refusals = 2;
+    const api = vi.fn((
+      _method: string,
+      _uri: string,
+      bodyOrCallback: unknown,
+      callback?: HomeyCallback<unknown>,
+    ) => {
+      const cb = typeof bodyOrCallback === 'function' ? bodyOrCallback : callback;
+      if (refusals > 0) {
+        refusals -= 1;
+        cb?.(new Error('App is not available'));
+        return;
+      }
+      cb?.(null, { ok: true });
+    });
+    const { callApi, setHomeyClient } = await import('../src/ui/homey.ts');
+    setHomeyClient(createClient({ api }));
+
+    const read = callApi('GET', '/ui_power');
+    await vi.advanceTimersByTimeAsync(1100);
+    await expect(read).resolves.toEqual({ ok: true });
+    expect(api).toHaveBeenCalledTimes(3);
+
+    refusals = 1;
+    await expect(callApi('POST', '/ui_homes_save', {})).rejects.toThrow('App is not available');
+    expect(api).toHaveBeenCalledTimes(4);
   });
 
   it('retries transient GET failures and resolves on a later attempt', async () => {

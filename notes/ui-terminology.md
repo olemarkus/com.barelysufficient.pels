@@ -2450,6 +2450,15 @@ budget data` or `Yesterday history is not available yet.` for such a day: no
 budget data will arrive for it. The string is `YESTERDAY_NO_BUDGET_RECORDED` in
 `packages/shared-domain/src/dailyBudgetHeroStrings.ts`.
 
+### Budget tab when the budget could not be read
+
+`Waiting for daily budget data` and `PELS is preparing the daily plan. Check
+again shortly.` are for a budget the app says it does not have yet. A read that
+gets no answer says nothing about the plan: today's budget stays up once shown,
+and with none to show the hero says `Daily budget couldn’t be read`, then
+`PELS tries again shortly.` (`DAILY_BUDGET_UNREAD`,
+`DAILY_BUDGET_UNREAD_RETRYING`).
+
 ### Budget tab chart readout (pinned, one interaction grammar)
 
 The Budget chart (Progress + Hourly plan modes) reuses the same pinned-readout primitive. Vocabulary: `Budget` / `Actual` / `Projection` / `Price`. The dashed slate reference stroke is the **budget pace** (the daily budget spread across the day, cumulative) — it is labelled `Budget`, never `Plan` (the weather-blind "Plan" line was retired; "typical usage" lives on the Usage and Weather surfaces, not here). Stroke grammar: solid mint `Actual` up to a visible now dot, dotted ice-blue `Projection` after it, dashed slate `Budget` reference with a `Budget N kWh` pill at its end. Resolvers live in `packages/settings-ui/src/ui/budgetRedesignChartData.ts` + `chartTooltipFormat.ts`.
@@ -2740,7 +2749,11 @@ behind one notice card instead of rendering zeros — a fabricated
 `HOME_SCOPE_USAGE_UNAVAILABLE_*` in `homeScopeCopy.ts`): headline
 `Usage couldn’t be read`, body `PELS couldn’t read usage for this part of the
 home right now. Check back in a moment, or pick another part of the home
-above.` A served meter area with nothing recorded yet is a different, healthy
+above.` A home with no meter areas has no other part to pick, so its body is
+`PELS couldn’t read your usage right now. Check back in a moment.`
+(`USAGE_UNAVAILABLE_BODY`). A re-read that gets no answer leaves the figures
+already drawn for the same home up, and the notice is only for a home with none.
+A served meter area with nothing recorded yet is a different, healthy
 state: it keeps the normal empty surfaces, but the awaiting-samples line reads
 `No usage recorded for this part of the home yet.`
 (`formatPowerUsageEmptyForMeterArea` in `powerUsageStrings.ts`) — never the

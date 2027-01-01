@@ -35,9 +35,11 @@ import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
  * fetch included (root AGENTS.md, "Validation belongs at the boundary").
  * Letting a rejection propagate would abort the caller's render pass before
  * the honest-state flip: an area→Main switch with a cold bare cache would
- * leave Main's chip sitting over the previous area's figures. A read the
- * runtime could not answer IS the `unavailable` state.
+ * leave Main's chip sitting over the previous area's figures. A read that got
+ * no answer is `failed`, apart from `unavailable`, which is an answer: figures
+ * already on screen for the same home outlive the first, not the second.
  */
+export type UsagePowerRead = HomeScopedRead<SettingsUiPowerPayload> | { readonly state: 'failed' };
 
 const hasOwn = (value: Record<string, unknown>, key: string): boolean => (
   Object.prototype.hasOwnProperty.call(value, key)
@@ -77,14 +79,14 @@ const resolveMainPowerRead = (value: unknown): HomeScopedRead<SettingsUiPowerPay
   };
 };
 
-export const readUsagePower = async (): Promise<HomeScopedRead<SettingsUiPowerPayload>> => {
+export const readUsagePower = async (): Promise<UsagePowerRead> => {
   const { selectedHomeId } = getHomeScope();
   if (selectedHomeId === MAIN_HOME_ID) {
     try {
       return resolveMainPowerRead(await getApiReadModel<unknown>(SETTINGS_UI_POWER_PATH));
     } catch (caught) {
       void logSettingsError('Failed to read the whole home\'s power data', caught, 'usagePowerRead');
-      return { state: 'unavailable' };
+      return { state: 'failed' };
     }
   }
   try {
@@ -96,6 +98,6 @@ export const readUsagePower = async (): Promise<HomeScopedRead<SettingsUiPowerPa
     );
   } catch (caught) {
     void logSettingsError('Failed to read the meter area\'s power data', caught, 'usagePowerRead');
-    return { state: 'unavailable' };
+    return { state: 'failed' };
   }
 };

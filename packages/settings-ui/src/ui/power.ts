@@ -34,13 +34,14 @@ import { classifyCapacityPeak } from './capacityPeakRead.ts';
 import { classifyCapacityScalarsRead } from './capacityScalarsRead.ts';
 import { classifyCapacityTariffStatus } from './capacityTariffRead.ts';
 import { areMeterAreasInUse, getHomeScope } from './homeScope.ts';
-import { readUsagePower } from './usagePowerRead.ts';
+import type { UsagePowerRead } from './usagePowerRead.ts';
 import { renderPhasePeaks } from './phasePeaksCard.ts';
 import { createToggleGroup } from './components.ts';
 import type { SettingsUiPowerTracker } from '../../../contracts/src/powerTrackerTypes.ts';
 import {
   HOME_SCOPE_USAGE_UNAVAILABLE_BODY,
   HOME_SCOPE_USAGE_UNAVAILABLE_HEADLINE,
+  USAGE_UNAVAILABLE_BODY,
   resolveUsageFooterText,
 } from './homeScopeCopy.ts';
 import {
@@ -81,7 +82,6 @@ import {
 } from './powerStats.ts';
 
 type PowerUsageEntry = UsageDayEntry;
-type UsagePowerRead = Awaited<ReturnType<typeof readUsagePower>>;
 type ServedUsagePowerRead = Extract<UsagePowerRead, { state: 'served' }>;
 
 type HourlyPatternView = 'all' | 'weekday' | 'weekend';
@@ -458,8 +458,14 @@ const applyUsageScopeReadState = (state: 'served' | 'unavailable'): void => {
   const headline = document.getElementById('usage-scope-unavailable-headline');
   if (headline) headline.textContent = HOME_SCOPE_USAGE_UNAVAILABLE_HEADLINE;
   const body = document.getElementById('usage-scope-unavailable-body');
-  if (body) body.textContent = HOME_SCOPE_USAGE_UNAVAILABLE_BODY;
+  if (body) body.textContent = areMeterAreasInUse() ? HOME_SCOPE_USAGE_UNAVAILABLE_BODY : USAGE_UNAVAILABLE_BODY;
   notice.hidden = state !== 'unavailable';
+};
+
+/** Put the figures already drawn back in view, after a re-read for the same home got no answer. */
+export const showKeptUsage = (): void => {
+  applyUsageScopeReadState('served');
+  clearUsagePanelLoadingState();
 };
 
 /**
@@ -479,8 +485,8 @@ export const renderPowerStatsFromRead = async (
     // ONE discriminated read drives this render pass: the honest-state flip,
     // the stats, and the solar card all resolve from the same payload.
     if (!isCurrentRun()) return;
-    applyUsageScopeReadState(read.state);
-    if (read.state === 'unavailable') return;
+    applyUsageScopeReadState(read.state === 'served' ? 'served' : 'unavailable');
+    if (read.state !== 'served') return;
     // In the same fenced pass as the figures, so the footer names the home they
     // belong to (the reset it points at clears the Main home only).
     const footer = document.getElementById('usage-footer-text');

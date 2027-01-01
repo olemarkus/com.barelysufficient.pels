@@ -21,7 +21,7 @@ import type { HomeyCallback, HomeySettingsClient } from '../src/ui/homey.ts';
  *    a producer that ignored the query) must never surface tracker fields:
  *    the empty shape would render as fabricated zeros in that area's history.
  * 3. A THROWN read — either branch — is classified at this boundary as
- *    `unavailable`, never propagated: a rejection escaping the reader aborts
+ *    `failed`, never propagated: a rejection escaping the reader aborts
  *    the caller's render pass before the honest-state flip, leaving the fresh
  *    scope's chip over the previous home's figures (the area→Main switch with
  *    a cold bare cache).
@@ -235,10 +235,10 @@ describe('readUsagePower', () => {
     expect('payload' in read).toBe(false);
   });
 
-  it('classifies a THROWN scoped read as unavailable — the adapter owns the failure', async () => {
+  it('classifies a THROWN scoped read as failed — the adapter owns the failure', async () => {
     // No scoped response installed: the client rejects the request, the way a
     // transient Homey transport miss does mid-scope-switch. The rejection must
-    // become the explicit `unavailable` result HERE — propagating it would
+    // become the explicit `failed` result HERE — propagating it would
     // abort the caller's render pass before the honest-state flip, leaving the
     // new scope's chip over the previous home's figures.
     await installClient({ '/ui_homes': ROSTER_PAYLOAD });
@@ -247,14 +247,14 @@ describe('readUsagePower', () => {
 
     const read = await readUsagePower();
 
-    expect(read.state).toBe('unavailable');
+    expect(read.state).toBe('failed');
     expect('payload' in read).toBe(false);
   });
 
-  it('classifies a THROWN Main read as unavailable — the adapter owns that failure too', async () => {
+  it('classifies a THROWN Main read as failed — the adapter owns that failure too', async () => {
     // No bare response installed: the Main selection's read rejects after the
     // transport's retries (a cold cache, so nothing absorbs the miss). The
-    // rejection must become the explicit `unavailable` result HERE, exactly as
+    // rejection must become the explicit `failed` result HERE, exactly as
     // the scoped branch's does — escaping, it aborts the caller's render pass
     // after a scope reset, leaving Main's chip over the previous area's data.
     await installClient({});
@@ -262,7 +262,7 @@ describe('readUsagePower', () => {
 
     const read = await readUsagePower();
 
-    expect(read.state).toBe('unavailable');
+    expect(read.state).toBe('failed');
     expect('payload' in read).toBe(false);
   });
 });

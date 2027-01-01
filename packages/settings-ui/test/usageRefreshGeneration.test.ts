@@ -167,6 +167,13 @@ const settle = async (): Promise<void> => {
   await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
 };
 
+// A read without an answer arms the page's retry. Held timers keep that retry
+// inside its own test; `afterEach` drops them.
+const holdTimers = (): void => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: FIXED_NOW });
+};
+const settleHeld = (): Promise<unknown> => vi.advanceTimersByTimeAsync(0);
+
 const heroText = () => document.getElementById('usage-hero-headline')!.textContent;
 const dayTotalText = () => document.getElementById('usage-day-total')!.textContent;
 const scopeReadState = () => document.getElementById('usage-panel')!.dataset.scopeRead;
@@ -255,6 +262,7 @@ describe('Usage refresh generation guard', () => {
   });
 
   it('keeps a failed Main read unavailable instead of masking it with a second read', async () => {
+    holdTimers();
     buildUsageDom();
     let powerReadCount = 0;
     const { setHomeyClient } = await import('../src/ui/homey.ts');
@@ -289,6 +297,55 @@ describe('Usage refresh generation guard', () => {
     expect(scopeReadState()).toBe('unavailable');
     expect(document.getElementById('usage-scope-unavailable')!.hidden).toBe(false);
     expect(heroText()).toBe('-- kWh today');
+  });
+
+  it('keeps the figures when a re-read gets no answer, and reads again by itself', async () => {
+    buildUsageDom();
+    const client = await installDeferredClient(['/ui_power']);
+    const { refreshPowerData } = await import('../src/ui/uiRefreshTasks.ts');
+    const { invalidateApiCacheForAllHomes } = await import('../src/ui/homey.ts');
+    const firstOpen = refreshPowerData();
+    await settle();
+    client.respond('/ui_power', null, mainPowerPayload());
+    await firstOpen;
+
+    holdTimers();
+    invalidateApiCacheForAllHomes('/ui_power');
+    const secondOpen = refreshPowerData();
+    await settleHeld();
+    client.respond('/ui_power', new Error('no answer'));
+    await secondOpen;
+    expect(scopeReadState()).toBe('served');
+    expect(document.getElementById('usage-scope-unavailable')!.hidden).toBe(true);
+    expect(heroText()).toBe('2.0 kWh today');
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    const later = mainPowerPayload();
+    later.tracker.buckets[HOUR_ISO] = 3;
+    client.respond('/ui_power', null, later);
+    await settleHeld();
+    expect(heroText()).toBe('3.0 kWh today');
+  });
+
+  it('shows the notice, not the area\'s figures, when the read after switching home gets no answer', async () => {
+    holdTimers();
+    buildUsageDom();
+    const client = await installDeferredClient(['/ui_power', SCOPED_POWER_URI]);
+    const { refreshHomeScope, selectHomeScope } = await import('../src/ui/homeScope.ts');
+    await import('../src/ui/uiRefreshTasks.ts');
+    await refreshHomeScope();
+    selectHomeScope(AREA);
+    await settleHeld();
+    client.respond(SCOPED_POWER_URI, null, areaPowerPayload());
+    await settleHeld();
+    expect(heroText()).toBe('0.7 kWh today');
+
+    selectHomeScope('main');
+    await settleHeld();
+    client.respond('/ui_power', new Error('no answer'));
+    await settleHeld();
+    expect(scopeReadState()).toBe('unavailable');
+    expect(document.getElementById('usage-scope-unavailable')!.hidden).toBe(false);
   });
 
   it('a run superseded during the solar/prices await must not paint its hero', async () => {

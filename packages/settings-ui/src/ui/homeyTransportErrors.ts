@@ -26,7 +26,9 @@ export const isHomeyTransportErrorMessage = (message: string): boolean => {
     || isAppNotReadyErrorMessage(message);
 };
 
-// Subset of transport errors that are worth retrying. The "Cannot METHOD
+// Errors worth reading again after: the transient transport errors above, and
+// Homey's refusal while a phone wakes the page, which is logged as an error of
+// its own when it outlasts the retries. The "Cannot METHOD
 // /api/app/" family is Homey's 404 for unregistered endpoints — that's
 // structural, not transient, so retrying just delays the eventual failure.
 export const isRetryableHomeyTransportErrorMessage = (message: string): boolean => {
@@ -35,6 +37,7 @@ export const isRetryableHomeyTransportErrorMessage = (message: string): boolean 
   return lower.includes('homey sdk not ready')
     || lower.includes('network request failed')
     || lower.includes('socket hang up')
+    || lower.includes('app is not available')
     || isMissingHomeyApiAdapter
     || lower.includes('timeout')
     || isAppNotReadyErrorMessage(message);

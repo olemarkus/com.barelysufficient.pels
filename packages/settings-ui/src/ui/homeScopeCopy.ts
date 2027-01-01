@@ -52,6 +52,9 @@ export const HOME_SCOPE_USAGE_UNAVAILABLE_HEADLINE = 'Usage couldn’t be read';
 export const HOME_SCOPE_USAGE_UNAVAILABLE_BODY = 'PELS couldn’t read usage for this part of the home right now. '
   + 'Check back in a moment, or pick another part of the home above.';
 
+/** The same notice in a home with no meter areas, where there is no other part to pick. */
+export const USAGE_UNAVAILABLE_BODY = 'PELS couldn’t read your usage right now. Check back in a moment.';
+
 /**
  * Overview honest state when the selected part of the home cannot be served
  * (`homeScope: unavailable`). Same contract as the Usage notice above: the
