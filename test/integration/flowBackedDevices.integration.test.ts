@@ -1,5 +1,5 @@
 import { createApp, cleanupApps, getTransportSnapshotForTests } from '../utils/appTestUtils';
-import { mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
+import { declareFlowBackedCards, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
 import type { TargetDeviceSnapshot, EvObservedProbe, MeasuredPowerObservedProbe } from '../../packages/contracts/src/types';
 import { FLOW_REPORTED_DEVICE_CAPABILITIES } from '../../lib/utils/settingsKeys';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
@@ -106,6 +106,7 @@ describe('Flow-backed device support', () => {
   beforeEach(() => {
     setMockDrivers({});
     resetMockHomey();
+    declareFlowBackedCards();
     vi.clearAllTimers();
     vi.restoreAllMocks();
   });

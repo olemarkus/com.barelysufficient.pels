@@ -49,7 +49,7 @@ describe('per-device settings maps', () => {
     settings.set('managed_devices', malformed);
     expect(holderOf('managed_devices').deviceIds()).toBeNull();
     expect(holderOf('managed_devices').clear(GONE)).toBe(false);
-    expect(settings.get('managed_devices')).toBe(malformed);
+    expect(settings.get('managed_devices')).toEqual(malformed);
   });
 
   it.each([

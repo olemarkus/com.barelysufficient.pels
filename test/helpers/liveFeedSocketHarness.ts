@@ -31,6 +31,7 @@
 // (`prices.test.ts` mocks `https`) loads the setup's imports through Node's own
 // strip-only TypeScript loader. So: explicit `.ts` import extensions, and no
 // syntax that loader cannot strip (no parameter properties, no enums).
+import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { Manager, Socket } from 'socket.io-client';
 import { partialDouble } from './partialDouble.ts';
@@ -39,6 +40,11 @@ type Acknowledge = (error?: Error | null) => void;
 type AcknowledgeMode = 'auto' | 'manual';
 
 const DEVICES_URI = 'homey:manager:devices';
+
+/** Homey gives a change nobody supplied an id for a random one, so every frame carries one. */
+const capabilityFrame = (capabilityId: string, value: unknown, transactionId: string = randomUUID()) => (
+  { capabilityId, value, transactionId, transactionTime: Date.now() }
+);
 const deviceUri = (deviceId: string): string => `homey:device:${deviceId}`;
 
 // Counts every subscribe request and acknowledgement, so `settleLiveFeed` can
@@ -142,7 +148,7 @@ class LiveFeedSocket {
   }
 
   capability(deviceId: string, capabilityId = 'measure_power', value: unknown = 500): void {
-    this.deliver(deviceUri(deviceId), 'capability', { capabilityId, value });
+    this.deliver(deviceUri(deviceId), 'capability', capabilityFrame(capabilityId, value));
   }
 }
 
@@ -243,7 +249,7 @@ export function publishDeviceUpdate(device: unknown): void {
  * device. `transactionId` is the writer's when the frame echoes a write.
  */
 export function publishCapability(deviceId: string, capabilityId: string, value: unknown, transactionId?: string): void {
-  deliver(deviceUri(deviceId), 'capability', { capabilityId, value, ...(transactionId ? { transactionId } : {}) });
+  deliver(deviceUri(deviceId), 'capability', capabilityFrame(capabilityId, value, transactionId));
 }
 
 /**
@@ -276,7 +282,7 @@ export async function emitCapability(
   deviceId: string, capabilityId: string, value: unknown, transactionId?: string,
 ): Promise<void> {
   await settleLiveFeed();
-  if (!deliver(deviceUri(deviceId), 'capability', { capabilityId, value, ...(transactionId ? { transactionId } : {}) })) {
+  if (!deliver(deviceUri(deviceId), 'capability', capabilityFrame(capabilityId, value, transactionId))) {
     throw new Error(`No device live feed is subscribed to ${deviceUri(deviceId)}`);
   }
 }

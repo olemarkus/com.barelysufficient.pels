@@ -7,7 +7,7 @@ import {
   extractLiveMeterItems,
   extractLiveMeterPowerWatts,
 } from '../../lib/device/managerEnergy';
-import { mockHomeyInstance } from '../mocks/homey';
+import { MockDevice, MockDriver, mockHomeyInstance, setMockDrivers } from '../mocks/homey';
 import {
   fetchLiveGenerationW,
   fetchLiveMeterItems,
@@ -456,7 +456,13 @@ describe('fetchLiveMeterReport', () => {
 describe('DeviceTransport.readMeters', () => {
   const logger = makeLogger();
 
+  beforeEach(() => {
+    const meters = ['meter-main', 'meter-area'].map((id) => new MockDevice(id, id, ['measure_power'], 'sensor'));
+    setMockDrivers({ meters: new MockDriver('meters', meters) });
+  });
+
   afterEach(() => {
+    setMockDrivers({});
     vi.restoreAllMocks();
   });
 
@@ -483,6 +489,7 @@ describe('DeviceTransport.readMeters', () => {
     await expect(transport.readMeters(['meter-main', 'meter-area', 'gone'])).resolves.toEqual({
       meterPowerW: { 'meter-main': 3_000, 'meter-area': 1_200 },
       generationW: 400,
+      removedMeterDeviceIds: ['gone'],
     });
     expect(setGenerationW).toHaveBeenCalledWith(400, expect.any(Number));
   });

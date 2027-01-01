@@ -17,6 +17,7 @@ import {
   getLatestPlanSnapshotForTests,
   mockHomeyInstance,
   resetMockHomey,
+  declareFlowBackedCards,
   setMockDrivers,
   MockDevice,
   MockDriver,
@@ -183,6 +184,7 @@ describe('MyApp initialization', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
 
     resetMockHomey();
+    declareFlowBackedCards();
     mockHomeyInstance.settings.set('price_scheme', 'flow');
     vi.clearAllTimers();
   });
@@ -350,8 +352,8 @@ describe('MyApp initialization', () => {
     const app = createApp();
     app['flowReportedCapabilities'] = { ...existing };
 
-    // Persisted setting is missing / empty — simulates a transient SDK miss.
-    mockHomeyInstance.settings.set(FLOW_REPORTED_DEVICE_CAPABILITIES, undefined);
+    // The key is listed but reads null, so it does not prove there are no reports.
+    mockHomeyInstance.settings.set(FLOW_REPORTED_DEVICE_CAPABILITIES, null);
     const setSpy = vi.spyOn(mockHomeyInstance.settings, 'set');
 
     app['flowBacked'].loadPersistedState();
@@ -2079,7 +2081,8 @@ describe('MyApp initialization', () => {
 
     const nowSpy = vi.spyOn(Date, 'now');
     try {
-      const baseNow = new Date('2026-03-12T11:00:00.000Z').getTime();
+      // After the boot reports, as the later ones in this test are.
+      const baseNow = Date.now() + 1_000;
       nowSpy.mockReturnValue(baseNow);
 
       await app.planService.rebuildPlanFromCache('unknown');
@@ -2968,6 +2971,7 @@ describe('periodic snapshot refresh scheduling', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
 
     resetMockHomey();
+    declareFlowBackedCards();
     mockHomeyInstance.settings.set('price_scheme', 'flow');
   });
 

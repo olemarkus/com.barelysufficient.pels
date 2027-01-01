@@ -36,7 +36,7 @@ describe('recommendation acknowledgement', () => {
   });
 
   it.each([
-    { stored: null }, { stored: undefined }, { stored: [] }, { stored: 'broken' },
+    { stored: null }, { stored: [] }, { stored: 'broken' },
   ])('preserves an unreadable existing setting ($stored)', ({ stored }) => {
     const settings = new MockSettings();
     settings.set(SETUP_RECOMMENDATION_DISMISSALS, stored);

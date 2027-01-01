@@ -257,7 +257,7 @@ describe('observation-origin mode edits', () => {
     expect(reloadMain).not.toHaveBeenCalled();
   });
 
-  it.each([null, { Home: { heater: Number.NaN } }, {}])('preserves unavailable or incomplete catalogs', (catalog) => {
+  it.each([null, { Home: { heater: null } }, {}])('preserves unavailable or incomplete catalogs', (catalog) => {
     const { settings, key, service, reloadMain } = start();
     settings.set(key, catalog);
     service.accept(adjustment);

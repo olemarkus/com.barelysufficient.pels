@@ -113,7 +113,7 @@ describe('readWholeHomeMeterScopeSignature', () => {
     homey.settings.set(HOMEY_ENERGY_METER_DEVICE_ID, 'meter-main');
     // Key present but value unreadable → `missing_existing_key` suspect: the
     // classifier must not convert a transient miss into the Flow default.
-    homey.settings.set(POWER_SOURCE, undefined);
+    homey.settings.set(POWER_SOURCE, null);
     expect(readWholeHomeMeterScopeSignature(homey)).toBeUndefined();
   });
 });

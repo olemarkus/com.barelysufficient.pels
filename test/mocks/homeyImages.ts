@@ -39,7 +39,7 @@ export const createMockImagesManager = (): MockImagesManager => {
         // The message shape matters: callers tell "this image is already gone"
         // from a real failure by matching on it (see
         // `isMissingRetiredPlanImageError` in drivers/pels_insights/device.ts).
-        throw new Error(`Invalid Image ID: ${imageId}`);
+        throw new Error('Invalid Image');
       }
       return {
         unregister: async (): Promise<void> => {

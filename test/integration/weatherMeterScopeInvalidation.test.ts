@@ -493,7 +493,7 @@ describe('weather meter-scope invalidation through the settings-change seam', ()
       meterKwhDeviceId: undefined,
       kwhPurgeVersion: undefined,
     });
-    const harness = buildHarness(history, { fetchInsights }, { powerSource: undefined });
+    const harness = buildHarness(history, { fetchInsights }, { powerSource: null });
     await vi.advanceTimersByTimeAsync(0);
 
     expect(fetchInsights).not.toHaveBeenCalled();

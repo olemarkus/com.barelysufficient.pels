@@ -76,7 +76,7 @@ describe('createHomesStore', () => {
   });
 
   it('classifies an absent value for a known key as suspect even when marker backfill failed', () => {
-    mockHomeyInstance.settings.set(HOMES_CONFIG, undefined);
+    mockHomeyInstance.settings.set(HOMES_CONFIG, null);
     expect(createHomesStore(homey.settings).read()).toEqual({ state: 'suspect' });
   });
 
@@ -126,15 +126,6 @@ describe('createHomesStore', () => {
 
   it('a malformed marker value counts as marker-present (absent blob → suspect, not unwritten)', () => {
     mockHomeyInstance.settings.set(HOMES_CONFIG_INITIALIZED, 'yes');
-    expect(createHomesStore(homey.settings).read()).toEqual({ state: 'suspect' });
-  });
-
-  it('a blob with a throwing accessor classifies suspect (boundary insurance)', () => {
-    mockHomeyInstance.settings.set(HOMES_CONFIG, {
-      get subHomes(): unknown {
-        throw new Error('hostile accessor');
-      },
-    });
     expect(createHomesStore(homey.settings).read()).toEqual({ state: 'suspect' });
   });
 

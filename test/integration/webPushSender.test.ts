@@ -125,7 +125,7 @@ describe('web push sender', () => {
     expect(logs.findEvent('web_push_refused')).toMatchObject({
       pushService: 'updates.push.services.mozilla.com', status: 500,
     });
-    expect(settings.get(WEB_PUSH_SUBSCRIPTIONS)).toBe(before);
+    expect(settings.get(WEB_PUSH_SUBSCRIPTIONS)).toEqual(before);
     // No line carries an endpoint path or a key.
     const logged = JSON.stringify(logs.events);
     expect(logged).not.toContain('synthetic-phone');
