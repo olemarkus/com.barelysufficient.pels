@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act } from 'preact/test-utils';
 import {
   renderElectricityPricesView,
@@ -1294,6 +1294,9 @@ describe('ElectricityPricesView, focused setup', () => {
     ['NO1', false,
       'Until you choose your price area, PELS uses NO1, where the fixed spot price is 50 øre/kWh (including VAT).'],
   ] as const)('shows the runtime Norgespris rate for %s and whether the area is chosen (%s)', (area, chosen, expected) => {
+    // The fixed rate changes with the year, so the test names the one it is about.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 1) });
+    onTestFinished(() => { vi.useRealTimers(); });
     const mount = mountSetup({
       config: buildConfig({ norwayPriceModel: 'norgespris', priceArea: area }),
       norwayChoices: {
