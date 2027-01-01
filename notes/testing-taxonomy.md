@@ -157,7 +157,7 @@ unaffected.
 
 Every spec lives under `test/unit/`, `test/integration/`, or `test/e2e/` (plus `test/tz/` for
 the timezone harness and `test/approved/` for approved behaviour). Each tier is its own vitest config and uses forks, bounded to at most
-two workers locally so concurrent worktrees cannot exhaust the machine. Integration and e2e
+four workers, and the test lock lets one worktree run at a time. Integration and e2e
 spawn an isolated fork per file. The unit lane reuses its forks across files and clears the
 module registry before each file (`test/utils/freshModuleRegistry.ts`), so source-module
 state and `vi.mock()` factories stay per file; externalized `node_modules` packages are

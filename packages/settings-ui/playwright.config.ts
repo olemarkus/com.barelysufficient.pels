@@ -8,14 +8,14 @@ const SHOULD_BUILD = process.env.PELS_E2E_BUILD !== '0';
 const CHROMIUM_EXECUTABLE_PATH = process.env.PELS_E2E_CHROMIUM_EXECUTABLE_PATH;
 // GitHub's runners have four cores; one is left for the browser's own processes
 // and the static server.
-const CI_WORKERS = 3;
-const configuredWorkers = Number(process.env.PELS_PLAYWRIGHT_WORKERS ?? '2');
+const MAX_WORKERS = 3;
+const configuredWorkers = Number(process.env.PELS_PLAYWRIGHT_WORKERS ?? MAX_WORKERS);
 const explicitlyRequestedCapture = process.argv.some((argument) => (
   /screenshots?(?:\.spec\.ts)?(?::\d+(?::\d+)?)?$/u.test(argument)
 ));
 
-if (!Number.isInteger(configuredWorkers) || configuredWorkers < 1 || configuredWorkers > 2) {
-  throw new Error('PELS_PLAYWRIGHT_WORKERS must be 1 or 2');
+if (!Number.isInteger(configuredWorkers) || configuredWorkers < 1 || configuredWorkers > MAX_WORKERS) {
+  throw new Error(`PELS_PLAYWRIGHT_WORKERS must be an integer from 1 to ${MAX_WORKERS}`);
 }
 
 // A local run without --project covers the primary width only (about 2 min
@@ -54,7 +54,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? CI_WORKERS : configuredWorkers,
+  workers: configuredWorkers,
   reporter: 'html',
   use: {
     baseURL: BASE_URL,
