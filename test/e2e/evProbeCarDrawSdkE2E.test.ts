@@ -194,8 +194,8 @@ describe('EV probe judged on the car draw (SDK-boundary e2e)', () => {
     expect(readReachability()).toBeUndefined();
   });
 
-  it('tries the level above the minimum for a car that always draws 80 % of its offer, sees it follow, and offers it the top', async () => {
-    const { easee } = await runSession((offeredA) => offeredA * 0.8, true, 60 * 60_000);
+  it('tries the level above the minimum for a car that always draws 75 % of its offer, sees it follow, and offers it the top', async () => {
+    const { easee } = await runSession((offeredA) => offeredA * 0.75, true, 60 * 60_000);
     expect(easee.currents()).toEqual([8, 32]);
     expect(readReachability()).toBeUndefined();
     expect(readCarLimits()).toBeUndefined();

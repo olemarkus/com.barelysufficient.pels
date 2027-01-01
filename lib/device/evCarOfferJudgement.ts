@@ -11,7 +11,9 @@
  * 3-phase charger.
  */
 import { resolveTargetPowerProbeRetryAtMs } from '../ports/targetPowerReachabilityOwner';
-import { EV_OFFER_SETTLE_MS, FULL_DRAW_SHARE, followsChange, type EvOfferDraw } from './evOfferReading';
+import {
+    EV_OFFER_SETTLE_MS, followsChange, isDrawBelowOffer, resolveFullDrawA, type EvOfferDraw,
+} from './evOfferReading';
 
 /** One reading of the charger: its offer and its car's draw, or why there is none. */
 export type CarOfferReading =
@@ -113,7 +115,7 @@ const notAnswered = (reason: NotAnsweredReason): CarOfferVerdict => ({ kind: 'no
 
 /** The highest ladder level a draw takes in full; absent under the lowest level. */
 export const resolveCreditedLevelA = (ladderA: readonly number[], drawA: number): number | undefined => {
-    const credited = ladderA.filter((levelA) => levelA > 0 && levelA * FULL_DRAW_SHARE <= drawA);
+    const credited = ladderA.filter((levelA) => levelA > 0 && resolveFullDrawA(levelA) <= drawA);
     return credited.length > 0 ? Math.max(...credited) : undefined;
 };
 
@@ -127,8 +129,8 @@ type ChargingReading = Extract<CarOfferReading, { kind: 'charging' }>;
 /**
  * A car held at the lowest level stays held until a reading credits a level.
  * At the settled lowest offer, a draw that followed the lowering takes a share
- * of any offer; a draw of 85 % of the offer takes it. A trial of the level
- * above, once settled, ends the hold when the car takes 85 % of it, finds a
+ * of any offer; a draw that takes the offer in full ends the hold. A trial of the level
+ * above, once settled, ends the hold when the car takes it in full, finds a
  * car that takes a share when its draw followed the raise, and otherwise backs
  * off. Either way out, PELS offers what fits again and judges it as any other
  * offer.
@@ -143,7 +145,7 @@ const judgeHeldCar = (
     const settled = reading.atMs - offer.sinceMs >= EV_OFFER_SETTLE_MS;
     if (reading.offeredA > stage.levelA) {
         if (!settled || reading.atMs < stage.nextTrialAtMs) return held(stage);
-        if (reading.drawA >= reading.offeredA * FULL_DRAW_SHARE) return { stage: { kind: 'judging' }, verdict: TAKEN };
+        if (!isDrawBelowOffer(reading)) return { stage: { kind: 'judging' }, verdict: TAKEN };
         if (stage.atLowest && followsChange(stage.atLowest, reading)) return follows;
         const failedTries = stage.failedTries + 1;
         const nextTrialAtMs = resolveTargetPowerProbeRetryAtMs(reading.atMs, failedTries);
@@ -154,7 +156,7 @@ const judgeHeldCar = (
     const holding = atSettledLowest
         ? { ...stage, atLowest: { offeredA: reading.offeredA, drawA: reading.drawA } } : stage;
     if (resolveCreditedLevelA(ladderA, reading.drawA) === undefined) return held(holding);
-    const taken = reading.drawA >= reading.offeredA * FULL_DRAW_SHARE;
+    const taken = !isDrawBelowOffer(reading);
     return { stage: { kind: 'judging' }, verdict: taken ? TAKEN : notAnswered('climbing') };
 };
 
@@ -168,7 +170,7 @@ const watchOffer = (offer: OfferWatch | undefined, reading: ChargingReading): Of
 
 /**
  * The car's answer to the present offer once it has run one settle: taken
- * when the car draws 85 % of it now or did at any time this connection.
+ * when the car takes it in full now or did at any time this connection.
  * Otherwise judged one settle apart: held at the lowest level while the draw
  * credits no level, not answered while it credits a higher level than at the
  * last checkpoint, else limited to the level it credits.
@@ -181,7 +183,7 @@ const judgeOffer = (
     if (reading.atMs - offer.sinceMs < EV_OFFER_SETTLE_MS) {
         return { offer, stage: judging, verdict: notAnswered('settling') };
     }
-    const takenAtA = offer.offeredA * FULL_DRAW_SHARE;
+    const takenAtA = resolveFullDrawA(offer.offeredA);
     if (reading.drawA >= takenAtA || maxDrawA >= takenAtA) {
         const lifts = savedLimitA !== undefined && offer.offeredA > savedLimitA;
         return { offer, stage: judging, verdict: TAKEN, ...(lifts ? { change: 'limit_lifted' as const } : {}) };
