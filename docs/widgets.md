@@ -17,7 +17,7 @@ Answers **"how much room do I have right now?"**
 
 The widget shows:
 
-- **What the home draws now** and the limit it is measured against, with a bar between them. Usually that is the point near which PELS starts reducing loads (**Reduces near 7.0 kW**). When your main fuse or grid import limit is the tighter one, it is that limit, and when one phase is the problem, the current on that phase (**24 A on L1**, **Main fuse 25 A**).
+- **What the home draws now** and the limit it is measured against, with a bar between them. With room to spare that is the point near which PELS starts reducing loads (**Reduces near 7.0 kW**). While PELS is acting on a limit it is that limit: your main fuse, your grid import limit or the peak demand target, and the current on one phase when that phase is the problem (**24 A on L1**, **Main fuse 25 A**).
 - **What PELS is doing about it.** With room to spare the bottom line says how much, for example **3.8 kW available**. While a limit holds something it gives the same answer as the top of the Overview, such as **Holding back 2 devices**.
 - **When you are needed.** The line and the bar turn red only when a limit is exceeded and PELS has nothing left to turn down, or when Simulation mode keeps it from acting.
 - **Price low** or **Price high** when prices are cheap or expensive (hidden when prices are normal, or when the line needs the space).

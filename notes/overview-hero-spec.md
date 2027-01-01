@@ -61,7 +61,8 @@ situation, in this order. The first **alarm** leads; without one, the first
 answer does. The **Available power** widget prints the same heading and gauge, so
 the two cannot disagree. With nothing pressing, `resolveOverviewHero`
 (`packages/settings-ui/src/ui/overviewHero.ts`) gives the page's quiet line and
-the widget says how much power is available.
+the widget says how much power is available, against the reduction threshold that
+figure runs to (`thresholdGauge`).
 
 | Situation | Calm | The owner is needed |
 |---|---|---|

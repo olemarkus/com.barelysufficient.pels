@@ -28,8 +28,7 @@ export type PelsStatus = {
   /**
    * The binding power limit (`meta.softLimitKw`): the lowest of the enabled
    * capacity pace, daily budget pace and grid import target. `null` when none
-   * is enabled — a real state, not a missing figure: the headroom widget shows
-   * its "power limits off" state, and the Insights driver clears
+   * is enabled — a real state, not a missing figure: the Insights driver clears
    * `pels_hourly_limit_kw` (which mirrors this field) and `pels_headroom`.
    */
   powerLimitKw: number | null;
@@ -149,7 +148,7 @@ export function buildPelsStatus(
  * number; `powerNowKw` keeps its published `null` spelling.
  *
  * `hardCapHeadroomKw` and `shortfallBudgetHeadroomKw`: no PELS surface reads
- * them (the headroom widget moved to `projectedOverHardCap`); they are kept
+ * them; they are kept
  * because the settings-UI power API contract (`SettingsUiPowerStatus`)
  * declares them.
  */
@@ -162,7 +161,7 @@ function resolveMeasuredStatusFields(
   | 'projectedOverHardCap' | 'solarSurplusKw'
 > {
   // `powerNowKw` is the status's "measured draw or null" and `powerKnown` its
-  // backward-compatible twin; the driver and the widget were built against
+  // backward-compatible twin; the driver was built against
   // both, so both keep their published spelling.
   if (!meta.powerIsMeasured) return { powerNowKw: null, powerKnown: false };
   const projection = meta.capacityPeriodProjection;

@@ -25,21 +25,23 @@ type Home = {
   devices?: SettingsUiPlanSnapshot['devices'];
   phaseAmps?: number;
   measured?: boolean;
-  lastPowerUpdate?: number;
   priceLevel?: string;
   dryRun?: boolean;
 };
 
+const metaOf = (overrides: Parameters<typeof buildPlanMeta>[0] = {}) => (
+  buildPlanMeta({ lastPowerUpdateMs: NOW - 5_000, ...overrides })
+);
+
 const payload = ({
-  meta = buildPlanMeta(), devices = [], phaseAmps, measured = true, lastPowerUpdate = NOW - 5_000,
-  priceLevel = 'normal', dryRun = false,
+  meta = metaOf(), devices = [], phaseAmps, measured = true, priceLevel = 'normal', dryRun = false,
 }: Home = {}) => {
   const planStatuses = createPlanStatusRegistry();
-  planStatuses.publish(MAIN_HOME_ID, { priceLevel, lastPowerUpdate } as never);
+  planStatuses.publish(MAIN_HOME_ID, { priceLevel } as never);
   return buildHeadroomWidgetPayload({
     planStatuses,
     getLatestPlanSnapshotForUi: () => ({ meta, devices }),
-    mainTracker: { getState: () => (measured ? { lastPowerW: 4200, lastTimestamp: lastPowerUpdate } : {}) },
+    mainTracker: { getState: () => (measured ? { lastPowerW: 4200, lastTimestamp: NOW } : {}) },
     capacityGuard: {
       phaseReadings: {
         current: () => (phaseAmps === undefined ? { kind: 'none' } : {
@@ -72,22 +74,32 @@ describe('buildHeadroomWidgetPayload', () => {
     expect(payload({ devices: [heldHeater] })).toMatchObject({ line: 'Holding back 1 device', alarming: false });
     expect(payload({ devices: [heldHeater], dryRun: true })).toMatchObject({ line: 'Would hold back 1 device' });
     const fuse = { gridImportCeiling: { kind: 'on', limitKw: 17.25, source: 'main_fuse' } } as const;
-    expect(payload({ meta: buildPlanMeta({ ...fuse, unrelievedPhase: 'L1' }), phaseAmps: 27 })).toMatchObject({
+    expect(payload({ meta: metaOf({ ...fuse, unrelievedPhase: 'L1' }), phaseAmps: 27 })).toMatchObject({
       figure: '27', unit: 'A on L1', limit: 'Main fuse 25 A', line: 'L1 is over your main fuse', alarming: true,
       meter: { critical: expect.any(String) },
     });
   });
 
+  it('measures the room left to where PELS starts reducing, not to the fuse above it', () => {
+    const meta = metaOf({
+      totalKw: 12, softLimitKw: 16.4, softLimitSource: 'grid', gridImportTargetKw: 16.4, capacitySoftLimitKw: null,
+      capacityPeriodProjection: { kind: 'none' }, gridImportCeiling: { kind: 'on', limitKw: 17.25, source: 'main_fuse' },
+    });
+    expect(payload({ meta })).toMatchObject({
+      figure: '12.0', limit: 'Reduces near 16.4 kW', line: '4.4 kW available',
+    });
+  });
+
   it('draws no meter while the home exports', () => {
-    expect(payload({ meta: buildPlanMeta({ totalKw: -2 }) })).toMatchObject({
+    expect(payload({ meta: metaOf({ totalKw: -2 }) })).toMatchObject({
       figure: '2.0', unit: 'kW exported now', limit: null, meter: null, line: '11.5 kW available',
     });
   });
 
   it('keeps the last figures of an old reading and withdraws every claim about now', () => {
     const old = payload({
-      meta: buildPlanMeta({ totalKw: 20, unrelievedPhase: 'L1' }), devices: [heldHeater], phaseAmps: 27,
-      lastPowerUpdate: NOW - 120_000,
+      meta: metaOf({ totalKw: 20, unrelievedPhase: 'L1', lastPowerUpdateMs: NOW - 120_000 }),
+      devices: [heldHeater], phaseAmps: 27,
     });
     expect(old).toMatchObject({
       figure: '20.0', unit: 'kW now', line: 'No recent power reading', alarming: false, stale: true,
@@ -104,7 +116,7 @@ describe('buildHeadroomWidgetPayload', () => {
     const empty = (subtitle: string) => ({ state: 'empty', subtitle });
     expect(payload({ measured: false })).toEqual(empty('No data yet'));
     expect(payload({ meta: buildUnmeasuredPlanMeta() })).toEqual(empty('No new power readings'));
-    expect(payload({ meta: buildPlanMeta({ softLimitKw: null, softLimitSource: null }) }))
+    expect(payload({ meta: metaOf({ softLimitKw: null, softLimitSource: null }) }))
       .toEqual(empty('Power limits off'));
   });
 
