@@ -62,19 +62,17 @@ const expectNoHorizontalOverflow = async (page: Page, label: string) => {
 };
 
 test.describe('settings shell layout regressions', () => {
-  test('keeps the safe-pace budget allowance explanation within 320px', async ({ page }) => {
+  test('keeps the hero\'s open Details within 320px', async ({ page }) => {
     await page.addInitScript(() => {
       (window as Window & { __PELS_HOMEY_STUB__?: unknown }).__PELS_HOMEY_STUB__ = {
         scenario: 'budget-allowance',
       };
     });
     await openApp(page, 320);
-    const composition = page.locator('.plan-hero__safe-pace-composition');
-    await expect(composition).toHaveText(
-      'The reduction threshold includes 7.0 kW for devices allowed beyond today\'s budget; '
-      + 'usage counted toward today\'s budget is paced at 5.0 kW.',
-    );
-    await expectNoHorizontalOverflow(page, 'Safe pace budget allowance');
+    const details = page.locator('#plan-redesign-surface .plan-hero details');
+    await details.locator('summary').click();
+    await expect(details).toContainText('Allowed beyond budget7.0 kW');
+    await expectNoHorizontalOverflow(page, 'Overview hero Details');
   });
 
   // Lock in the a11y-tree invariant: each top destination must be reachable

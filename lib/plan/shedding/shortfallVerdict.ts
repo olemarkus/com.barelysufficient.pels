@@ -49,11 +49,7 @@ export async function reportShortfallToGuard(
   if (context.capacity.kind === 'off') return;
   const { shortfallThresholdKw } = context.capacity;
   if (!applyShortfallPeriodCoverage(deps.capacityGuard, context.capacityPeriodCoverageComplete)) return;
-  // The previous verdict counted relief from the failed dispatch. Its measurement cannot
-  // establish that the house still needs those watts after the failure.
-  const afterMs = state.relayShedVerdictAfterMs;
-  if (afterMs !== undefined
-    && (power.sampledAtMs <= afterMs || !state.isNewRelayMeterDecision(power.sampledAtMs))) return;
+  if (awaitsReadingAfterFailedShed(power, state)) return;
   if (!isOverShortfallThreshold(power.drawKw, shortfallThresholdKw)) {
     await deps.capacityGuard.recordCompletePeriodReading(power.drawKw, shortfallThresholdKw);
     return;
@@ -64,6 +60,80 @@ export async function reportShortfallToGuard(
     // Walked only over the threshold, not on every rebuild.
     buildShortfallCapacityStateSummary(context, power, state, selection, deps, storage, lastResortCutId),
   );
+}
+
+/**
+ * The previous verdict counted relief from a failed dispatch. Its measurement cannot
+ * establish that the house still needs those watts after the failure.
+ */
+function awaitsReadingAfterFailedShed(power: MeasuredPower, state: PlanEngineState): boolean {
+  const afterMs = state.relayShedVerdictAfterMs;
+  return afterMs !== undefined
+    && (power.sampledAtMs <= afterMs || !state.isNewRelayMeterDecision(power.sampledAtMs));
+}
+
+/**
+ * The house is over a whole-home limit (the peak demand target's trajectory, or
+ * the grid import target) and PELS has nothing left to turn down or wait for, so
+ * only the owner can bring it under. Read after `reportShortfallToGuard`: an
+ * active hard-cap incident settles it, so the Overview never looks calm while
+ * the alert is out. Short of one, a thermostat PELS can still lower counts as
+ * something left, although its relief is never banked.
+ */
+export function isReliefExhausted(
+  context: PlanContext,
+  power: MeasuredPower,
+  state: PlanEngineState,
+  selection: PlanSheddingResult,
+  deps: SheddingDeps,
+  storage: StorageRelief,
+  lastResortCutId?: string,
+): boolean {
+  const { capacity } = context;
+  const overThreshold = capacity.kind === 'on' && isOverShortfallThreshold(power.drawKw, capacity.shortfallThresholdKw);
+  if (!overThreshold && !power.gridBreached) return false;
+  if (capacity.kind === 'on'
+    && deps.capacityGuard.isShortfallAlertConditionActive(power.drawKw, capacity.shortfallThresholdKw)) return true;
+  if (awaitsReadingAfterFailedShed(power, state)) return false;
+  const left = resolveReliefLeft(context, power, state, selection, deps, storage, lastResortCutId);
+  return !left.actionable && !left.inFlight && !left.canLowerThermostat;
+}
+
+type ReliefLeft = {
+  actionableW: number;
+  actionable: boolean;
+  /** Relief already decided that the meter has yet to show. */
+  inFlight: boolean;
+  canLowerThermostat: boolean;
+};
+
+/** What PELS can still take off the meter, from the candidates selection sheds from. */
+function resolveReliefLeft(
+  context: PlanContext,
+  power: MeasuredPower,
+  state: PlanEngineState,
+  selection: PlanSheddingResult,
+  deps: SheddingDeps,
+  storage: StorageRelief,
+  lastResortCutId: string | undefined,
+): ReliefLeft {
+  const { devices } = context;
+  const candidates = walkShedCandidates(context, power, state, deps, storage);
+  const actionableW = roundPowerW(sumActionableReliefKw(
+    candidates, selection, new StorageDischargeBudget(context, power, storage),
+  ));
+  return {
+    actionableW,
+    actionable: actionableW > 0 || devices.some((device) => (
+      device.lastResort && device.control.commandAuthority && device.commandableNow && device.currentState === 'on'
+      && !state.lastResortShedAttempts.has(device.id)
+    )),
+    // Over the actual-cap projection a requested temperature target is not
+    // electrical relief in flight, even while its command awaits confirmation.
+    inFlight: lastResortCutId !== undefined || hasElectricalReliefInFlight(selection, candidates)
+      || devices.some((device) => device.lastResort && deps.pendingBinaryCommandStore.hasActiveTurnOff(device.id)),
+    canLowerThermostat: candidates.some(({ kind, unconfirmedRelief }) => kind === 'temperature' && !unconfirmedRelief),
+  };
 }
 
 function buildShortfallCapacityStateSummary(
@@ -94,10 +164,7 @@ function buildShortfallCapacityStateSummary(
     // Capacity only: the hard-cap incident is a capacity question.
     power.capacityBreached,
   ));
-  const candidates = walkShedCandidates(context, power, state, deps, storage);
-  const remainingActionableControlledLoadW = roundPowerW(sumActionableReliefKw(
-    candidates, selection, new StorageDischargeBudget(context, power, storage),
-  ));
+  const left = resolveReliefLeft(context, power, state, selection, deps, storage, lastResortCutId);
 
   return {
     // Any direction: the incident record counts devices mid-actuation, and a
@@ -107,15 +174,9 @@ function buildShortfallCapacityStateSummary(
     uncontrolledPowerW: roundPowerW(uncontrolledKw),
     remainingReducibleControlledLoadW,
     remainingReducibleControlledLoad: remainingReducibleControlledLoadW > 0,
-    remainingActionableControlledLoadW,
-    remainingActionableControlledLoad: remainingActionableControlledLoadW > 0 || devices.some((device) => (
-      device.lastResort && device.control.commandAuthority && device.commandableNow && device.currentState === 'on'
-      && !state.lastResortShedAttempts.has(device.id)
-    )),
-    // Over the actual-cap projection a requested temperature target is not
-    // electrical relief in flight, even while its command awaits confirmation.
-    shedReliefInFlight: lastResortCutId !== undefined || hasElectricalReliefInFlight(selection, candidates)
-      || devices.some((device) => device.lastResort && deps.pendingBinaryCommandStore.hasActiveTurnOff(device.id)),
+    remainingActionableControlledLoadW: left.actionableW,
+    remainingActionableControlledLoad: left.actionable,
+    shedReliefInFlight: left.inFlight,
     summarySource: 'plan_input',
     summarySourceAtMs: context.nowTs,
   };

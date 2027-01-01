@@ -904,6 +904,11 @@ export type PlanMeasuredMetaFields = {
   unrelievedPhase: PhaseName | null;
   /** The worst phase exporting past its target this cycle. */
   exportPhase?: PhaseName | null;
+  /**
+   * The house is over the peak demand target's trajectory or the grid import
+   * target, with nothing left to turn down or wait for (`shedding/shortfallVerdict.ts`).
+   */
+  reliefExhausted?: true;
   /** Planned solar allocation to managed loads. Absent when there are no candidates. */
   solarSurplusKw?: number;
   headroomKw: number | null;

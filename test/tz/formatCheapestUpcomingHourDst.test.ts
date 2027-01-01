@@ -1,7 +1,7 @@
-import { formatCheapestUpcomingHour } from '../../packages/settings-ui/src/ui/planHeroSummary';
+import { formatCheapestUpcomingHour } from '../../packages/settings-ui/src/ui/cheapestUpcomingHour';
 
 // End-to-end timezone regression suite for `formatCheapestUpcomingHour`. The
-// production caller (`PlanHero.tsx`) renders the cheapest-upcoming-hour
+// production caller (`readCheapestUpcomingHour`) renders the cheapest-upcoming-hour
 // timestamp via `Date#getHours()`, which collapses to the host timezone. On a
 // DST transition day the wall-clock hour the user sees must match the local
 // hour that actually exists — never a skipped local hour on spring-forward, and
@@ -23,7 +23,7 @@ const OSLO = 'Europe/Oslo';
 const HOUR_MS = 60 * 60 * 1000;
 
 // Format an upcoming-hour timestamp in the host locale, 24h clock — mirrors
-// `formatClockTimeShort` in `packages/settings-ui/src/ui/views/PlanHero.tsx` so
+// `formatClockTimeShort` in `packages/settings-ui/src/ui/cheapestUpcomingHour.ts` so
 // this end-to-end test exercises the same formatter the production caller uses.
 const formatClockTimeShort = (timestampMs: number): string => {
   const date = new Date(timestampMs);
@@ -66,7 +66,7 @@ describeIfOslo(`formatCheapestUpcomingHour — DST end-to-end (${OSLO})`, () => 
       nowMs,
       unitLabel: 'øre/kWh',
       formatClockTime: formatClockTimeShort,
-    })).toBe('Cheapest hour ahead: 03:00, 12 øre/kWh.');
+    })).toBe('03:00, 12 øre/kWh');
   });
 
   it('spring-forward day: hour-by-hour formatting skips the non-existent local 02:00', () => {
@@ -112,7 +112,7 @@ describeIfOslo(`formatCheapestUpcomingHour — DST end-to-end (${OSLO})`, () => 
       nowMs,
       unitLabel: 'øre/kWh',
       formatClockTime: formatClockTimeShort,
-    })).toBe('Cheapest hour ahead: 02:00, 12 øre/kWh.');
+    })).toBe('02:00, 12 øre/kWh');
 
     // Second-pass cheap slot (the repeated 02:00) — same rendering.
     expect(formatCheapestUpcomingHour({
@@ -120,7 +120,7 @@ describeIfOslo(`formatCheapestUpcomingHour — DST end-to-end (${OSLO})`, () => 
       nowMs,
       unitLabel: 'øre/kWh',
       formatClockTime: formatClockTimeShort,
-    })).toBe('Cheapest hour ahead: 02:00, 8 øre/kWh.');
+    })).toBe('02:00, 8 øre/kWh');
   });
 
   it('fall-back day: hour-by-hour formatting walks 25 local hours and includes 02:00 twice', () => {
@@ -164,6 +164,6 @@ describeIfOslo(`formatCheapestUpcomingHour — DST end-to-end (${OSLO})`, () => 
       nowMs,
       unitLabel: 'øre/kWh',
       formatClockTime: formatClockTimeShort,
-    })).toBe(`Cheapest hour ahead: ${formatClockTimeShort(sixteenHoursLaterUtcMs)}, 7 øre/kWh.`);
+    })).toBe(`${formatClockTimeShort(sixteenHoursLaterUtcMs)}, 7 øre/kWh`);
   });
 });

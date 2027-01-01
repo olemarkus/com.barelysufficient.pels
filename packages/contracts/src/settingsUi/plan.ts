@@ -118,9 +118,8 @@ export type CapacityPeriodProjection =
  * (owner ruling 2026-09-02). The view branches on the discriminant once, at
  * the hero's mount, and renders nothing computed when it is false.
  *
- * No `headroomKw`: the hero derives its above-safe-pace state and overshoot
- * from the two numbers it prints (`totalKw` against `softLimitKw`), so a
- * headroom on the wire would be a second truth nothing renders.
+ * No `headroomKw`: the hero prints `totalKw` against a limit, so a headroom on
+ * the wire would be a second truth nothing renders.
  */
 export type SettingsUiPlanMetaMeasuredFields = {
   powerIsMeasured: true;
@@ -132,6 +131,13 @@ export type SettingsUiPlanMetaMeasuredFields = {
   unrelievedPhase?: 'L1' | 'L2' | 'L3';
   /** The worst phase exporting past its target; absent otherwise. */
   exportPhase?: 'L1' | 'L2' | 'L3';
+  /** PELS has asked a battery or an inverter to ease that export. */
+  easingExport?: true;
+  /**
+   * The home is over its peak demand target's trajectory or its whole-home import
+   * ceiling, and PELS has nothing left to turn down or wait for.
+   */
+  reliefExhausted?: true;
 };
 
 export type SettingsUiPlanMetaUnmeasuredFields = {

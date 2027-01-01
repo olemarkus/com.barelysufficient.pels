@@ -24,6 +24,7 @@ export const sheddingWiring = (state: PlanEngineState): SheddingWiring => ({
 /** A capacity guard whose writes are spies and which is never in shortfall. */
 export const capacityGuardSpy = (): CapacityGuard => partialDouble<CapacityGuard>({
   recordPlanVerdict: vi.fn().mockResolvedValue(undefined),
+  isShortfallAlertConditionActive: vi.fn().mockReturnValue(false),
   recordReading: vi.fn().mockResolvedValue(undefined),
   recordCompletePeriodReading: vi.fn().mockResolvedValue(undefined),
   isInShortfall: vi.fn().mockReturnValue(false),

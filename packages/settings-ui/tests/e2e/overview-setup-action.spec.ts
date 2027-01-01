@@ -100,7 +100,7 @@ for (const [width, dark] of [[320, true], [480, false]] as const) {
       await page.locator('#device-detail-close').click();
       await expect(page.locator('#plan-redesign-surface .plan-hero')).toBeVisible();
       await expect(banner).not.toContainText('Finish charging setup');
-      await expect(page.locator('#plan-redesign-surface .plan-hero .plan-hero__decision'))
+      await expect(page.locator('#plan-redesign-surface .plan-hero'))
         .toContainText('Family car · Charge on solar surplus');
     });
   });
@@ -115,7 +115,7 @@ test('a dismissed goals suggestion stays off Overview in Simulation', async ({ p
 
 test('an everyday charge target still applies after a Smart task ends', async ({ page }) => {
   await openOverview(page, 'target');
-  await expect(page.locator('#plan-redesign-surface .plan-hero__decision'))
+  await expect(page.locator('#plan-redesign-surface .plan-hero'))
     .toContainText('Family car · Battery level target 80%');
   await expect(page.locator('#setup-recommendations-banner-root')).not.toContainText('No device has a job yet.');
 });

@@ -2,15 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, injectHomeyHostCss, test, type Page } from './fixtures/test';
 
-// PR-5 solar visibility: the Usage-tab Solar card and the Overview hero
-// "Solar now" subline, driven end-to-end through the browser stub. The stub
+// PR-5 solar visibility: the Usage-tab Solar card and the Overview hero's
+// "Solar now" row, driven end-to-end through the browser stub. The stub
 // payload mirrors the REAL /ui_power shape: the tracker is served verbatim
 // from `settings.power_tracker_state` (see homey.stub.js buildPowerPayload),
 // so the field names below are the production `PowerTrackerState` ones.
 //
 // The plan meta is patched to stay numerically consistent with the tracker:
-// an exporting home's net grid power is NEGATIVE, so "Power now" must not
-// show a positive draw above a subline that claims 2.1 kW of export.
+// an exporting home's net grid power is NEGATIVE, so the hero must not
+// show a positive draw beside a row that claims 2.1 kW of export.
 
 const HOUR_MS = 3_600_000;
 
@@ -167,21 +167,23 @@ test.describe('Usage tab Solar card', () => {
   });
 });
 
-test.describe('Overview "Solar now" subline', () => {
+const solarNow = (page: Page) => page.locator('#plan-redesign-surface .pels-fact-list__row', { hasText: 'Solar now' });
+
+test.describe('Overview "Solar now" in the hero\'s Details', () => {
   test('shows the live production split for a fresh generation sample', async ({ page }) => {
     await installSolarStub(page);
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
-    const subline = page.locator('#plan-hero-solar-now');
-    await expect(subline).toBeVisible();
-    await expect(subline).toHaveText('Solar now 3.2 kW · 1.1 kW at home, 2.1 kW exported');
+    await page.locator('#plan-redesign-surface .plan-hero summary').click();
+    await expect(solarNow(page)).toBeVisible();
+    await expect(solarNow(page)).toHaveText('Solar now3.2 kW · 1.1 kW at home, 2.1 kW exported');
   });
 
   test('says "all used at home" when export is negligible', async ({ page }) => {
     await installSolarStub(page, { lastPowerW: 400 }, ALL_USED_PLAN_META_PATCH);
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
-    await expect(page.locator('#plan-hero-solar-now')).toHaveText('Solar now 3.2 kW · all used at home');
+    await expect(solarNow(page)).toHaveText('Solar now3.2 kW · all used at home');
   });
 
   test('stays absent for a stale generation sample', async ({ page }) => {
@@ -190,19 +192,19 @@ test.describe('Overview "Solar now" subline', () => {
 
     // The hero itself renders (plan + power present) — only the solar line is gone.
     await expect(page.locator('#plan-redesign-surface .plan-hero')).toBeVisible();
-    await expect(page.locator('#plan-hero-solar-now')).toHaveCount(0);
+    await expect(solarNow(page)).toHaveCount(0);
   });
 });
 
 // Review-harness capture (not a CI assertion): dark-mobile shots of the Solar
-// card and the Overview subline at 360px and 320px. Dark is gated on TOUCH
+// card and the Overview hero at 360px and 320px. Dark is gated on TOUCH
 // (coarse pointer), so the context needs isMobile + hasTouch — chromium only.
 //   PELS_SOLAR_SHOTS_DIR=/tmp/out npx playwright test solar-usage --project=chromium-mobile-width
 const SHOTS_DIR = process.env.PELS_SOLAR_SHOTS_DIR;
 const CAPTURE_WIDTHS = [360, 320] as const;
 
 test.describe('solar screenshots (capture harness)', () => {
-  test('captures the Usage solar card and Overview subline at 360/320px dark', async ({ browser, browserName, baseURL }) => {
+  test('captures the Usage solar card and Overview hero at 360/320px dark', async ({ browser, browserName, baseURL }) => {
     test.skip(!SHOTS_DIR, 'PELS_SOLAR_SHOTS_DIR not set');
     test.skip(browserName !== 'chromium', 'dark theme needs isMobile (chromium only)');
     fs.mkdirSync(SHOTS_DIR!, { recursive: true });
@@ -218,7 +220,8 @@ test.describe('solar screenshots (capture harness)', () => {
         await injectHomeyHostCss(page);
         await installSolarStub(page);
         await page.goto('/', { waitUntil: 'domcontentloaded' });
-        await expect(page.locator('#plan-hero-solar-now')).toBeVisible();
+        await page.locator('#plan-redesign-surface .plan-hero summary').click();
+        await expect(solarNow(page)).toBeVisible();
         await page.waitForTimeout(300);
         await page.locator('#plan-redesign-surface .plan-hero').screenshot({
           path: path.join(SHOTS_DIR!, `overview-solar-now.dark-${width}.png`),

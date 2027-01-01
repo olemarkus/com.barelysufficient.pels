@@ -90,229 +90,111 @@ describe('Redesign plan UI', () => {
   });
   
   describe('Overview plan UI', () => {
-    it('renders Belgian quarter-hour energy and trajectory wording', async () => {
+    const heroText = (selector: string): string | undefined => (
+      document.querySelector(`.plan-hero ${selector}`)?.textContent?.trim()
+    );
+    const heroFacts = (): string[][] => Array.from(document.querySelectorAll('.plan-hero dl > div'))
+      .map((row) => Array.from(row.children).map((cell) => cell.textContent ?? ''));
+
+    it('renders the hero and priority-sorted cards', async () => {
       await renderPlanSnapshot({
         meta: buildPlanMeta({
-          // 1 kWh + 6 kW × 5 min = 1.5 kWh, past the 1.25 kWh quarter cap.
-          capacityPeriodProjection: projectedPeriod(1.5, true),
-          capacityPeriodMinutes: 15,
-          totalKw: 6,
-          hardCapLimitKw: 5,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 5,
-          usedKWh: 1,
-          hourBudgetKWh: 1.2,
-          minutesRemaining: 5,
+          totalKw: 5.2, softLimitKw: 11, hardCapLimitKw: 14, controlledKw: 3.1, uncontrolledKw: 2.1,
+          usedKWh: 4.2, hourBudgetKWh: 11, softLimitSource: 'daily', capacityPeriodProjection: projectedPeriod(4.9),
         }),
-        devices: [
-          { id: 'dev-1', name: 'Heater', priority: 1, currentState: 'on', plannedState: 'shed' },
-        ],
-      });
-
-      expect(document.body.textContent).toContain('Energy used this quarter');
-      expect(document.body.textContent).toContain('Peak demand target this quarter 1.3 kWh');
-      expect(document.body.textContent).toContain('Projected to exceed the peak demand target this quarter.');
-    });
-
-    it('withholds the Belgian trajectory while the quarter has partial coverage', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          capacityPeriodProjection: { kind: 'none' },
-          capacityPeriodMinutes: 15,
-          capacityPeriodCoverageComplete: false,
-          totalKw: 6,
-          hardCapLimitKw: 5,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 5,
-          usedKWh: 1,
-          hourBudgetKWh: 1.2,
-          minutesRemaining: 5,
-        }),
-        devices: [],
-      });
-
-      expect(document.body.textContent).not.toContain('Energy used this quarter');
-      expect(document.body.textContent).not.toContain('Projected to exceed the peak demand target this quarter.');
-      expect(document.body.textContent).not.toContain('projected');
-    });
-
-    it('renders no hero at all for an unmeasured cycle — the cards stay, nothing computed is drawn', async () => {
-      // The silent-meter fail-closed plan: the wire meta carries the bare
-      // `powerIsMeasured: false` and no headroom or managed/background split.
-      // Nothing derived from a reading the meter stopped confirming is honest
-      // to draw — no chip, no subline, no bar — so the hero is absent and the
-      // global no-readings banner above it is the whole surface (owner ruling
-      // 2026-09-02). Before this, the hero said "Above safe pace · 1.0 kW
-      // above safe pace" beside a bar drawn under the tick for the whole outage.
-      await renderPlanSnapshot({
-        meta: buildUnmeasuredPlanMeta({ totalKw: 1.5, softLimitKw: 2.3 }),
-        devices: [
-          { id: 'dev-1', name: 'First', priority: 1, currentState: 'off', plannedState: 'shed' },
-        ],
-      });
-
-      expect(document.querySelector('.plan-hero')).toBeNull();
-      expect(document.body.textContent).not.toContain('Above reduction threshold');
-      expect(document.body.textContent).not.toContain('above the reduction threshold');
-      expect(getFirstPlanCard()).not.toBeNull();
-    });
-
-    it('renders the hero bars and priority-sorted cards', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 5.2,
-          softLimitKw: 11,
-          hardCapLimitKw: 14,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 14,
-          controlledKw: 3.1,
-          uncontrolledKw: 2.1,
-          usedKWh: 4.2,
-          hourBudgetKWh: 11,
-          softLimitSource: 'daily',
-          minutesRemaining: 8}),
         devices: [
           { id: 'dev-2', name: 'Second', priority: 2, currentState: 'on', plannedState: 'keep' },
-          { id: 'dev-1', name: 'First', priority: 1, currentState: 'off', plannedState: 'shed' },
-        ],
-      });
-
-      // Power headline shows current total kW without repeating "now"
-      const headlines = Array.from(document.querySelectorAll('.plan-hero .plan-hero__headline'))
-        .map((el) => el.textContent?.trim());
-      expect(headlines).toContain('5.2 kW');
-      // Power bar support text shows managed and other load breakdown only
-      const supportLines = Array.from(document.querySelectorAll('.plan-hero .plan-hero__energy-support'))
-        .map((el) => el.textContent?.trim());
-      expect(supportLines[0]).toContain('Managed 3.1 kW');
-      expect(supportLines[0]).toContain('Background 2.1 kW');
-      expect(supportLines).toHaveLength(1);
-      // The subline names the binding ceiling: from 2026-08-02 the hero owns
-      // that fact and the device cards stopped repeating it once per card, so
-      // this is where the owner reads it (a hover tooltip is unreachable in the
-      // touch WebView).
-      expect((document.querySelector('.plan-hero .plan-hero__subline:not(.plan-hero__subline--muted)') as HTMLElement | null)
-        ?.textContent?.trim()).toBe("PELS starts reducing loads near 11.0 kW · set by today's budget");
-      // Energy section shows the explicit backend-provided hour budget, not legacy budget fields.
-      expect(headlines.some((h) => h?.includes('4.2 of 11.0 kWh used'))).toBe(true);
-      expect(document.querySelectorAll('.plan-hero .pels-meter-track')).toHaveLength(2);
-      // Hero chip rail stays calm when on track + fresh: no chips at all.
-      // Mode and price-level chips were demoted in PR9 (owner walk 2026-05-17).
-      expect(document.querySelectorAll('.plan-hero .plan-chip')).toHaveLength(0);
-      // No stale-data chip when power is fresh
-      expect(document.querySelector('.plan-hero .plan-chip--alert')).toBeNull();
-      // Priority rank chip removed in PR9 — list order already encodes priority.
-      expect(document.querySelector('.plan-card__chips .plan-chip--rank')).toBeNull();
-
-      const deviceNames = Array.from(document.querySelectorAll('.entity-name'))
-        .map((el) => el.textContent?.trim());
-      expect(deviceNames).toEqual(['First', 'Second']);
-    });
-
-    it('keeps the managed/background legend visible when managed draw is a known zero', async () => {
-      // All managed devices idle (thermostats at setpoint report 0 W) is a
-      // known split, not a missing one. Hiding the legend here reads as "the
-      // split is broken" (owner feedback 2026-08-02) — a known 0 renders.
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 5.2,
-          softLimitKw: 11,
-          controlledKw: 0,
-          uncontrolledKw: 5.2,
-          usedKWh: 4.2,
-          hourBudgetKWh: 11,
-          minutesRemaining: 8}),
-        devices: [
-          { id: 'dev-1', name: 'First', priority: 1, currentState: 'off', plannedState: 'keep' },
-        ],
-      });
-
-      const supportLines = Array.from(document.querySelectorAll('.plan-hero .plan-hero__energy-support'))
-        .map((el) => el.textContent?.trim());
-      expect(supportLines[0]).toContain('Managed 0.0 kW');
-      expect(supportLines[0]).toContain('Background 5.2 kW');
-    });
-
-    it('keeps the power bar and the split when the period is spent and the safe pace is zero', async () => {
-      // A spent capacity period publishes a 0.0 kW safe pace. That is a real
-      // state: the bar draws everything as overflow against a tick at zero.
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 21,
-          softLimitKw: 0,
-          controlledKw: 0,
-          uncontrolledKw: 21,
-          usedKWh: 9.7,
-          hourBudgetKWh: 9.5,
-          minutesRemaining: 4}),
-        devices: [
-          { id: 'dev-1', name: 'First', priority: 1, currentState: 'off', plannedState: 'shed' },
-        ],
-      });
-
-      const supportLines = Array.from(document.querySelectorAll('.plan-hero .plan-hero__energy-support'))
-        .map((el) => el.textContent?.trim());
-      expect(supportLines[0]).toBe('Managed 0.0 kW · Background 21.0 kW');
-      expect(document.querySelectorAll('.plan-hero .pels-meter-track')).toHaveLength(2);
-      expect(document.querySelector('.plan-hero .pels-meter-segments__seg--background')?.hasAttribute('data-over-safe-pace'))
-        .toBe(true);
-    });
-
-    it('omits the managed/background legend for a background-only household', async () => {
-      // No controllable device exists, so `sumControlledUsageKw` answers a
-      // known 0 forever — a permanent "Managed 0.0 kW" line is noise for a
-      // household PELS only observes (spec: notes/overview-hero-spec.md).
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 5.2,
-          softLimitKw: 11,
-          controlledKw: 0,
-          uncontrolledKw: 5.2,
-          usedKWh: 4.2,
-          hourBudgetKWh: 11,
-          minutesRemaining: 8}),
-        devices: [
-          { id: 'dev-1', name: 'Battery', priority: 1, controllable: false, currentState: 'on', plannedState: 'keep' },
-        ],
-      });
-
-      const supportLines = Array.from(document.querySelectorAll('.plan-hero .plan-hero__energy-support'))
-        .map((el) => el.textContent?.trim());
-      expect(supportLines.some((line) => line?.includes('Managed'))).toBe(false);
-    });
-
-    it('keeps billed usage unchanged in the projection during a net-export hour', async () => {
-      // Net export contributes zero to import-only billing. The 0.3 kWh already
-      // used therefore remains projected, rather than being subtracted away.
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          capacityPeriodProjection: projectedPeriod(0.3),
-          totalKw: -2.0,
-          softLimitKw: 11,
-          hardCapLimitKw: 14,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 14,
-          controlledKw: 0.2,
-          uncontrolledKw: 0.1,
-          usedKWh: 0.3,
-          hourBudgetKWh: 4.5,
-          softLimitSource: 'daily',
-          minutesRemaining: 46}),
-        devices: [
           { id: 'dev-1', name: 'First', priority: 1, currentState: 'on', plannedState: 'keep' },
         ],
       });
 
-      const sublines = Array.from(document.querySelectorAll('.plan-hero .plan-hero__subline'))
-        .map((el) => el.textContent?.trim() ?? '');
-      const projectedSubline = sublines.find((text) => text.startsWith('projected'));
-      expect(projectedSubline).toBe('projected 0.30 kWh');
-      // No projected surface may ever print a negative kWh — guard the subline AND
-      // the energy-bar projection marker's tooltip/aria ("Projected this hour …"),
-      // which read the same clamped value, so the test protects both paths.
-      const heroHtml = document.querySelector('.plan-hero')?.outerHTML ?? '';
-      expect(heroHtml).not.toContain('projected -');
-      expect(heroHtml).not.toContain('Projected this hour -');
+      expect(heroText('h2')).toBe('On track this hour');
+      expect(Array.from(document.querySelectorAll('.plan-hero .pels-meter-figure__caption')).map((el) => el.textContent))
+        .toEqual(['5.2 kW nowReduces near 11.0 kW', 'This hourHeading for 4.9 of 11.0 kWh']);
+      expect(document.querySelectorAll('.plan-hero .pels-meter-track')).toHaveLength(2);
+      expect(document.querySelector('.plan-hero .plan-chip')).toBeNull();
+      expect(document.querySelector('.plan-hero')?.hasAttribute('data-alarming')).toBe(false);
+      expect(document.querySelector('.plan-hero details')?.hasAttribute('open')).toBe(false);
+      expect(heroFacts()).toEqual([['Managed devices', '3.1 kW'], ['Background', '2.1 kW']]);
+      // List order already encodes priority, so no card carries a rank chip.
+      expect(document.querySelector('.plan-card__chips .plan-chip--rank')).toBeNull();
+      expect(Array.from(document.querySelectorAll('.entity-name')).map((el) => el.textContent?.trim()))
+        .toEqual(['First', 'Second']);
+    });
+
+    it('turns alarming when a quarter heads over the target with nothing left to ease off', async () => {
+      await renderPlanSnapshot({
+        meta: buildPlanMeta({
+          // 1 kWh + 6 kW × 5 min = 1.5 kWh, past the 1.25 kWh quarter cap.
+          capacityPeriodProjection: projectedPeriod(1.5, true),
+          reliefExhausted: true,
+          capacityPeriodMinutes: 15, totalKw: 6, hardCapLimitKw: 5, usedKWh: 1, hourBudgetKWh: 1.2, minutesRemaining: 5,
+        }),
+        devices: [{ id: 'dev-1', name: 'Heater', priority: 1, currentState: 'off', plannedState: 'shed' }],
+      });
+
+      expect(heroText('h2')).toBe('Heading over your target');
+      expect(heroText('p')).toBe('Turn off other appliances.');
+      expect(heroText('.pels-meter-figure__caption')).toBe('1.50 kWh expectedTarget 1.25 kWh');
+      expect(document.querySelector('.plan-hero')?.hasAttribute('data-alarming')).toBe(true);
+      expect(document.querySelector('.plan-hero .pels-meter-track__fill[data-tone="critical"]')).not.toBeNull();
+      expect(heroFacts()[0]).toEqual(['Already limited', 'Heater']);
+    });
+
+    it('withholds the trajectory while the quarter has partial coverage', async () => {
+      await renderPlanSnapshot({
+        meta: buildPlanMeta({
+          capacityPeriodProjection: { kind: 'none' }, capacityPeriodMinutes: 15, capacityPeriodCoverageComplete: false,
+          totalKw: 6, hardCapLimitKw: 5, usedKWh: 1, hourBudgetKWh: 1.2, minutesRemaining: 5,
+        }),
+        devices: [{ id: 'dev-1', name: 'Heater', priority: 1, currentState: 'on', plannedState: 'keep' }],
+      });
+
+      expect(heroText('h2')).toBe('No limit is holding devices back');
+      expect(document.querySelector('.plan-hero')?.textContent).not.toMatch(/quarter|Heading|On track/);
+    });
+
+    it('renders no hero at all for an unmeasured cycle, and keeps the cards', async () => {
+      // The silent-meter fail-closed plan. Nothing derived from a reading the
+      // meter stopped confirming is honest to draw, so the no-readings banner
+      // above is the whole surface (owner ruling 2026-09-02).
+      await renderPlanSnapshot({
+        meta: buildUnmeasuredPlanMeta({ totalKw: 1.5, softLimitKw: 2.3 }),
+        devices: [{ id: 'dev-1', name: 'First', priority: 1, currentState: 'off', plannedState: 'shed' }],
+      });
+
+      expect(document.querySelector('.plan-hero')).toBeNull();
+      expect(getFirstPlanCard()).not.toBeNull();
+    });
+
+    it('keeps the explanation behind the info button', async () => {
+      await renderPlanSnapshot({ meta: buildPlanMeta(), devices: [] });
+      const infoButton = document.querySelector('.pels-status-hero__info') as HTMLElement | null;
+      expect(infoButton?.getAttribute('aria-label')).toBe('About this card');
+      expect(infoButton?.getAttribute('data-tooltip')).toMatch(/kW is speed\. kWh is distance\./);
+    });
+
+    it.each(['capacity', 'daily_budget', 'deferred_objective_avoid'])(
+      'never claims that no device is held beside a %s hold', async (code) => {
+        await renderPlanSnapshot({
+          meta: buildPlanMeta({ capacityPeriodProjection: { kind: 'none' } }),
+          devices: [{ id: 'held-device', name: 'Heater', priority: 1, currentState: 'on', plannedState: 'shed',
+            reason: { code } }],
+        });
+        expect(document.querySelector('[data-device-id="held-device"]')?.getAttribute('data-state-kind')).toBe('held');
+        expect(heroText('h2')).toBe(code === 'deferred_objective_avoid'
+          ? 'No limit is holding devices back' : 'Holding back 1 device');
+        expect(heroFacts().map(([, value]) => value)).toContain('Heater');
+      },
+    );
+
+    it('speaks hypothetically in simulation', async () => {
+      await renderPlanSnapshot({
+        meta: buildPlanMeta(),
+        devices: [{ id: 'dev-1', name: 'Heater', priority: 1, currentState: 'on', plannedState: 'shed',
+          reason: { code: 'capacity' } }],
+      }, true);
+      expect(heroText('h2')).toBe('Would hold back 1 device');
     });
 
     it('renders the "Budget exempt" chip on device cards', async () => {
@@ -335,799 +217,6 @@ describe('Redesign plan UI', () => {
       ).toBe('Budget exempt');
     });
 
-    it('renders the hero info button with the kW-vs-kWh tooltip', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 1.2,
-          softLimitKw: 6,
-          usedKWh: 0.8,
-          hourBudgetKWh: 5,
-          minutesRemaining: 30}),
-        devices: [],
-      });
-      const infoButton = document.querySelector('.plan-hero__info-button') as HTMLElement | null;
-      expect(infoButton).not.toBeNull();
-      expect(infoButton?.getAttribute('aria-label')).toBe('About this card');
-      expect(infoButton?.getAttribute('data-tooltip')).toMatch(/kW is speed\. kWh is distance\./);
-    });
-
-    it('renders segmented power-bar fills for managed and background draw', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 5.0,
-          softLimitKw: 8,
-          hardCapLimitKw: 10,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 10,
-          controlledKw: 3.0,
-          uncontrolledKw: 2.0,
-          usedKWh: 0.8,
-          hourBudgetKWh: 5,
-          minutesRemaining: 30}),
-        devices: [],
-      });
-      const segments = Array.from(document.querySelectorAll('.pels-meter-segments__seg'));
-      expect(segments).toHaveLength(2);
-      expect(segments[0]?.className).toContain('pels-meter-segments__seg--managed');
-      expect(segments[1]?.className).toContain('pels-meter-segments__seg--background');
-    });
-
-    it('names the grid import limit when its target binds and import is above it', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 3.9,
-          softLimitKw: 3.8,
-          softLimitSource: 'grid',
-          gridImportCeiling: { kind: 'on', limitKw: 4, source: 'grid_import_limit' },
-          gridImportTargetKw: 3.8,
-          controlledKw: 0,
-          uncontrolledKw: 3.9,
-          minutesRemaining: 20,
-        }),
-        devices: [
-          { id: 'dev-1', name: 'Heater', priority: 1, currentState: 'off', plannedState: 'shed' },
-        ],
-      });
-      expect((document.querySelector('.plan-hero .plan-hero__subline:not(.plan-hero__subline--muted)') as HTMLElement | null)
-        ?.textContent?.trim()).toBe('Grid import limit 4.0 kW · PELS starts reducing loads near 3.8 kW');
-      const decision = (document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim();
-      expect(decision?.startsWith('Grid import is high.')).toBe(true);
-      expect(decision).toContain('Turn off other appliances to stay under your limit.');
-      expect(document.body.textContent).not.toMatch(/no grid power/i);
-    });
-
-    it('keeps the default decision when import sits exactly at the grid target', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 3.8,
-          softLimitKw: 3.8,
-          softLimitSource: 'grid',
-          gridImportCeiling: { kind: 'on', limitKw: 4, source: 'grid_import_limit' },
-          gridImportTargetKw: 3.8,
-          controlledKw: 0,
-          uncontrolledKw: 3.8,
-          minutesRemaining: 20,
-        }),
-        devices: [],
-      });
-      const decision = (document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim();
-      expect(decision?.startsWith('Grid import is high.')).toBe(false);
-    });
-
-    it.each([
-      // 0.8 kWh + 1.2 kW × 38 min ≈ 1.56 kWh; 4.26 kWh + 0.76 kWh = 5.02 kWh, past the 5 kWh budget.
-      [true, 0.8, projectedPeriod(1.56), 'On track for the 8.0 kW hourly target.'],
-      [false, 0.8, { kind: 'none' } as const, 'No devices are being limited.'],
-      [true, 4.26, projectedPeriod(5.02), 'No devices are being limited.'],
-    ])('reassures only with complete coverage and room below the budget (%s, %s kWh)', async (
-      capacityPeriodCoverageComplete, usedKWh, capacityPeriodProjection, decision,
-    ) => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          capacityPeriodProjection,
-          totalKw: 1.2,
-          softLimitKw: 6,
-          hardCapLimitKw: 8,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 8,
-          capacityPeriodCoverageComplete,
-          usedKWh,
-          hourBudgetKWh: 5,
-          minutesRemaining: 38}),
-        devices: [
-          { id: 'dev-1', name: 'Heater', priority: 1, currentState: 'on', plannedState: 'keep' },
-        ],
-      });
-      expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe(decision);
-    });
-
-    it.each([
-      { period: 15, dryRun: false, source: 'configured', expected: 'On track for the 8.0 kW 15-minute target.' },
-      { period: 60, dryRun: true, source: 'configured', expected: 'With control on, on track for the 8.0 kW hourly target.' },
-      { period: 15, dryRun: false, source: 'month_peak', expected: 'No devices are being limited.' },
-    ] as const)('names the target only when the projection can support it ($source, $dryRun)', async ({
-      period, dryRun, source, expected,
-    }) => {
-      await renderPlanSnapshot({
-        meta: {
-          ...buildPlanMeta({
-            capacityPeriodProjection: projectedPeriod(0.3),
-            capacityPeriodMinutes: period,
-            hardCapLimitKw: 8,
-            configuredHardCapLimitKw: source === 'configured' ? 8 : 6,
-            hardCapSource: source,
-            totalKw: 1.2,
-            softLimitKw: 5,
-            usedKWh: 0.1,
-            hourBudgetKWh: 1.5,
-            minutesRemaining: 10,
-          }),
-          ...(dryRun ? { withControlOn: { usedKWh: 0.1, drawKw: 1.2 } } : {}),
-        },
-        devices: [{ id: 'dev-1', name: 'Heater', priority: 1, currentState: 'on', plannedState: 'keep' }],
-      }, dryRun);
-
-      expect(document.querySelector('.plan-hero__decision')?.textContent).toBe(expected);
-    });
-
-    it.each(['capacity', 'daily_budget', 'deferred_objective_avoid'])(
-      'never claims nothing is limited beside a %s hold', async (code) => {
-        await renderPlanSnapshot({ meta: buildPlanMeta({ totalKw: 1.2, softLimitKw: 6, hardCapLimitKw: 8 }),
-          devices: [{ id: 'held-device', name: 'Heater', priority: 1, currentState: 'on', plannedState: 'shed',
-            reason: { code } }],
-        });
-        expect(document.querySelector('[data-device-id="held-device"]')?.getAttribute('data-state-kind')).toBe('held');
-        expect(document.querySelector('.plan-hero__decision')?.textContent).not.toContain('No devices are being limited');
-      },
-    );
-
-    it('names no quiet hour while no limit is in force', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 1.2,
-          softLimitKw: null,
-          softLimitSource: null,
-          hardCapLimitKw: 8,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 8,
-          usedKWh: 0.8,
-          hourBudgetKWh: 5,
-          minutesRemaining: 38}),
-        devices: [
-          { id: 'dev-1', name: 'Heater', priority: 1, currentState: 'on', plannedState: 'keep' },
-        ],
-      });
-      const decision = document.querySelector('.plan-hero__decision') as HTMLElement | null;
-      expect(decision?.textContent?.trim()).toBe('No limit to hold.');
-      expect(decision?.hasAttribute('data-positive')).toBe(false);
-    });
-
-    it('claims no quiet hour when the plan manages no devices', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 1.2,
-          softLimitKw: 6,
-          hardCapLimitKw: 8,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 8,
-          usedKWh: 0.8,
-          hourBudgetKWh: 5,
-          minutesRemaining: 38}),
-        devices: [],
-      });
-      const decision = document.querySelector('.plan-hero__decision') as HTMLElement | null;
-      expect(decision?.textContent?.trim()).toBe('PELS is not managing any devices.');
-      expect(decision?.hasAttribute('data-positive')).toBe(false);
-    });
-
-    it('writes the hard-cap decision sentence when the hour is on pace past the cap', async () => {
-      // projected = 0.8 + 12 × 38/60 = 8.4 kWh > 8 kWh cap → trajectory alarm.
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          capacityPeriodProjection: projectedPeriod(8.4, true),
-          totalKw: 12,
-          softLimitKw: 6,
-          hardCapLimitKw: 8,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 8,
-          controlledKw: 3.0,
-          uncontrolledKw: 9.0,
-          usedKWh: 0.8,
-          hourBudgetKWh: 5,
-          minutesRemaining: 38}),
-        devices: [
-          // Mid-shed and still drawing — PELS genuinely has load left to ease
-          // off, so the action clause is honest.
-          {
-            id: 'dev-shed',
-            name: 'Heater',
-            currentState: 'on',
-            plannedState: 'shed',
-            stateKind: 'held',
-            currentDrawKw: 1.2,
-          },
-        ],
-      });
-      expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Projected to exceed the peak demand target this hour. Easing devices off.');
-      // The alert chip keys off the same trajectory judgement.
-      expect((document.querySelector('.plan-hero .plan-chip--alert') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Projected over target');
-      // The energy bar renders the cap's kWh tick — the threshold that turned
-      // the projection red, printed where the judgement lives (the projection
-      // overshoot stretches the scale past the cap, so it fits).
-      const energySection = document.querySelectorAll('.plan-hero .plan-hero__section')[1]!;
-      const energyMarkerLabels = Array.from(energySection.querySelectorAll('.pels-meter-track__marker'))
-        .map((m) => m.getAttribute('aria-label'));
-      expect(energyMarkerLabels).toContain('Peak demand target this hour 8.0 kWh');
-      // Breathing motion must run in the over-hard-cap case too — it's the
-      // most-active limiting state and the gate should not freeze it.
-      expect(document.querySelector('.pels-meter-segments__seg--managed[data-limiting]')).not.toBeNull();
-    });
-
-    it('drops the action clause under simulation while the trajectory chip stays factual', async () => {
-      // Same on-pace-past-the-cap hour, but capacity_dry_run is on: the banner
-      // says devices stay as-is, so the sentence must not claim PELS is easing
-      // anything off. The chip stays "Above hard cap" — the trajectory is a
-      // fact regardless of whether PELS acts on it.
-      vi.resetModules();
-      setupPlanDom();
-      await admitMainHomeMembership();
-      // The hero reads simulation mode from the shared UI state (set by the
-      // capacity settings loader in production), not from the plan snapshot.
-      const { state } = await import('../src/ui/state.ts');
-      state.devicesLoaded = true;
-      state.dryRun = true;
-      const { renderPlan } = await import('../src/ui/plan.ts');
-      renderPlan(normalizePlanSnapshot({
-        meta: buildPlanMeta({
-          capacityPeriodProjection: projectedPeriod(8.4, true),
-          totalKw: 12,
-          softLimitKw: 6,
-          hardCapLimitKw: 8,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 8,
-          controlledKw: 3.0,
-          uncontrolledKw: 9.0,
-          usedKWh: 0.8,
-          hourBudgetKWh: 5,
-          minutesRemaining: 38}),
-        devices: [
-          { id: 'dev-shed', name: 'Heater', currentState: 'on', plannedState: 'shed', reason: 'shed due to capacity' },
-        ],
-      }) as Parameters<typeof renderPlan>[0]);
-      expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Projected to exceed the peak demand target this hour.');
-      expect((document.querySelector('.plan-hero .plan-chip--alert') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Projected over target');
-    });
-
-    it('in simulation, follows the hour with control on: no hard-cap alarm the plan would avoid', async () => {
-      // Measured: 0.8 + 12 × 38/60 = 8.4 kWh, past the 8 kWh cap. With control
-      // on the plan holds 6 kW off: 0.5 + 6 × 38/60 = 4.3 kWh. The hero shows
-      // the measured energy and the hour with control on, and judges the cap
-      // by the latter, as the plan does.
-      vi.resetModules();
-      setupPlanDom();
-      await admitMainHomeMembership();
-      const { state } = await import('../src/ui/state.ts');
-      state.devicesLoaded = true;
-      state.dryRun = true;
-      const { renderPlan } = await import('../src/ui/plan.ts');
-      renderPlan(normalizePlanSnapshot({
-        meta: {
-          ...buildPlanMeta({
-            // The planner judges the hour with control on: 4.3 kWh, short of the cap.
-            capacityPeriodProjection: projectedPeriod(4.3),
-            totalKw: 12,
-            softLimitKw: 6,
-            hardCapLimitKw: 8,
-            controlledKw: 3.0,
-            uncontrolledKw: 9.0,
-            usedKWh: 0.8,
-            hourBudgetKWh: 5,
-            minutesRemaining: 38}),
-          withControlOn: { usedKWh: 0.5, drawKw: 6 },
-        },
-        devices: [],
-      }) as Parameters<typeof renderPlan>[0]);
-      expect(document.querySelector('.plan-hero .plan-chip--alert')).toBeNull();
-      const energySection = document.querySelectorAll('.plan-hero .plan-hero__section')[1]!;
-      expect(energySection.textContent).toContain('0.8');
-      expect(energySection.textContent).toContain('With control on: about 0.50 kWh, projected 4.30 kWh');
-      const labels = Array.from(energySection.querySelectorAll('.pels-meter-track__marker'))
-        .map((m) => m.getAttribute('aria-label'));
-      expect(labels).toContain('Projected this hour with control on 4.3 kWh');
-    });
-
-    it('in simulation, names the battery that would hold the limit, under the simulation chip', async () => {
-      // Measured 4.5 kW over a 3 kW safe pace; the plan would hold it with the
-      // battery, so no device would be limited and nothing alarms.
-      vi.resetModules();
-      setupPlanDom();
-      await admitMainHomeMembership();
-      const { state } = await import('../src/ui/state.ts');
-      state.devicesLoaded = true;
-      state.dryRun = true;
-      const { renderPlan } = await import('../src/ui/plan.ts');
-      const plan = normalizePlanSnapshot({
-        meta: {
-          ...buildPlanMeta({
-            totalKw: 4.5, softLimitKw: 3, hardCapLimitKw: 5, controlledKw: 2, uncontrolledKw: 2.5,
-            usedKWh: 1.2, hourBudgetKWh: 4.8, minutesRemaining: 30}),
-          withControlOn: { usedKWh: 1.0, drawKw: 3 },
-        },
-        devices: [
-          { id: 'heater', name: 'Heater', currentState: 'on', plannedState: 'keep' },
-          { id: 'battery', name: 'Sessy battery', currentState: 'on', plannedState: 'keep' },
-        ],
-      }) as { devices: Array<Record<string, unknown>> };
-      // The device fixture carries no battery facts; the producer's are set here.
-      plan.devices[1]!.homeBattery = {
-        activity: 'own_mode', power: { kind: 'absent' }, holdsLimit: false, wouldSupplyKw: 1.5,
-      };
-      renderPlan(plan as Parameters<typeof renderPlan>[0]);
-      expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Sessy battery would supply 1.5 kW to hold your limit.');
-      expect(document.querySelector('.plan-hero')?.textContent).toContain('Simulation mode');
-      expect(document.querySelector('.plan-hero')?.textContent).not.toContain('Above reduction threshold');
-      expect(document.querySelector('.plan-hero .plan-chip--alert')).toBeNull();
-    });
-
-    it('keeps the over-cap alarm when a zero-allocation budget hour hides the energy section', async () => {
-      // Codex post-merge review: the projection tone is gated on the energy
-      // bar existing (`hourBudgetKWh > 0`), but a zero-weighted daily-budget
-      // hour can still be on pace past the cap — the chip must key off the
-      // planner's published verdict (the one `pels_status` carries), or the
-      // hero goes silent while the headroom widget shows red.
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          capacityPeriodProjection: projectedPeriod(5.23, true),
-          // projected = 4.9 + 2 × 10/60 ≈ 5.23 kWh > 5 kWh cap.
-          totalKw: 2,
-          softLimitKw: 0.5,
-          hardCapLimitKw: 5,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 5,
-          controlledKw: 1.5,
-          uncontrolledKw: 0.5,
-          usedKWh: 4.9,
-          hourBudgetKWh: 0,
-          minutesRemaining: 10}),
-        devices: [],
-      });
-      // The energy section is structurally absent (no budget to render)…
-      expect(document.querySelectorAll('.plan-hero .plan-hero__section')).toHaveLength(1);
-      // …but the trajectory alarm still fires, matching the widget's verdict.
-      expect((document.querySelector('.plan-hero .plan-chip--alert') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Projected over target');
-      expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Projected to exceed the peak demand target this hour.');
-    });
-
-    it('tells the honest story over the cap when the managed cascade is exhausted and a control-off device breaches', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          capacityPeriodProjection: projectedPeriod(5.23, true),
-          // projected = 0.8 + 7 × 38/60 ≈ 5.23 kWh > 5 kWh cap → trajectory alarm.
-          totalKw: 7,
-          softLimitKw: 4.5,
-          hardCapLimitKw: 5,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 5,
-          controlledKw: 2.4,
-          uncontrolledKw: 4.6,
-          usedKWh: 0.8,
-          hourBudgetKWh: 5,
-          minutesRemaining: 38}),
-        devices: [
-          // Every controllable managed device is already held — no running
-          // managed device left for PELS to ease off.
-          { id: 'dev-held', name: 'Heater', currentState: 'off', plannedState: 'shed', stateKind: 'held' },
-          // The remaining breach is a device with Power-limit control off, which
-          // PELS cannot touch (controllable === false → Manual chip).
-          {
-            id: 'dev-uncontrolled',
-            name: 'Sauna',
-            currentState: 'on',
-            controllable: false,
-            currentDrawKw: 2.9,
-            reason: 'capacity control off',
-          },
-        ],
-      });
-      expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe(
-          'Managed devices are already eased off. A device with Power-limit control turned off is still drawing power. '
-          + 'Turn its Power-limit control back on, or turn off other appliances to stay under your limit.',
-        );
-    });
-
-    it('drops the action clause when every managed device is settled and the control-off device is parked at 0 W', async () => {
-      // A control-off device drawing nothing is not the source of the breach, so
-      // the "remaining draw is from it" recourse must not fire on it — and with
-      // every managed device already settled off there is nothing left to ease
-      // off either, so the action clause drops (Codex review, PR #1844).
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          capacityPeriodProjection: projectedPeriod(5.23, true),
-          // projected = 0.8 + 7 × 38/60 ≈ 5.23 kWh > 5 kWh cap → trajectory alarm.
-          totalKw: 7,
-          softLimitKw: 4.5,
-          hardCapLimitKw: 5,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 5,
-          controlledKw: 2.4,
-          uncontrolledKw: 4.6,
-          usedKWh: 0.8,
-          hourBudgetKWh: 5,
-          minutesRemaining: 38}),
-        devices: [
-          { id: 'dev-held', name: 'Heater', currentState: 'off', plannedState: 'shed', stateKind: 'held' },
-          {
-            id: 'dev-uncontrolled-off',
-            name: 'Sauna',
-            currentState: 'off',
-            controllable: false,
-            currentDrawKw: 0,
-            reason: 'capacity control off',
-          },
-        ],
-      });
-      expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Projected to exceed the peak demand target this hour.');
-    });
-
-    it('keeps the default over-cap copy while a managed device is mid-shed but still drawing', async () => {
-      // A controllable device selected for shedding (plannedState 'shed' → marked
-      // 'held') that is still physically drawing means the cascade is NOT done —
-      // PELS is mid-shed. The honest "already eased off" copy must not fire yet.
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          capacityPeriodProjection: projectedPeriod(5.23, true),
-          // projected = 0.8 + 7 × 38/60 ≈ 5.23 kWh > 5 kWh cap → trajectory alarm.
-          totalKw: 7,
-          softLimitKw: 4.5,
-          hardCapLimitKw: 5,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 5,
-          controlledKw: 2.4,
-          uncontrolledKw: 4.6,
-          usedKWh: 0.8,
-          hourBudgetKWh: 5,
-          minutesRemaining: 38}),
-        devices: [
-          // Selected for shedding but the element hasn't settled — still drawing.
-          {
-            id: 'dev-shedding',
-            name: 'Heater',
-            currentState: 'on',
-            plannedState: 'shed',
-            stateKind: 'held',
-            currentDrawKw: 1.2,
-          },
-          {
-            id: 'dev-uncontrolled',
-            name: 'Sauna',
-            currentState: 'on',
-            controllable: false,
-            currentDrawKw: 2.9,
-            reason: 'capacity control off',
-          },
-        ],
-      });
-      expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Projected to exceed the peak demand target this hour. Easing devices off.');
-    });
-
-    it('keeps the default over-cap copy for a pending shed on an unmetered device', async () => {
-      // A controllable device selected for shedding that is still drawing must
-      // count as not-yet-settled, so the honest "already eased off" copy must not
-      // fire while the shed is in flight.
-      //
-      // This used to be expressed as "no per-device power, fall back to on-like
-      // state". There is no such state any more: the plan read model always
-      // carries a resolved draw. This device reports 1.2 kW, and it is still
-      // drawing, which is the thing the copy actually turns on.
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          capacityPeriodProjection: projectedPeriod(5.23, true),
-          // projected = 0.8 + 7 × 38/60 ≈ 5.23 kWh > 5 kWh cap → trajectory alarm.
-          totalKw: 7,
-          softLimitKw: 4.5,
-          hardCapLimitKw: 5,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 5,
-          controlledKw: 2.4,
-          uncontrolledKw: 4.6,
-          usedKWh: 0.8,
-          hourBudgetKWh: 5,
-          minutesRemaining: 38}),
-        devices: [
-          {
-            id: 'dev-shedding',
-            name: 'Heater',
-            currentState: 'on',
-            plannedState: 'shed',
-            stateKind: 'held',
-            currentDrawKw: 1.2,
-          },
-          {
-            id: 'dev-uncontrolled',
-            name: 'Sauna',
-            currentState: 'on',
-            controllable: false,
-            currentDrawKw: 2.9,
-            reason: 'capacity control off',
-          },
-        ],
-      });
-      expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Projected to exceed the peak demand target this hour. Easing devices off.');
-    });
-
-    it('writes the actively-limiting decision sentence when one device is held below safe pace', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 4.0,
-          softLimitKw: 5,
-          hardCapLimitKw: 7,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 7,
-          usedKWh: 0.8,
-          hourBudgetKWh: 5,
-          minutesRemaining: 30}),
-        devices: [
-          { id: 'dev-shed', name: 'Heater', currentState: 'off', plannedState: 'shed', stateKind: 'held' },
-        ],
-      });
-      expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Holding back 1 device so the house stays under 5.0 kW.');
-    });
-
-    it('uses the same declarative voice when limiting above the reduction threshold', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 7.0,
-          softLimitKw: 5,
-          hardCapLimitKw: 10,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 10,
-          usedKWh: 0.8,
-          hourBudgetKWh: 5,
-          minutesRemaining: 30}),
-        devices: [
-          { id: 'dev-shed', name: 'Heater', currentState: 'off', plannedState: 'shed', stateKind: 'held' },
-        ],
-      });
-      expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Holding back 1 device so the house stays under 5.0 kW.');
-    });
-
-    it('reflects projected-over-budget in the decision sentence so it does not contradict the Above budget chip', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          capacityPeriodProjection: projectedPeriod(5.05),
-          // currentKw 4.5 × 30/60 = 2.25 → projected 5.05 kWh, above 4.5 budget
-          totalKw: 4.5,
-          softLimitKw: 6,
-          hardCapLimitKw: 8,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 8,
-          usedKWh: 2.8,
-          hourBudgetKWh: 4.5,
-          minutesRemaining: 30}),
-        devices: [],
-      });
-      expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('On pace to overshoot this hour’s energy budget.');
-    });
-
-    it('surfaces the "X kW above the reduction threshold" subline when current power is above the reduction threshold', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 6.5,
-          softLimitKw: 5,
-          hardCapLimitKw: 8,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 8,
-          usedKWh: 0.8,
-          hourBudgetKWh: 5,
-          minutesRemaining: 30}),
-        devices: [],
-      });
-      const subline = document.querySelector('.plan-hero .plan-hero__subline') as HTMLElement | null;
-      expect(subline?.textContent?.trim())
-        .toBe('1.5 kW above the reduction threshold (5.0 kW \u00b7 set by this hour\'s pace)');
-    });
-
-    it('stays calm when instantaneous power is above the cap but the hour is on track', async () => {
-      // Regression (owner report 2026-07-05): the hard cap is an hourly-average
-      // tariff-step ceiling, so instantaneous kW above it is NOT a breach. Late
-      // in an under-used hour the safe pace legitimately sits ABOVE the cap and
-      // the planner deliberately tolerates this state — the hero must not show
-      // an error chip, an over-cap subline, or an "easing off" claim.
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          // Draw 5.2 kW > cap 5.0 kW, but under safe pace 5.5 kW, and
-          // projected = 1.9 + 5.2 × 28/60 ≈ 4.33 kWh < 4.5 kWh budget.
-          totalKw: 5.2,
-          softLimitKw: 5.5,
-          hardCapLimitKw: 5,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 5,
-          controlledKw: 4.6,
-          uncontrolledKw: 0.6,
-          usedKWh: 1.9,
-          hourBudgetKWh: 4.5,
-          minutesRemaining: 28}),
-        devices: [
-          { id: 'dev-held', name: 'Termostat', currentState: 'off', plannedState: 'shed', stateKind: 'held' },
-        ],
-      });
-      // No alarm chip of any tone — this is normal operation.
-      expect(document.querySelectorAll('.plan-hero .plan-chip')).toHaveLength(0);
-      // The subline keeps the safe-pace value visible instead of an over-cap claim.
-      const subline = document.querySelector('.plan-hero .plan-hero__subline') as HTMLElement | null;
-      expect(subline?.textContent?.trim()).toBe('PELS starts reducing loads near 5.5 kW \u00b7 set by this hour\'s pace');
-      // The power bar compares only current draw with safe pace. The hard cap
-      // is an average over the hour and appears on the energy bar in kWh.
-      const powerMarkers = Array.from(document.querySelectorAll('.plan-hero .plan-hero__section')[0]!
-        .querySelectorAll('.pels-meter-track__marker')) as HTMLElement[];
-      expect(powerMarkers.map((m) => m.getAttribute('aria-label'))).toEqual([
-        'Reduction threshold 5.5 kW',
-      ]);
-      const energyMarkers = Array.from(document.querySelectorAll('.plan-hero .plan-hero__section')[1]!
-        .querySelectorAll('.pels-meter-track__marker')) as HTMLElement[];
-      expect(energyMarkers.map((m) => m.getAttribute('aria-label'))).toContain('Peak demand target this hour 5.0 kWh');
-      // The decision sentence describes what PELS is actually doing.
-      expect((document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim())
-        .toBe('Holding back 1 device so the house stays under 5.5 kW.');
-    });
-
-    it('keeps the power marker on safe pace and labels the hourly cap in kWh', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 5.2,
-          softLimitKw: 11,
-          hardCapLimitKw: 14,
-          hardCapSource: 'configured',
-          configuredHardCapLimitKw: 14,
-          controlledKw: 3.1,
-          uncontrolledKw: 2.1,
-          usedKWh: 4.2,
-          hourBudgetKWh: 11,
-          minutesRemaining: 30}),
-        devices: [],
-      });
-
-      const sections = Array.from(document.querySelectorAll('.plan-hero .plan-hero__section')) as HTMLElement[];
-      expect(sections).toHaveLength(2);
-
-      // The power bar carries only the instantaneous safe-pace threshold.
-      const powerMarkers = Array.from(sections[0]!.querySelectorAll('.pels-meter-track__marker')) as HTMLElement[];
-      expect(powerMarkers).toHaveLength(1);
-      expect(powerMarkers.map((m) => m.getAttribute('aria-label'))).toEqual([
-        'Reduction threshold 11.0 kW',
-      ]);
-      expect(powerMarkers.every((m) => m.getAttribute('role') === 'img')).toBe(true);
-
-      // Energy bar has three markers: budget + projected end + the hard cap in
-      // kWh. The cap sits ABOVE the budget (budget = cap − safety margin), so it
-      // only stays on-scale because `computeEnergyBarScaleKWh` includes it —
-      // without that it was dropped in exactly this healthy case and the cap was
-      // never shown in the unit it governs (prod 2026-07-25).
-      const energyMarkers = Array.from(sections[1]!.querySelectorAll('.pels-meter-track__marker')) as HTMLElement[];
-      expect(energyMarkers).toHaveLength(3);
-      expect(energyMarkers.map((m) => m.getAttribute('aria-label'))).toEqual([
-        'Budget this hour 11.0 kWh',
-        expect.stringMatching(/^Projected this hour [\d.]+ kWh$/),
-        'Peak demand target this hour 14.0 kWh',
-      ]);
-
-      // Both bars retain visible legends; the hard cap is only on the energy
-      // bar, where its period-equivalent kWh value is meaningful.
-      const legends = Array.from(document.querySelectorAll('.plan-hero__legend')) as HTMLElement[];
-      expect(legends).toHaveLength(2);
-      const legendLabels = legends.map((l) => Array.from(l.querySelectorAll('.plan-hero__legend-label'))
-        .map((el) => el.textContent?.trim()));
-      expect(legendLabels[0]).toEqual(['Reduction threshold 11.0 kW']);
-      // The cap is labelled in its period-equivalent kWh unit.
-      expect(legendLabels[1]).toEqual(['Budget this hour', 'Projected this hour', 'Peak demand target this hour 14.0 kWh']);
-    });
-
-    it('renders a visible legend for the safe-pace power marker', async () => {
-      // The power bar has one marker, whose meaning must remain visible on
-      // touch where the tooltip cannot be discovered by hovering.
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 1.5,
-          softLimitKw: 2.3,
-          controlledKw: 1.0,
-          uncontrolledKw: 0.5,
-          usedKWh: 0.3,
-          hourBudgetKWh: 4.5,
-          minutesRemaining: 40}),
-        devices: [],
-      });
-
-      const sections = Array.from(document.querySelectorAll('.plan-hero .plan-hero__section')) as HTMLElement[];
-      const powerMarkers = Array.from(sections[0]!.querySelectorAll('.pels-meter-track__marker')) as HTMLElement[];
-      expect(powerMarkers, 'power bar carries the safe-pace marker').toHaveLength(1);
-      const powerLegend = sections[0]!.querySelector('.plan-hero__legend');
-      expect(powerLegend, 'the power bar renders a legend').not.toBeNull();
-      const labels = Array.from(powerLegend!.querySelectorAll('.plan-hero__legend-label')).map((el) => el.textContent?.trim());
-      expect(labels).toEqual(['Reduction threshold 2.3 kW']);
-    });
-
-    it('explains a daily safe pace that includes power allowed beyond the daily budget', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 12.5,
-          softLimitKw: 12,
-          softLimitSource: 'daily',
-          budgetPaceKw: 5,
-          projectedExemptKw: 7,
-          controlledKw: 7,
-          uncontrolledKw: 5.5}),
-        devices: [],
-      });
-
-      const line = document.querySelector('.plan-hero__safe-pace-composition') as HTMLElement | null;
-      expect(line?.textContent?.trim()).toBe(
-        'The reduction threshold includes 7.0 kW for devices allowed beyond today\'s budget; '
-        + 'usage counted toward today\'s budget is paced at 5.0 kW.',
-      );
-      const marker = document.querySelector(
-        '.plan-hero .pels-meter-track__marker--target',
-      ) as HTMLElement | null;
-      expect(marker?.dataset.tooltip).toContain(
-        'today\'s budget paces counted usage at 5.0 kW, plus 7.0 kW reserved for devices allowed beyond it',
-      );
-      expect(document.querySelector('.plan-chip--warn')?.textContent).toBe('Above reduction threshold');
-    });
-
-    it.each([
-      ['capacity source', { softLimitSource: 'capacity', budgetPaceKw: 5, projectedExemptKw: 7 }],
-      ['zero allowance', { softLimitSource: 'daily', budgetPaceKw: 5, projectedExemptKw: 0 }],
-      // Was "legacy payload", meaning a build that predated the composition
-      // fields. There is no such payload — the settings UI ships inside the app
-      // package with the runtime that feeds it. What it actually covers is the
-      // real state underneath: a daily-bound hour with no allowance resolved.
-      ['no allowance resolved', { softLimitSource: 'daily', budgetPaceKw: null, projectedExemptKw: null }],
-    ] as const)('hides the daily safe-pace composition for %s', async (_case, fields) => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 4,
-          softLimitKw: 5,
-          ...fields}),
-        devices: [],
-      });
-
-      expect(document.querySelector('.plan-hero__safe-pace-composition')).toBeNull();
-    });
-
-    it('uses only the explicit backend hour budget for the energy hero', async () => {
-      await renderPlanSnapshot({
-        meta: buildPlanMeta({
-          totalKw: 0.6,
-          softLimitKw: 4.5,
-          usedKWh: 0.02,
-          hourBudgetKWh: 4.5,
-          minutesRemaining: 58}),
-        devices: [],
-      });
-
-      const headlines = Array.from(document.querySelectorAll('.plan-hero .plan-hero__headline'))
-        .map((el) => el.textContent?.trim());
-      expect(headlines.some((h) => h?.includes('0.0 of 4.5 kWh used'))).toBe(true);
-      expect(headlines.some((h) => h?.includes('0.0 of 5.0 kWh used'))).toBe(false);
-      expect(headlines.some((h) => h?.includes('0.0 of 9.5 kWh used'))).toBe(false);
-      expect(headlines.some((h) => h?.includes('0.0 of 12.0 kWh used'))).toBe(false);
-    });
-
-  
     it('renders three-row cards with the state word below the title, load, and real reason text', async () => {
       await renderPlanSnapshot({
         meta: buildPlanMeta({ totalKw: 2.2, softLimitKw: 6}),
@@ -1208,9 +297,6 @@ describe('Redesign plan UI', () => {
   
       const chip = document.querySelector('[data-device-id="dev-held"] .plan-state-chip-wrap .plan-chip') as HTMLElement | null;
       expect(chip).toBeNull();
-      // Safe pace subline shown when devices are held
-      const subline = document.querySelector('.plan-hero .plan-hero__subline') as HTMLElement | null;
-      expect(subline?.textContent?.trim()).toBe('PELS starts reducing loads near 5.0 kW \u00b7 set by this hour\'s pace');
     });
   
     it('surfaces starvation badges and the held-back reason line', async () => {
@@ -1563,7 +649,7 @@ describe('Redesign plan UI', () => {
       expect(state.devicesReadState).toBe('unavailable');
       expect(document.querySelector('#plan-devices-unavailable')?.textContent).toContain('Devices couldn’t be loaded.');
       expect(document.querySelector('#plan-empty')).toBeNull();
-      expect(document.querySelector('.plan-hero__metric-value')?.textContent).toBe('2.0');
+      expect(document.querySelector('.pels-meter-figure__value')?.textContent).toBe('2.0');
 
       failRead = false;
       loaders[loader]();

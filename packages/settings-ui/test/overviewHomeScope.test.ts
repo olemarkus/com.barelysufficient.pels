@@ -221,7 +221,7 @@ const flushAsync = async () => {
 };
 
 const heroPowerValue = (): string | null => (
-  document.querySelector('.plan-hero__metric-value')?.textContent ?? null
+  document.querySelector('.pels-meter-figure__value')?.textContent ?? null
 );
 
 const hasDeviceCard = (deviceId: string): boolean => (
@@ -618,7 +618,7 @@ describe('Overview under a selected meter area', () => {
     await selectArea();
     let { refreshPlan } = await import('../src/ui/plan.ts');
     await refreshPlan();
-    expect(surfaceText()).not.toContain('Simulation mode');
+    expect(surfaceText()).not.toContain('Would hold back 1 device');
 
     // Area flag absent (the runtime's simulate-until-enabled boot default)
     // while Main is live: the chip must show.
@@ -630,7 +630,7 @@ describe('Overview under a selected meter area', () => {
     await selectArea();
     ({ refreshPlan } = await import('../src/ui/plan.ts'));
     await refreshPlan();
-    expect(surfaceText()).toContain('Simulation mode');
+    expect(surfaceText()).toContain('Would hold back 1 device');
   });
 });
 
@@ -855,13 +855,13 @@ describe('values a Main refresh read, after a plan push overtook it', () => {
     api['/ui_prices'] = pricesCheapestAt(5);
     emit('prices_updated');
     await flushAsync();
-    expect(surfaceText()).toContain(`Cheapest hour ahead: ${clockAt(5)}`);
+    expect(surfaceText()).toContain(`Cheapest ahead: ${clockAt(5)}`);
 
     heldCalls.filter((call) => call.uri === '/ui_power').forEach((call) => call.respond());
     await older;
     await flushAsync();
     expect(heroPowerValue()).toBe('6.4');
-    expect(surfaceText()).toContain(`Cheapest hour ahead: ${clockAt(5)}`);
+    expect(surfaceText()).toContain(`Cheapest ahead: ${clockAt(5)}`);
   });
 
   it('keeps the newer solar sample the status poll committed meanwhile', async () => {
@@ -882,13 +882,13 @@ describe('values a Main refresh read, after a plan push overtook it', () => {
     invalidateApiCache('/ui_power');
     await refreshPlanPower();
     await flushAsync();
-    expect(surfaceText()).toContain('Solar now 1.5');
+    expect(surfaceText()).toContain('Solar now1.5');
 
     heldCalls.filter((call) => call.uri === '/ui_prices').forEach((call) => call.respond());
     await older;
     await flushAsync();
     expect(heroPowerValue()).toBe('6.4');
-    expect(surfaceText()).toContain('Solar now 1.5');
+    expect(surfaceText()).toContain('Solar now1.5');
   });
 
   it('commits the prices and power it read when nothing newer landed', async () => {
@@ -909,8 +909,8 @@ describe('values a Main refresh read, after a plan push overtook it', () => {
     await older;
     await flushAsync();
     expect(heroPowerValue()).toBe('6.4');
-    expect(surfaceText()).toContain('Solar now 3.2');
-    expect(surfaceText()).toContain(`Cheapest hour ahead: ${clockAt(2)}`);
+    expect(surfaceText()).toContain('Solar now3.2');
+    expect(surfaceText()).toContain(`Cheapest ahead: ${clockAt(2)}`);
   });
 });
 
@@ -1127,7 +1127,7 @@ describe('the selected area\'s simulation setting refetches resolved status', ()
     await selectArea();
     const { refreshPlan } = await import('../src/ui/plan.ts');
     await refreshPlan();
-    expect(surfaceText()).not.toContain('Simulation mode');
+    expect(surfaceText()).not.toContain('Would hold back');
 
     // A second WebView enables simulation or clears the flag back to the
     // runtime's simulate-until-enabled default. Only the settings event
@@ -1150,7 +1150,7 @@ describe('the selected area\'s simulation setting refetches resolved status', ()
     (event === 'unset' ? createSettingsUnsetHandler() : createSettingsSetHandler())(dryRunKey);
     await flushAsync();
 
-    expect(surfaceText()).toContain('Simulation mode');
+    expect(surfaceText()).toContain('Would hold back 1 device');
     expect(surfaceText()).toContain(reasonText);
     expect(calledUris.filter((uri) => uri === `GET ${SCOPED_PLAN_URI}`)).toHaveLength(priorReads + 1);
   });

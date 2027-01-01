@@ -81,7 +81,7 @@ const emitHomeyEvent = (page: Page, event: string, payload: unknown) => page.eva
   }).Homey.__stub.emitHomeyEvent(e as string, p);
 }, [event, payload] as const);
 
-const heroPowerValue = (page: Page) => page.locator('.plan-hero__metric-value').first();
+const heroPowerValue = (page: Page) => page.locator('.pels-meter-figure__value').first();
 
 const openOverview = async (page: Page) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' });

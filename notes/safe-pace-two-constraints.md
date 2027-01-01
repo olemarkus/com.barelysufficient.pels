@@ -484,8 +484,8 @@ through the rebase.
 carries `bindingPaceKw` and is what every display surface reads (settings UI hero
 via `softLimitKw`, widget and insights device via the status's `powerLimitKw`). When a 7 kW
 exempt load starts, "Safe pace now" jumps by 7 kW while the budget did not
-get looser. The tooltip now acknowledges that this marker may include power
-allowed beyond today's budget (`packages/settings-ui/src/ui/planHeroTooltips.ts`),
+get looser. The hero's Details give the room allowed
+beyond today's budget (`packages/settings-ui/src/ui/overviewHeroDetails.ts`),
 but the changing number still needs that explanation to avoid looking like a
 looser budget.
 
@@ -540,7 +540,7 @@ planner branch on a freshness label is the provenance branch the root
 "is power observable" for themselves, each slightly differently.
 
 What the rebase does steer is everything else `softLimitSource` feeds: the reason
-copy (`lib/plan/planReasons.ts`), the hero tick's source label and tooltip,
+copy (`lib/plan/planReasons.ts`), the limit the hero names as its reason,
 `resolveLimitReason`, and the starvation cause attribution. Those read a source
 string whose value depends on an exempt device's instantaneous draw. That is a
 legibility and stability problem, not a shedding-safety one.
@@ -634,14 +634,12 @@ the starvation attribution are the others.
 `'both'` also does **not** dissolve the open hysteresis item on
 `resolveLimitBinding`: the resolver is still stateless, so a difference
 oscillating across the epsilon boundary still alternates `capacity` / `both` /
-`daily` between rebuilds, and every source-dependent surface (tooltip, reason line,
+`daily` between rebuilds, and every source-dependent surface (hero reason, device reason line,
 the "Let it run now" rescue affordance) still flickers. Real hysteresis needs
 retained state or separate enter/exit thresholds. That item stays open and
 orthogonal.
 
-The existing `'both'` tooltip copy ("both capacity and daily pacing are
-constraining PELS right now", `SAFE_PACE_TOOLTIP_BY_SOURCE`) reads in the *breach*
-sense, so adopting the argmin reading means rewording it. Take that through
+The hero would also need wording for two limits at once. Take that through
 `notes/ui-terminology.md`.
 
 Two further consequences:
@@ -650,8 +648,7 @@ Two further consequences:
   separate decision: the member was deleted on 2026-08-15 for having no producer at
   any layer. The contract (`SoftLimitSource`, `packages/contracts/src/settingsUi/plan.ts`)
   carries `'capacity' | 'daily' | 'grid' | null` (`null` when no limit is on); the
-  safe-pace tooltip map (`SAFE_PACE_TOOLTIP_BY_SOURCE`,
-  `packages/settings-ui/src/ui/planHeroTooltips.ts`) is two-member. `notes/ui-terminology.md` rules there are exactly two, never a third.
+  hero's reason (`bindingLimitReason`, `packages/settings-ui/src/ui/overviewHero.ts`) names one of them. `notes/ui-terminology.md` rules there are exactly two pace sources, never a third.
 
   Do not build a second fold for it. `resolveLimitReason`
   (`lib/plan/pelsStatus.ts`) already computes
@@ -681,20 +678,19 @@ absence at those producers; do not make the sum nullable again.
 
 ## What this means for the Overview hero
 
-The hero power bar's x-axis is `P_import`, and it carries one pace tick
-(`bindingPaceKw`). That is the instantaneous threshold PELS reacts to. The hard
-cap is an average over the selected capacity period and is shown on the energy
-bar in its period-equivalent kWh value, not on the Power-now gauge. As
-established above, a single pace tick on that axis is necessarily the rebased
-expression, so the hero cannot show an exempt-independent budget pace by
-computing it differently. The shipped first slice therefore explains the
-rebase textually; any later geometry has to show the projected/measured
-difference explicitly.
+With a pace binding, the hero's gauge is `P_import` against one tick
+(`bindingPaceKw`), the instantaneous threshold PELS reacts to. The peak demand
+target is an average over the capacity period and is shown as that period's
+energy, never as a tick on the kW gauge. As established above, a single pace
+tick is necessarily the rebased expression, so the hero cannot show an
+exempt-independent budget pace by computing it differently. The shipped first
+slice therefore explains the rebase in Details; any later geometry has to show
+the projected/measured difference explicitly.
 
-Deferred direction: **make the rebase visible as geometry.** The bar already
-renders `[managed][background][free]` (`notes/overview-hero-spec.md`). A future
-treatment could pull budget-exempt devices out as a leading sub-segment of
-managed:
+Deferred direction: **make the rebase visible as geometry.** The bar is one
+colour today, and Details give managed and background in figures
+(`notes/overview-hero-spec.md`). A future treatment could draw segments, with
+budget-exempt devices leading:
 
 ```text
 [ exempt ][ managed ][ background ][ free .......... ]
@@ -713,8 +709,7 @@ direct rendering of `overBudgetPace`.
 **Feed the slab `measuredExemptKw`, not `projectedExemptKw`.** The value
 `computeDailySoftLimit` uses is the projected one: an observed-off device PELS is
 not holding off contributes power it is not drawing (its restart step, or
-`getHighestKnownPowerKw` without power steps). The hero's managed and background segments are defined as
-current load (`notes/overview-hero-spec.md` § "Power bar"), so painting a slab from the
+`getHighestKnownPowerKw` without power steps). The gauge shows current load (`notes/overview-hero-spec.md` § "The gauge"), so painting a slab from the
 projected value would show kilowatts the device is not drawing, and in the solar
 case could paint the entire bar as exempt. The geometry needs a measured-only
 exempt sum carried alongside the projected one; control keeps the projection.
@@ -731,10 +726,9 @@ yet either.
 Two supporting changes:
 
 - **The first slice is textual composition.** When the budget constraint binds
-  and the projected allowance is non-zero, the hero names both the raw
-  `budgetPaceKw` and the exact `projectedExemptKw` add-back already used by
-  control. This makes the rebased marker explainable without claiming that a
-  projected reservation is measured load. The plan payload carries both values;
+  and the projected allowance is non-zero, the hero's Details give the exact
+  `projectedExemptKw` add-back already used by control. This makes the rebased
+  marker explainable without claiming that a projected reservation is measured load. The plan payload carries both values;
   `meta.dailySoftLimitKw` remains their rebased sum.
 - **Do not present "available power" as capacity-only for an exempt device.** The
   exemption buys immunity from daily-budget *shedding* (`shedding/candidates.ts`),

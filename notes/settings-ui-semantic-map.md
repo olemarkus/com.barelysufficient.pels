@@ -59,6 +59,9 @@ surface + composition. JSX views import these; bespoke per-page structure is del
 | titled group of cards or rows inside a page | `<Group title level>` | `.pels-group` + `.pels-text-title` |
 | tappable rows in one card | `<ListRow>` in a `.settings-nav-list` | `.pels-list-row` |
 | page hero / summary banner | `<Hero>` | canonical hero primitive |
+| hero led by one answer, with its live values behind a Details row | `<StatusHero heading support alarming help>` + `<StatusHeroDetails>` | `.pels-hero` + `.pels-status-hero` |
+| one figure against its limit | `<MeterFigure>` + `<Meter>` | `.pels-meter-figure` + `.pels-meter-track` |
+| label and value rows | `<FactList facts>` | `.pels-fact-list` |
 | labelled metric / stat | `<Metric label value>` | `.metric-label` + `.pels-text-answer` / `.pels-text-display` |
 | device / entity row | `<DeviceRow>` | converge the imperative `buildRedesignDeviceRow` (`devices.ts`) + the Preact `DeviceRow` (`PriceAwareDevicesView.tsx`) |
 | chip | `<Chip tone>` | `.plan-chip` tonal primitive |

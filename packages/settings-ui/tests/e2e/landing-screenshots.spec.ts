@@ -23,8 +23,7 @@ test('overview', async ({ page }) => {
   await seedDocsDemoHome(page, LIMIT_BATTERY);
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(800);
-  await expect(page.locator('#overview-panel .plan-hero__decision')).toHaveText('Sessy battery is supplying 2.4 kW to hold your limit.');
-  await expect(page.locator('#plan-hero-solar-now')).toBeVisible();
+  await expect(page.locator('#overview-panel .plan-hero').getByRole('heading')).toHaveText('Sessy battery is supplying 2.4 kW');
   await prepDocsPage(page);
 
   await page.screenshot({

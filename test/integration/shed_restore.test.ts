@@ -55,6 +55,7 @@ describe('Shed vs Restore Logic', () => {
         // the forced 10 kW soft limit; the guard double only quiets shortfall.
         const mockGuard = partialDouble<CapacityGuard>({
             recordPlanVerdict: vi.fn(),
+            isShortfallAlertConditionActive: vi.fn().mockReturnValue(false),
             recordReading: vi.fn(),
             recordCompletePeriodReading: vi.fn(),
             isInShortfall: () => false,
@@ -101,6 +102,7 @@ describe('Shed vs Restore Logic', () => {
         // Headroom -0.4 kW: powerTracker 10.4 kW against the forced 10 kW limit.
         const mockGuard = partialDouble<CapacityGuard>({
             recordPlanVerdict: vi.fn(),
+            isShortfallAlertConditionActive: vi.fn().mockReturnValue(false),
             recordReading: vi.fn(),
             recordCompletePeriodReading: vi.fn(),
             isInShortfall: () => false,
@@ -139,6 +141,7 @@ describe('Shed vs Restore Logic', () => {
         // Headroom +2.0 kW: powerTracker 8 kW against the forced 10 kW limit.
         const mockGuard = partialDouble<CapacityGuard>({
             recordPlanVerdict: vi.fn(),
+            isShortfallAlertConditionActive: vi.fn().mockReturnValue(false),
             recordReading: vi.fn(),
             recordCompletePeriodReading: vi.fn(),
             isInShortfall: () => false,

@@ -12,7 +12,7 @@ import { buildPlanMeta } from './helpers/planMetaFixture.ts';
 // push carries a tracker, and the old cache patch wrote its absence over the
 // cached full tracker — so the next Overview open (`refreshOverviewPlan`
 // → `refreshPlan` → /ui_power read model) resolved no solar input and the
-// "Solar now" subline vanished until the 30 s periodic refetch healed it.
+// "Solar now" line vanished until the 30 s periodic refetch healed it.
 // The patch must preserve the cached tracker; only status/heartbeat move.
 
 const NOW_MS = Date.now();
@@ -44,7 +44,10 @@ const flushAsync = async () => {
   await new Promise((resolve) => { setTimeout(resolve, 0); });
 };
 
-const solarSubline = () => document.querySelector('#plan-hero-solar-now');
+const solarNow = (): string | null => {
+  const label = Array.from(document.querySelectorAll('.plan-hero dt')).find((term) => term.textContent === 'Solar now');
+  return label?.nextElementSibling?.textContent ?? null;
+};
 
 describe('Overview "Solar now" across status-only power pushes', () => {
   let homey: MockHomeyClient;
@@ -72,9 +75,9 @@ describe('Overview "Solar now" across status-only power pushes', () => {
     document.body.innerHTML = '';
   });
 
-  it('keeps the subline on an Overview refresh after a status-only push', async () => {
+  it('keeps the line on an Overview refresh after a status-only push', async () => {
     await refreshPlan();
-    expect(solarSubline()?.textContent).toBe('Solar now 3.2\u00A0kW · 1.1\u00A0kW at home, 2.1\u00A0kW exported');
+    expect(solarNow()).toBe('3.2\u00A0kW · 1.1\u00A0kW at home, 2.1\u00A0kW exported');
 
     // Runtime-shaped status-only push: no tracker property at all — the
     // emitter omits it and the WebView preserves its cached one.
@@ -84,12 +87,12 @@ describe('Overview "Solar now" across status-only power pushes', () => {
     });
     await flushAsync();
     // The push itself must not tear the line down…
-    expect(solarSubline()?.textContent).toContain('Solar now');
+    expect(solarNow()).not.toBeNull();
 
     // …and the Overview-open path (which re-reads the /ui_power read model)
     // must still resolve the solar input from the preserved cached tracker.
     await refreshOverviewPlan();
     await flushAsync();
-    expect(solarSubline()?.textContent).toBe('Solar now 3.2\u00A0kW · 1.1\u00A0kW at home, 2.1\u00A0kW exported');
+    expect(solarNow()).toBe('3.2\u00A0kW · 1.1\u00A0kW at home, 2.1\u00A0kW exported');
   });
 });

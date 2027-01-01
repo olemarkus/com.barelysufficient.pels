@@ -2141,11 +2141,6 @@ md-filled-tonal-button.is-busy {
   }
 }
 
-.plan-hero__bar-group {
-  display: grid;
-  gap: var(--spacing-2);
-}
-
 /* Deadline-plan tab strip (Current plan / History) uses the canonical
    `.segmented` primitive; only layout overrides live here. */
 
@@ -2641,16 +2636,16 @@ md-filled-tonal-button.is-busy {
   pointer-events: none;
 }
 
-.pels-meter-track__fill[data-tone="warning"] {
-  background: var(--pels-status-warning);
+/* Where the figure is heading, behind the fill for what is used. */
+.pels-meter-track__fill[data-tone="projected"] {
+  background: color-mix(in srgb, var(--pels-status-good) 42%, var(--pels-surface-container-high));
 }
 
 .pels-meter-track__fill[data-tone="critical"] {
   background: var(--pels-status-critical);
 }
 
-/* Segmented power-bar fill: managed | background. Free space is the empty
-   track remainder. The safe-pace marker rides on top. */
+/* Proportional segments on the Budget hero's split track. */
 .pels-meter-segments {
   position: absolute;
   inset: 0;
@@ -2665,222 +2660,112 @@ md-filled-tonal-button.is-busy {
   height: 100%;
 }
 
-.pels-meter-segments__seg--managed {
-  background: var(--pels-status-good);
+.pels-meter-track[data-size="thin"] {
+  height: 6px;
 }
 
-/* State-coloured fill per the hero spec's status tones: under safe pace the
-   WHOLE fill reads success-toned — managed at full mint, background as a
-   dimmer step of the same success tone — so an all-background household no
-   longer sees a grey-on-grey gauge. The two segments stay distinguishable
-   (bright vs dim), and the supporting "Managed X kW · Background Y kW" line
-   carries the split meaning (colour never carries meaning alone). Above the
-   safe pace the trailing segment flips to the warning tone below. */
-.pels-meter-segments__seg--background {
-  background: color-mix(in srgb, var(--pels-status-good) 42%, var(--pels-surface-container-high));
-}
-
-/* When current power crosses the safe pace, the trailing rendered segment
-   carries the warning tone so the over-threshold portion reads as an overflow
-   stripe. The tone applies to the background segment when it is present,
-   otherwise to the managed segment so a managed-only overflow still surfaces
-   visually. There is no instantaneous over-hard-cap tone — the cap is an
-   hourly-average ceiling; the critical story lives on the chip/rim and the
-   energy bar's projection marker. */
-.pels-meter-segments__seg--background[data-over-safe-pace],
-.pels-meter-segments__seg--managed[data-over-safe-pace] {
-  background: var(--pels-status-warning);
-}
-
-/* v2.7.3 managed-segment breathing: a single live moment on the Overview hero
- * while PELS is actively limiting. Opacity-only oscillation (0.85 ↔ 1.0) over
- * 3.5s; no hue shift, no scale change. The hero is the single source of "PELS
- * is doing something right now" — keep the motion contained here. */
-@keyframes pels-managed-breathing {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.85; }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .pels-meter-segments__seg--managed[data-limiting] {
-    animation: pels-managed-breathing 3.5s ease-in-out infinite;
-  }
-}
-
-/* Sublegend below a hero meter — renders only when the bar carries two or
-   more markers (single-marker bars rely on the per-marker `aria-label` and
-   the visible position alone). Swatch geometry mirrors the matching
-   `.pels-meter-track__marker--*` rule so the legend reads as a key. */
-.plan-hero__legend {
-  display: flex;
-  flex-flow: row wrap;
-  gap: var(--spacing-1) var(--spacing-3);
-  margin-top: var(--spacing-1);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  line-height: var(--font-line-height-tight);
-}
-
-.plan-hero__legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-1);
-}
-
-/* Legend swatches render as MINI-TRACKS: a short rounded track sample with
-   the marker glyph riding on it, exactly as it appears on the real bar. A
-   bare vertical tick or hollow dot floating beside its label reads as ASCII
-   punctuation ("| Safe pace", "o Projected") — the track underneath is what
-   makes each glyph read as a key to the meter. The default tone is the
-   neutral secondary-text reference used by the target/safe-pace marker; the
-   projected swatch overrides it per status tone below. */
-.plan-hero__legend-swatch {
-  --legend-tone: var(--pels-text-secondary);
-  position: relative;
-  display: inline-block;
-  flex: 0 0 auto;
-  width: 24px;
-  height: 10px;
-  border-radius: var(--radius-full);
-  background: var(--pels-surface-container-highest);
-  overflow: visible;
-}
-
-.plan-hero__legend-swatch::after {
-  content: "";
-  position: absolute;
-}
-
-/* Thin threshold tick, centred on the mini-track (mirrors --marker--target,
-   including its surface-toned separation halo). */
-.plan-hero__legend-swatch--target::after {
-  top: 50%;
-  left: 50%;
-  width: 3px;
-  height: 12px;
-  transform: translate(-50%, -50%);
-  border-radius: var(--radius-full);
-  background: var(--legend-tone);
-  box-shadow: 0 0 0 1px var(--pels-surface-container-highest);
-}
-
-/* Hard-cap reference tick: warning-toned, centred on the mini-track like the
-   real marker (which renders wherever the cap value falls on the scale —
-   legitimately even left of the safe-pace tick late in an under-used hour). */
-.plan-hero__legend-swatch--cap::after {
-  top: 50%;
-  left: 50%;
-  width: 4px;
-  height: 12px;
-  transform: translate(-50%, -50%);
-  border-radius: var(--radius-full);
-  background: var(--pels-status-warning);
-  box-shadow: 0 0 0 1px var(--pels-surface-container-highest);
-}
-
-/* Hollow projected dot, centred on the mini-track (mirrors
-   --marker--projected). */
-.plan-hero__legend-swatch--projected::after {
-  top: 50%;
-  left: 50%;
-  width: 8px;
-  height: 8px;
-  transform: translate(-50%, -50%);
-  border: 2px solid var(--legend-tone);
-  border-radius: var(--radius-full);
-  background: var(--pels-surface-container-high);
-}
-
-.plan-hero__legend-swatch--projected[data-tone="good"] {
-  --legend-tone: var(--pels-status-good);
-}
-
-.plan-hero__legend-swatch--projected[data-tone="warning"] {
-  --legend-tone: var(--pels-status-warning);
-}
-
-.plan-hero__legend-swatch--projected[data-tone="critical"] {
-  --legend-tone: var(--pels-status-critical);
-}
-
+/* The limit: a neutral reference line, not a status. The surface-toned ring
+   separates it from whatever fill sits under it. */
 .pels-meter-track__marker {
-  --marker-tone: var(--text);
   position: absolute;
   top: 50%;
-  transform: translate(-50%, -50%);
-  cursor: help;
-  z-index: 1;
-}
-
-.pels-meter-track__marker[data-tone="good"] {
-  --marker-tone: var(--pels-status-good);
-}
-
-.pels-meter-track__marker[data-tone="warning"] {
-  --marker-tone: var(--pels-status-warning);
-}
-
-.pels-meter-track__marker[data-tone="limited"] {
-  --marker-tone: var(--pels-status-limited);
-}
-
-.pels-meter-track__marker[data-tone="critical"] {
-  --marker-tone: var(--pels-status-critical);
-}
-
-.pels-meter-track__marker::before {
-  content: "";
-  position: absolute;
-  inset: -8px;
-}
-
-.pels-meter-track__marker--projected {
-  width: 8px;
-  height: 8px;
-  border: 2px solid var(--marker-tone);
-  border-radius: var(--radius-full);
-  background: var(--pels-surface-container);
-}
-
-/* Target / cap markers extend a half-pixel on each side via box-shadow so
-   sub-pixel rendering does not leave a hairline gap between the marker body
-   and the trailing edge of the colored fill when the bar reaches (or just
-   crosses) the marker position. The shadow inherits the marker tone so it
-   reads as a continuation of the marker, not a halo.
-
-   The target (safe-pace / budget-this-hour) marker is a neutral "stay under
-   here" reference line, NOT a status. It uses the semantic secondary-text tone
-   so it reads as a calm guideline that stays legible on both the filled and
-   empty portions of the track in dark and light themes — and stays visually
-   distinct from the warning-toned hard-cap marker. The legend swatch and
-   per-marker aria-label/tooltip name it explicitly. */
-.pels-meter-track__marker--target {
   width: 3px;
-  height: 14px;
+  height: calc(100% + 6px);
+  transform: translate(-50%, -50%);
   border-radius: var(--radius-full);
-  background: var(--pels-text-secondary);
-  /* Ring in the track-surface tone (not the marker tone) so the neutral grey
-     "stay under here" tick stays separated from whatever fill sits under it.
-     In the over-threshold state the fill behind the marker is
-     `--pels-status-warning` (amber), where a bare grey tick is only ~2:1; the
-     surface-toned halo carves a gap on both the mobile-dark and desktop-light
-     canvases so the marker reads against the amber (and the managed-green)
-     fill. On the empty track the halo matches the track and is invisible. */
+  background: var(--pels-text-primary);
   box-shadow: 0 0 0 1px var(--pels-surface-container-highest);
 }
 
-.pels-meter-track__marker--cap {
-  width: 4px;
-  height: 14px;
-  border-radius: var(--radius-full);
-  background: var(--pels-status-warning);
-  /* Surface-toned separation halo, same trick as the target marker above: the
-     over-safe-pace overflow fill is ALSO `--pels-status-warning`, so a bare
-     amber tick (or an amber-toned shadow) disappears into it exactly when the
-     user goes looking for the cap line. The halo carves a track-toned gap on
-     any fill; on the empty track it matches the surface and is invisible. */
-  box-shadow: 0 0 0 1px var(--pels-surface-container-highest);
-  transform: translate(-100%, -50%);
+.pels-meter-figure {
+  display: grid;
+  gap: var(--spacing-2);
+}
+
+.pels-meter-figure__caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  color: var(--pels-text-supporting-color);
+  font-size: var(--pels-text-supporting-font-size);
+  line-height: var(--pels-text-supporting-font-line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+.pels-meter-figure__limit {
+  text-align: end;
+}
+
+.pels-status-hero {
+  gap: var(--spacing-4);
+}
+
+.pels-status-hero[data-alarming] {
+  --pels-text-card-title-color: var(--color-state-negative-text);
+  border-color: var(--color-state-negative-border);
+}
+
+.pels-status-hero__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.pels-status-hero__answer {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pels-status-hero__answer > * {
+  margin: 0;
+}
+
+/* What to do reads as strongly as the heading it answers. */
+.pels-status-hero[data-alarming] .pels-status-hero__answer {
+  --pels-text-supporting-color: var(--pels-text-primary);
+}
+
+/* The disclosure closes the card: its own touch target is the card's bottom padding. */
+.pels-status-hero__details {
+  margin-block-end: calc(-1 * var(--spacing-3));
+  border-block-start: 1px solid var(--color-border-medium);
+  color: var(--pels-text-supporting-color);
+  font-size: var(--pels-text-supporting-font-size);
+}
+
+.pels-status-hero__details[open] {
+  margin-block-end: 0;
+}
+
+.pels-fact-list {
+  display: grid;
+  gap: var(--spacing-2);
+  margin: 0;
+  font-size: var(--pels-text-supporting-font-size);
+  line-height: var(--pels-text-supporting-font-line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+.pels-fact-list__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+}
+
+.pels-fact-list__row > dt {
+  flex: none;
+  color: var(--pels-text-supporting-color);
+}
+
+.pels-fact-list__row > dd {
+  margin: 0;
+  color: var(--pels-text-primary);
+  text-align: end;
+  overflow-wrap: anywhere;
 }
 
 .plan-hero__chips {
@@ -2892,16 +2777,6 @@ md-filled-tonal-button.is-busy {
   min-width: 0;
 }
 
-/* A calm hero has no status chip, and the info button alone would hold an
-   empty row above "Power now". It sits in the section label's row instead:
-   the row pulls the next section up by its own height and the grid gap. */
-.plan-hero__chips--icon-only {
-  justify-content: flex-end;
-  margin-bottom: calc(-1 * (var(--spacing-6) + var(--pels-hero-gap)));
-  position: relative;
-  z-index: 1;
-}
-
 .plan-hero__chip-rail {
   display: flex;
   flex-wrap: wrap;
@@ -2911,21 +2786,13 @@ md-filled-tonal-button.is-busy {
   min-width: 0;
 }
 
-/* Info-icon button anchored to the top-right of the chip row. The Material
-   icon-button state-layer fills the touch target; the icon glyph stays at
-   20 px. Touch target follows the M3 minimum (`--pels-touch-target-min`,
-   48 px) — the previous 36 px state layer was below the project floor and
-   off-screen at 320 px because the surrounding overflow pushed it past the
-   viewport. */
-.plan-hero__info-button {
+/* The glyph sits in the hero's top corner. Its 48 px touch target reaches into
+   the card's padding, so it neither insets the glyph nor makes the header taller. */
+.pels-status-hero__info {
   flex: 0 0 auto;
   align-self: flex-start;
-  /* The 48 px touch target must not inflate the chip row (chips are ~24 px):
-     pull the state layer's vertical overflow out of layout — the standard M3
-     icon-button overlap — so the header row hugs the chips instead of adding
-     ~25 px of dead space above "Power now", and the glyph centers on the chip
-     axis instead of sitting ~10 px below it. Hit area is unchanged. */
-  margin-block: calc((var(--pels-touch-target-min) - var(--spacing-6)) / -2);
+  margin: calc(-1 * var(--spacing-3));
+  margin-inline-start: 0;
   --md-icon-button-state-layer-height: var(--pels-touch-target-min);
   --md-icon-button-state-layer-width: var(--pels-touch-target-min);
   --md-icon-button-icon-size: 20px;
@@ -2935,7 +2802,7 @@ md-filled-tonal-button.is-busy {
   --md-icon-button-pressed-icon-color: var(--pels-text-primary);
 }
 
-.plan-hero__info-icon {
+.pels-status-hero__info-icon {
   width: 20px;
   height: 20px;
   display: block;
@@ -2998,27 +2865,12 @@ md-filled-tonal-button.is-busy {
   font-variant-numeric: tabular-nums;
 }
 
-/* Numeric-first metric headline: the value leads as the dominant element, the
-   unit/qualifier trails smaller and quieter beneath it. Used by the Overview
-   "Power now" + "Energy used this hour" heroes. */
-.plan-hero__metric {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--spacing-1);
-}
-
-.plan-hero__metric-value {
+/* A hero's leading figure; its unit trails at the surrounding size. */
+.pels-meter-figure__value {
+  color: var(--pels-text-primary);
   font-size: var(--pels-text-display-font-size);
   font-weight: var(--pels-text-display-font-weight);
   line-height: var(--pels-text-display-font-line-height);
-}
-
-.plan-hero__metric-qualifier {
-  font-size: var(--pels-text-supporting-font-size);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--pels-text-supporting-font-line-height);
-  color: var(--pels-text-supporting-color);
 }
 
 /* Scale the hero display type down on the narrowest viewports (≤360px, the
@@ -3026,7 +2878,7 @@ md-filled-tonal-button.is-busy {
    overflow the hero card. */
 @media (max-width: 360px) {
   .plan-hero__headline,
-  .plan-hero__metric-value {
+  .pels-meter-figure__value {
     font-size: var(--font-size-headline-md);
   }
 }
@@ -3049,16 +2901,6 @@ md-filled-tonal-button.is-busy {
 }
 
 .plan-hero__subline--muted {
-  color: var(--pels-text-supporting-color);
-}
-
-/* v2.7.3 anticipation subline: surfaces the next cheap window beneath the
- * energy section so the user can plan high-load appliances. Sits below the
- * energy bar (after `.plan-hero__bar-group`) with a small breathing margin so
- * it reads as a third tier of information rather than another header. Accent
- * color stays muted — anticipation is information, not a call to action. */
-.plan-hero__subline--anticipation {
-  margin-top: var(--spacing-2);
   color: var(--pels-text-supporting-color);
 }
 
@@ -3600,12 +3442,6 @@ md-filled-tonal-button.is-busy {
 #deadline-plan-panel button.plan-history-detail__chart-toggle.plan-history-detail__chart-toggle:focus-visible {
   outline: 2px solid var(--color-state-info-border);
   outline-offset: 2px;
-}
-
-.plan-hero__energy-support {
-  color: var(--pels-text-supporting-color);
-  font-size: var(--pels-text-supporting-font-size);
-  line-height: var(--pels-text-supporting-font-line-height);
 }
 
 .plan-hero__decision {
@@ -4390,10 +4226,6 @@ label.pels-text-settings-label {
   .pels-hero {
     gap: var(--pels-hero-gap);
     padding: var(--pels-hero-padding);
-  }
-
-  .plan-hero__legend {
-    font-size: var(--font-size-xs);
   }
 
   /* Canonical `.pels-button` shell — stretch to full-width inside the
@@ -8683,14 +8515,11 @@ md-dialog md-switch {
   .pels-meter-track {
     background: var(--pels-surface-container-high);
   }
-  .pels-meter-track__fill,
-  .pels-meter-segments__seg--managed {
+  .pels-meter-track__fill {
     background: var(--color-state-positive-text);
   }
-  .pels-meter-track__fill[data-tone="warning"],
-  .pels-meter-segments__seg--background[data-over-safe-pace],
-  .pels-meter-segments__seg--managed[data-over-safe-pace] {
-    background: var(--color-state-warning-text);
+  .pels-meter-track__fill[data-tone="projected"] {
+    background: color-mix(in srgb, var(--color-state-positive-text) 42%, var(--pels-surface-container-high));
   }
   .pels-meter-track__fill[data-tone="critical"] {
     background: var(--color-state-negative-text);
@@ -9691,19 +9520,6 @@ md-dialog md-switch {
 
 #modes-panel[data-setup-journey-panel="priorities"] .mode-row {
   grid-template-areas: "handle name rank";
-}
-
-.plan-phase-load {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--spacing-1);
-}
-
-.plan-phase-load .plan-chip {
-  justify-content: center;
-  min-width: 0;
-  white-space: normal;
-  text-align: center;
 }
 
 .main-fuse-phase-select {

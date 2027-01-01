@@ -167,4 +167,12 @@ describe('temperature restrictions under electrical pressure', () => {
       shedReliefInFlight: false,
     });
   });
+
+  it('leaves the owner needed above the grid target only once no thermostat can be lowered', async () => {
+    const exhausted = async (device: PlanInputDevice) => (
+      (await decide(createPlanEngineState(NOW), [device], null, true)).result.reliefExhausted
+    );
+    expect(await exhausted(heat(22))).toBeUndefined();
+    expect(await exhausted(heat(19))).toBe(true);
+  });
 });

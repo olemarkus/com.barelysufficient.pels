@@ -23,8 +23,8 @@ The Overview page shows the current plan: what PELS wants each managed device to
 
 | Field | What it shows |
 | --- | --- |
-| **Power now** | Current whole-home power draw. |
-| **Reduction threshold** | The power reading near which PELS starts reducing loads. Overview explains whether the peak demand target, daily budget, or grid import limit or main fuse sets this level. |
+| **kW now** | Current whole-home power draw. |
+| **Reduction threshold** | The power reading near which PELS starts reducing loads. Overview shows it as **Reduces near**, and says which limit PELS is holding while it holds devices back. |
 | **Peak demand target** | The average grid import you aim to stay below in each hour or 15-minute period. |
 | **Device cards** | Running, Idle, Off, Limited, Resuming, Manual, or Unavailable. |
 | **Status line** | Short explanation of why PELS is waiting, limiting, or resuming. |
@@ -127,7 +127,7 @@ Each limit is checked against your home's own usage as you edit it. A grid impor
 
 Important:
 
-- Overview shows a separate status when grid import is high. Urgent manual-action Flows apply to projected average import.
+- Overview says when you are over your grid import limit or main fuse and PELS has nothing left to turn down. Urgent manual-action Flows apply to projected average import.
 - The **Peak demand target breach imminent** trigger fires only when PELS projects that the current period will exceed the peak demand target and cannot limit any more load. The web app can send the same alert as a [notification](#web-app-notifications).
 
 ## Settings > Devices

@@ -6,8 +6,8 @@
 //   2. `{ prices: […] }` wrapping the flat array.
 //   3. `{ days: { 'YYYY-MM-DD': { hours: […] } } }` keyed by local date.
 //
-// Both `deadlinePlanData.ts` (horizon chart) and `PlanHero.tsx`
-// (anticipation subline) need to consume this payload, so the normalizer is
+// Both `deadlinePlanData.ts` (horizon chart) and `cheapestUpcomingHour.ts`
+// (the Overview hero) need to consume this payload, so the normalizer is
 // extracted here to avoid drift between two ad-hoc reimplementations.
 //
 // Output is a flat array of rows with `total` already resolved (preferring

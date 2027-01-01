@@ -30,7 +30,7 @@ vi.mock('../src/ui/toast.ts', () => ({
 // An external simulation-mode change (a second open WebView, or a Flow) reaches
 // the UI as a `settings.set` for `capacity_dry_run`, routed through the realtime
 // handler to `loadCapacitySettings`. That path must re-render the Overview so the
-// hero decision sentence and device-card "(simulation)" framing flip with the
+// hero heading and device-card "(simulation)" framing flip with the
 // banner — not linger stale until the next plan/power push.
 
 const flushAsync = async () => {

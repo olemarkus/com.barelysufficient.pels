@@ -59,6 +59,8 @@ export type PlanMetaCycleFacts = {
   unrelievedPhase: PhaseName | null;
   /** The worst phase exporting past its target this cycle. */
   exportPhase: PhaseName | null;
+  /** Over a whole-home limit with nothing left to turn down or wait for. */
+  reliefExhausted?: true;
   /**
    * In Simulation mode, what this plan's held decisions would keep off the
    * reading, kW (`simulatedPeriodEnergy.ts`); `null` under live control.
@@ -136,6 +138,7 @@ export function buildPlanMeta(
       power, facts.reading, facts.planDevices, facts.capacityLimitKw, facts.context.capacity, facts.unrelievedPhase,
     ),
     exportPhase: facts.exportPhase,
+    ...(facts.reliefExhausted ? { reliefExhausted: true as const } : {}),
     solarSurplusKw: allocation.plannedSolarKw(facts.planDevices),
     // From the unrounded figures above, once; status and snapshot both read it.
     capacityPeriodProjection: resolveCapacityPeriodProjection(base),

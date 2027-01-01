@@ -94,7 +94,7 @@ device more than strictly needed.
 A rebuild on a sample the pass already spent on holds its decisions and spends nothing new. An unknown device earns
 no credit, so one still responding also holds the next unknown back.
 
-The Overview's "no more devices" line is set only for a phase with nothing limited on it this cycle, no live credit,
+The Overview asks the owner about a phase (`unrelievedPhase`) only for one with nothing limited on it this cycle, no live credit,
 and no candidate left.
 
 A battery with a known footprint may discharge to cover its phase, after cutting its charge, bounded by the phase's

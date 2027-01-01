@@ -11,7 +11,7 @@ import { executionStateFixture } from '../utils/deviceStatusFixture';
 import { buildDeviceLogEntry } from '../../lib/plan/deviceOverviewLog';
 import { insufficientHeadroomFixtureReason } from '../utils/deviceReasonTestUtils';
 import type { SettingsOverviewReadModelDeps } from '../../lib/plan/settingsOverviewReadModel';
-import type { DevicePlanDevice } from '../../lib/plan/planTypes';
+import type { DevicePlan, DevicePlanDevice } from '../../lib/plan/planTypes';
 import type {
   AdapterUnavailableStatus, DeviceControlAdapterSnapshot, SteppedLoadProfile,
 } from '../../packages/contracts/src/types';
@@ -1367,5 +1367,19 @@ describe('settingsOverviewReadModel home battery card', () => {
       storageReleases: [],
     }, battery());
     expect(readModel?.devices?.map((device) => device.id)).toEqual(['battery-1']);
+  });
+
+  it('says export is eased only when a battery or an inverter was asked to', () => {
+    const publish = (hold: DevicePlanDevice['storageHold'], inverterDecisions: DevicePlan['inverterDecisions'] = []) => (
+      buildSettingsOverviewReadModel({
+        meta: buildPlanMeta({ exportPhase: 'L1' }), devices: [batteryDevice(hold)],
+        chargingPhaseDecisions: [], inverterDecisions, storageReleases: [],
+      }, battery())?.meta
+    );
+    const eased = { exportPhase: 'L1', easingExport: true };
+    expect(publish({ kind: 'relief', supplyKw: 1, exportPhase: 'L1' })).toMatchObject(eased);
+    expect(publish({ kind: 'none' }, [{ kind: 'zero_export', deviceId: 'pv-1' }])).toMatchObject(eased);
+    expect(publish({ kind: 'none' }, [{ kind: 'release', deviceId: 'pv-1' }])).not.toHaveProperty('easingExport');
+    expect(publish({ kind: 'relief', supplyKw: 1 })).not.toHaveProperty('easingExport');
   });
 });

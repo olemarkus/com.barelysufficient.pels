@@ -33,7 +33,7 @@ import {
 import { isDrivableLimitScope } from './storageCandidate';
 import { resolveContinuousChargeRelief } from './continuousChargeRelief';
 import { resolveSheddingLatch } from './sheddingLatch';
-import { reportShortfallToGuard } from './shortfallVerdict';
+import { isReliefExhausted, reportShortfallToGuard } from './shortfallVerdict';
 import type { ShedPressure } from './pressure';
 import { resolveRelayShedDecisions, retainNoAckShedPosture } from './relayShedDecision';
 import { runPhaseShedPass } from '../phase/phaseShedPass';
@@ -92,6 +92,9 @@ export async function buildSheddingPlan(
     context, power, state, overshoot, new Set([...shedSet, ...storageSetpoints.keys()]),
   );
   await reportShortfallToGuard(context, power, state, selection, deps, storage, lastResortCut?.deviceId);
+  const reliefExhausted = isReliefExhausted(
+    context, power, state, selection, deps, storage, lastResortCut?.deviceId,
+  );
   state.noteRelayMeterDecision(power.sampledAtMs);
   // eslint-disable-next-line no-param-reassign -- shared plan engine state update
   state.sheddingActive = sheddingActive;
@@ -105,6 +108,7 @@ export async function buildSheddingPlan(
     relayShedDecisions,
     ...(lastResortCut ? { lastResortCutIds: new Set([lastResortCut.deviceId]) } : {}),
     ...(lastResortVerdict.kind === 'exhausted' ? { lastResortExhausted: true as const } : {}),
+    ...(reliefExhausted ? { reliefExhausted: true as const } : {}),
     lastResortOwnedOffAtMs: readLastResortOwnedOffAtMs(context, deps.pendingBinaryCommandStore),
     shedSet,
     shedReasons,

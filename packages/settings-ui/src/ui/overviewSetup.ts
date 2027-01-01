@@ -12,7 +12,7 @@ import { resolveSetupGoalChoices } from './setupGoals.ts';
 import { resolveSetupGuidance, type SetupGuidance } from './setupGuidance.ts';
 import { assessSetupDevice, type SetupDevice } from './setupJobs.ts';
 import { state } from './state.ts';
-import type { MainHomeJobs } from './planHeroSummary.ts';
+import type { MainHomeJobs } from './overviewHeroInput.ts';
 import { readSetupLimitsInForce, type SetupPathRead } from './setupPathFacts.ts';
 
 export type OverviewSetupAction = {

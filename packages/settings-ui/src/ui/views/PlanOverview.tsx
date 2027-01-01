@@ -1,13 +1,14 @@
 import { currentPricePeriod, resolveLiveSummarySignals } from '../livePriceSignals.ts';
 import { MonthlyCapacityOverview } from './NorwayMonthlyCapacity.tsx';
 import type { NorwayMonthlyCapacityRead } from '../../../../contracts/src/norwayMonthlyCapacity.ts';
-import { PhaseLoadRow } from './PhaseLoadRow.tsx';
 import type { SettingsUiPhaseLoad } from '../../../../contracts/src/settingsUi/power.ts';
 import { render, type VNode } from 'preact';
 import { Card } from './components/Card.tsx';
 import { Group } from './components/Group.tsx';
 import { MdOutlinedButton, MdRipple, MdTextButton } from './materialWebJSX.tsx';
-import { PlanHero, type HeroContext } from './PlanHero.tsx';
+import { HeroSkeleton, PlanHero } from './PlanHero.tsx';
+import { readCheapestUpcomingHour } from '../cheapestUpcomingHour.ts';
+import type { HeroContext } from '../overviewHeroInput.ts';
 import {
   HOME_SCOPE_OVERVIEW_UNAVAILABLE_BODY,
   HOME_SCOPE_OVERVIEW_UNAVAILABLE_HEADLINE,
@@ -21,7 +22,7 @@ import { PlanGenericCard, PlanTemperatureCard } from './PlanDeviceCards.tsx';
 import type { PlanDeviceSnapshot, PlanSnapshot } from '../planTypes.ts';
 import type { OverviewDeviceRow, OverviewDeviceRowsRead } from '../overviewDeviceRows.ts';
 import type { SettingsUiPricesPayload } from '../../../../contracts/src/settingsUi/prices.ts';
-import type { SolarNowInput } from '../solarNow.ts';
+import { resolveSolarNow, type SolarNowInput } from '../solarNow.ts';
 import { SetupPathCard } from './SetupPathCard.tsx';
 import { isSetupStepOpen } from '../setupPathModel.ts';
 import type { SetupPathRead } from '../setupPathFacts.ts';
@@ -77,6 +78,8 @@ type OverviewProps = {
   // the Main home only, so the orchestrator offers it on the Main home alone.
   activityLink: boolean;
   context: HeroContext;
+  // Changes with each visit to the Overview (see `PlanHero`).
+  visit: number;
   nowMs: number;
 };
 
@@ -278,10 +281,15 @@ const PriceOnlyOverview = ({ prices, nowMs }: { prices: SettingsUiPricesPayload 
   </section>;
 };
 
-const OverviewHero = (props: Pick<OverviewProps, 'priceOnly' | 'plan' | 'prices' | 'solarNowInput' | 'context' | 'nowMs'>
-  & { showHero: boolean }) => {
-  if (props.priceOnly) return <PriceOnlyOverview prices={props.prices} nowMs={props.nowMs} />;
-  return props.showHero ? <PlanHero {...props} /> : null;
+const OverviewHero = ({ priceOnly, showHero, plan, prices, solarNowInput, phaseLoad, context, visit, nowMs }: Pick<
+  OverviewProps, 'priceOnly' | 'plan' | 'prices' | 'solarNowInput' | 'phaseLoad' | 'context' | 'visit' | 'nowMs'
+> & { showHero: boolean }) => {
+  if (priceOnly) return <PriceOnlyOverview prices={prices} nowMs={nowMs} />;
+  if (!showHero) return null;
+  return (
+    <PlanHero plan={plan} phaseLoad={phaseLoad} context={context} visit={visit}
+      solarNow={resolveSolarNow(solarNowInput, nowMs)} cheapestHour={readCheapestUpcomingHour(prices, nowMs)} />
+  );
 };
 
 // Below the device cards, where "why did this device do that?" is asked: the
@@ -299,9 +307,9 @@ const ActivityLink = ({ offered, devices }: { offered: boolean; devices: Overvie
 };
 
 // The same placeholders as the static first-paint markup in index.html.
-const OverviewSkeleton = ({ context, nowMs }: Pick<OverviewProps, 'context' | 'nowMs'>) => (
+const OverviewSkeleton = () => (
   <div>
-    <PlanHero plan={null} context={context} nowMs={nowMs} />
+    <HeroSkeleton />
     <div id="plan-cards" class="plan-cards">
       <div class="pels-skeleton-stack" aria-hidden="true">
         <span class="pels-skeleton pels-skeleton--card" />
@@ -313,12 +321,12 @@ const OverviewSkeleton = ({ context, nowMs }: Pick<OverviewProps, 'context' | 'n
 
 const PlanOverviewRoot = ({
   devices, controlWarnings, plan, loading, planResolved, priceOnly, scopeUnavailable, prices, solarNowInput, smartTaskRow, phaseLoad, monthlyCapacity, evStateLines, setupPath,
-  activityLink, context, nowMs, missedTask, smartTaskStatuses, onSmartTaskAction,
+  activityLink, context, visit, nowMs, missedTask, smartTaskStatuses, onSmartTaskAction,
 }: OverviewProps) => {
   if (scopeUnavailable) {
     return <div><ScopeUnavailableNotice /></div>;
   }
-  if (loading) return <OverviewSkeleton context={context} nowMs={nowMs} />;
+  if (loading) return <OverviewSkeleton />;
 
   // The empty state is now a DEVICE-list question, not a plan question. It used
   // to be both: with no plan the surface said "No plan available yet" and drew
@@ -362,9 +370,8 @@ const PlanOverviewRoot = ({
         <SetupPathCard path={setupPath.path} surface="overview" />
       )}
       <OverviewHero priceOnly={priceOnly} plan={plan} prices={prices} solarNowInput={solarNowInput}
-        context={context} nowMs={nowMs} showHero={showHero} />
+        phaseLoad={phaseLoad} context={context} visit={visit} nowMs={nowMs} showHero={showHero} />
       <MonthlyCapacityOverview read={monthlyCapacity} />
-      {showHero && <PhaseLoadRow load={phaseLoad} />}
       <div id="plan-hour-strip" class="plan-hour-strip" hidden />
       <SmartTaskStatuses rows={smartTaskStatuses} onAction={onSmartTaskAction} />
       <MissedTaskRow notice={missedTask} />

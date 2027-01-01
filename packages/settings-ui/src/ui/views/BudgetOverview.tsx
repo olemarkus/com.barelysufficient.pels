@@ -244,8 +244,7 @@ const BudgetHeroSplit = ({ split }: { split: BudgetHeroSplitData }) => {
   const managedPct = scaleKWh > 0 ? ((managedKWh * netFactor) / scaleKWh) * 100 : 0;
   const backgroundPct = scaleKWh > 0 ? ((backgroundKWh * netFactor) / scaleKWh) * 100 : 0;
   const overBudget = budgetKWh !== null && usedKWh > budgetKWh;
-  // The overflow tone marks the trailing rendered segment only — the same
-  // grammar as the Overview hero's PowerMeterSegments.
+  // The overflow tone marks the trailing rendered segment only.
   const managedTrailing = backgroundPct <= 0;
   return (
     <div id="budget-redesign-split" class="budget-hero-split">

@@ -2,7 +2,7 @@ import { supportsTemperatureAdjustments } from './deviceDetail/temperaturePolicy
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { supportsSmartTaskKind } from '../../../shared-domain/src/smartTaskDeviceKind.ts';
 import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
-import type { MainHomeJobs } from './planHeroSummary.ts';
+import type { MainHomeJobs } from './overviewHeroInput.ts';
 import { readHomeMembership } from './homeScope.ts';
 import { readSetupRespondsToPrices } from './setupPathFacts.ts';
 import { hasOpenSmartTask, resolveManagedState, state } from './state.ts';
