@@ -9,6 +9,8 @@ import { getHomeyTimezone } from './homey.ts';
 import { readPowerLimitFormSettings, readPowerLimitFormView } from './powerLimitControls.ts';
 import { peekMainFuseForm } from './mainFuseControls.ts';
 import { formatMainFuseSize } from './mainFuseKva.ts';
+import { drawHiddenPage } from './hiddenPageDraw.ts';
+import { nextPaint } from './utils.ts';
 import { readMainFuseFormUnit } from './setupPathFacts.ts';
 import { planningPowerCeiling } from '../../../shared-domain/src/settings/powerLimits.ts';
 import { type CostDisplay } from './dailyBudgetCost.ts';
@@ -314,10 +316,18 @@ const buildProps = (): BudgetOverviewProps => {
 // `aria-busy` stays until the budget read resolves, on or off.
 let surfaceSkeletonCleared = false;
 let budgetReadResolved = false;
+// A hidden Budget page is not drawn on every change: `prepareBudget` draws it once
+// after startup, and a later change is drawn when it opens.
+let drawOwed = false;
 
 export const doRender = () => {
   const surface = getBudgetSurface();
   if (!surface) return;
+  drawOwed = surface.closest('#budget-panel.hidden') !== null;
+  if (!drawOwed) drawBudget(surface);
+};
+
+const drawBudget = (surface: HTMLElement): void => {
   if (!surfaceSkeletonCleared) {
     surface.replaceChildren();
     surfaceSkeletonCleared = true;
@@ -329,6 +339,23 @@ export const doRender = () => {
   renderBudgetOverview(surface, buildProps());
 };
 
+/** Draws a hidden Budget page from the state it holds, so it opens at once. */
+export const prepareBudget = async (): Promise<void> => {
+  const surface = getBudgetSurface();
+  const panel = surface?.closest<HTMLElement>('#budget-panel');
+  if (!surface || !panel || !drawOwed) return;
+  await drawHiddenPage(panel, () => {
+    drawOwed = false;
+    drawBudget(surface);
+  });
+};
+
+document.addEventListener('pels:tab-shown', () => {
+  if (!drawOwed) return;
+  // The first draw takes a moment: the tap shows the page's skeleton meanwhile.
+  if (surfaceSkeletonCleared) doRender();
+  else void nextPaint().then(doRender);
+});
 setBudgetAdjustRenderer(() => doRender());
 document.addEventListener(CAPACITY_TARIFF_STATUS_CHANGED, () => {
   if (currentBudgetLocalView === 'adjust') doRender();
@@ -336,18 +363,9 @@ document.addEventListener(CAPACITY_TARIFF_STATUS_CHANGED, () => {
 // Weather-insight data lands asynchronously (budget-tab fetch, settings.set
 // round-trips); re-render the Budget surface whenever the controller updates.
 setWeatherInsightRenderer(() => doRender());
-// The Main-home scope line's only input is the shell's roster; repaint a
-// VISIBLE Budget panel when it changes (an area added or
-// removed from the Multiple-meters panel, or a second WebView). Scope PICKS
-// also fire this listener, but the picker never renders on the Budget panel,
-// so those only ever arrive while the panel is hidden. Visibility is checked
-// inline rather than via `uiRefreshTasks.isPanelVisible` — importing it here
-// would close a module cycle through `dailyBudget.ts`.
-subscribeToHomeScope(() => {
-  const panel = document.querySelector('#budget-panel');
-  if (!panel || panel.classList.contains('hidden')) return;
-  doRender();
-});
+// The Main-home scope line's only input is the shell's roster (an area added or
+// removed from the Multiple-meters panel, or a second WebView).
+subscribeToHomeScope(() => doRender());
 
 // Entry point for the `budget-weather` virtual settings-target (boot.ts):
 // open the Budget tab directly on the Weather insight detail view. If the

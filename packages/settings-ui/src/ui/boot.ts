@@ -48,7 +48,9 @@ import {
 import { showToast, showToastError } from './toast.ts';
 import { initDiagnosticsReportSwitches } from './diagnosticsReportSwitches.ts';
 import { refreshDevices, renderDevices } from './devices.ts';
-import { refreshPowerData } from './uiRefreshTasks.ts';
+import { isPanelVisible, loadPowerDataAtStartup, startOverviewReads } from './uiRefreshTasks.ts';
+import { acceptRunningCapacity } from './runningCapacity.ts';
+import { prepareHiddenPages } from './hiddenPages.ts';
 import {
   loadCapacitySettings,
   refreshCapacityAfterPriceSourceChange,
@@ -407,6 +409,7 @@ const loadBootstrapData = async (): Promise<SettingsUiBootstrap | null> => {
     }
     primeApiCache(SETTINGS_UI_PLAN_PATH, { plan: bootstrap.plan ?? null });
     primeApiCache(SETTINGS_UI_POWER_PATH, bootstrap.power);
+    acceptRunningCapacity(bootstrap.power);
     // Seed the Budget price-level chip from cached power status so the chip
     // is visible on first render. Without this it stays hidden until the
     // first `power_updated` realtime push lands (gh-address-comments review
@@ -422,20 +425,23 @@ const loadBootstrapData = async (): Promise<SettingsUiBootstrap | null> => {
 const loadInitialData = async (bootstrap: SettingsUiBootstrap | null) => {
   // Phase 1: Load mode/priorities FIRST to populate managedMap before any rendering
   // This prevents the race condition where users see empty checkboxes
-  await loadModeAndPriorities();
+  const modesLoaded = loadModeAndPriorities();
 
   // Phase 2: Load remaining settings in parallel for faster load time
   await Promise.all([
+    // Does not wait for the modes: the Overview says whether PELS is simulating.
     loadCapacitySettings(),
-    loadBudgetAdjust(),
-    loadStaleDataStatus(),
-    loadDeviceSettings(),
-    // The recorder can still be starting during the first bootstrap read.
-    state.smartTaskReport ?? loadDeferredObjectiveSettings().catch((error) => (
-      logSettingsError('Failed to load the Smart task roster', error, 'boot')
-    )),
-    loadAdvancedSettings(),
-    initWeatherInsight(),
+    modesLoaded.then(() => Promise.all([
+      loadBudgetAdjust(),
+      loadStaleDataStatus(),
+      loadDeviceSettings(),
+      // The recorder can still be starting during the first bootstrap read.
+      state.smartTaskReport ?? loadDeferredObjectiveSettings().catch((error) => (
+        logSettingsError('Failed to load the Smart task roster', error, 'boot')
+      )),
+      loadAdvancedSettings(),
+      initWeatherInsight(),
+    ])),
   ]);
   // Recommendations are advisory. A slow or unavailable Homey device read
   // must never hold the core settings UI behind it.
@@ -454,7 +460,7 @@ const loadInitialData = async (bootstrap: SettingsUiBootstrap | null) => {
   // daily-budget payload (`activeDailyBudget.ts`), so the mark line and
   // readout context are present from first paint.
   await renderBootDailyBudget(bootstrap?.dailyBudget);
-  // The bootstrap Usage paint goes through the generation-fenced refresh, not
+  // A Usage page opened this early goes through the generation-fenced refresh, not
   // a directly captured read: handlers are interactive before this point, so a
   // scope pick made mid-boot has already painted the picked home via its own
   // `refreshPowerData` run — a separately captured Main payload rendered here
@@ -463,16 +469,16 @@ const loadInitialData = async (bootstrap: SettingsUiBootstrap | null) => {
   // one panel. Routing through the same entry re-reads under the CURRENT
   // scope, and a pick landing mid-flight supersedes this run instead of racing
   // it.
-  await refreshPowerData();
+  await loadPowerDataAtStartup();
   renderModeOptions();
 
   // Phase 4: Mark initial load complete - enables save operations
   state.initialLoadComplete = true;
-  // If devices were loaded mid-boot (user visited a device tab before loadInitialData finished),
-  // re-render all device-dependent views so checkboxes are enabled and the loading notice is cleared.
+  // A device page opened before this point is drawn again, so its checkboxes are
+  // enabled and the loading notice is cleared. A hidden one draws when it opens.
   if (state.devicesLoaded) {
-    renderDevices(state.latestDevices);
-    renderPriorities(state.latestDevices);
+    if (isPanelVisible('#devices-panel')) renderDevices(state.latestDevices);
+    if (isPanelVisible('#modes-panel')) renderPriorities(state.latestDevices);
   }
 };
 
@@ -588,6 +594,7 @@ export const boot = async () => {
         'dateUtils',
       );
     });
+    startOverviewReads();
     const bootstrap = await loadBootstrapData();
     markSettingsUi('boot:bootstrap-loaded');
     registerPriceSourceCapacityRefresh(refreshCapacityAfterPriceSourceChange);
@@ -599,6 +606,7 @@ export const boot = async () => {
     startStaleDataRefreshInterval();
     markBootComplete();
     startDailyBudgetRefreshInterval();
+    void prepareHiddenPages();
   } catch (error) {
     await logSettingsError('Settings UI failed to load', error, 'boot');
     await showToastError(error, 'Unable to load settings. Check Homey logs for details.');

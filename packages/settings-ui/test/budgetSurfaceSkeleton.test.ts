@@ -49,4 +49,33 @@ describe('Budget surface first-paint skeleton', () => {
     // The real (off) page rendered in its place.
     expect(document.querySelector('#budget-redesign-surface')?.childElementCount).toBeGreaterThan(0);
   });
+
+  it('draws a hidden Budget page when it opens, with what was read meanwhile', async () => {
+    const panel = document.getElementById('budget-panel')!;
+    panel.classList.add('hidden');
+    const { initBudgetRedesignHandlers, renderBudgetRedesign } = await import('../src/ui/budgetRedesign.ts');
+    initBudgetRedesignHandlers(() => {});
+    renderBudgetRedesign(null, 'today', { unit: 'kr', divisor: 100 });
+    expect(document.body.textContent).toContain('Loading budget…');
+
+    panel.classList.remove('hidden');
+    document.dispatchEvent(new CustomEvent('pels:tab-shown', { detail: { tabId: 'budget' } }));
+    // The tap is answered with the skeleton; the draw follows it.
+    expect(document.body.textContent).toContain('Loading budget…');
+    await vi.waitFor(() => expect(document.querySelector('.pels-hero')).not.toBeNull());
+    expect(document.body.textContent).not.toContain('Loading budget…');
+  });
+
+  it('is drawn while hidden once it is prepared', async () => {
+    const panel = document.getElementById('budget-panel')!;
+    panel.classList.add('hidden');
+    const { initBudgetRedesignHandlers, prepareBudget, renderBudgetRedesign } = await import('../src/ui/budgetRedesign.ts');
+    initBudgetRedesignHandlers(() => {});
+    renderBudgetRedesign(null, 'today', { unit: 'kr', divisor: 100 });
+    await prepareBudget();
+
+    expect(document.querySelector('.pels-hero')).not.toBeNull();
+    expect(document.body.textContent).not.toContain('Loading budget…');
+    expect(panel.classList.contains('hidden')).toBe(true);
+  });
 });

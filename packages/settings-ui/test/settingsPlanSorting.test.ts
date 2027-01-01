@@ -414,7 +414,11 @@ describe('Plan sorting', () => {
 
     await loadSettingsScript();
     const { showTab } = await import('../src/ui/realtime.ts');
+    const powerReads = () => (installedHomeyMock().api as ReturnType<typeof vi.fn>).mock.calls
+      .filter((call) => call[0] === 'GET' && call[1] === '/ui_power');
     showTab('usage');
+    // Opening the page reads it once, after drawing the figures it holds.
+    await waitFor(() => powerReads().length > 0);
     await flushPromises();
 
     (installedHomeyMock().api as ReturnType<typeof vi.fn>).mockClear();
@@ -433,9 +437,7 @@ describe('Plan sorting', () => {
     }));
     await flushPromises();
 
-    const powerGetCalls = (installedHomeyMock().api as ReturnType<typeof vi.fn>).mock.calls
-      .filter((call) => call[0] === 'GET' && call[1] === '/ui_power');
-    expect(powerGetCalls).toHaveLength(0);
+    expect(powerReads()).toHaveLength(0);
   });
 
   it('invalidates /ui_power cache before periodic stale-data checks', async () => {

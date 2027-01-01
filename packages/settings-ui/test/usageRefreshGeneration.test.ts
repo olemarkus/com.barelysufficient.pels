@@ -133,14 +133,14 @@ const installDeferredClient = async (deferredUris: readonly string[]): Promise<D
     set: (_key, _value, cb) => cb(null),
     api: (method, uri, bodyOrCallback, cb) => {
       const callback = (typeof bodyOrCallback === 'function' ? bodyOrCallback : cb) as HomeyCallback<unknown>;
-      if (method === 'GET' && uri === '/ui_homes') {
-        callback(null, ROSTER_PAYLOAD);
-        return;
-      }
       if (method === 'GET' && deferredUris.includes(uri)) {
         const queue = pendingByUri.get(uri) ?? [];
         queue.push(callback);
         pendingByUri.set(uri, queue);
+        return;
+      }
+      if (method === 'GET' && uri === '/ui_homes') {
+        callback(null, ROSTER_PAYLOAD);
         return;
       }
       // Logs and every other read: harmless immediate nulls.
@@ -259,6 +259,87 @@ describe('Usage refresh generation guard', () => {
     expect(dayTotalText()).toBe('2.0 kWh');
     // The answer in flight was used, not thrown away and asked for again.
     expect(client.pendingCount('/ui_power')).toBe(0);
+  });
+
+  it('is not drawn while hidden at startup, and opens on the figures already held', async () => {
+    buildUsageDom(true);
+    const client = await installDeferredClient(['/ui_homes', '/ui_power']);
+    const { primeApiCache } = await import('../src/ui/homey.ts');
+    const { loadPowerDataAtStartup, openUsage } = await import('../src/ui/uiRefreshTasks.ts');
+    primeApiCache('/ui_power', mainPowerPayload());
+
+    await loadPowerDataAtStartup();
+    expect(heroText()).toBe('-- kWh today');
+    expect(loadingState()).toBe('true');
+
+    document.getElementById('usage-panel')!.classList.remove('hidden');
+    const opened = openUsage();
+    // Neither read has answered yet.
+    await vi.waitFor(() => expect(client.pendingCount('/ui_homes')).toBe(1));
+    expect(heroText()).toBe('2.0 kWh today');
+    expect(loadingState()).toBe('false');
+
+    client.respond('/ui_homes', null, ROSTER_PAYLOAD);
+    await settle();
+    client.respond('/ui_power', null, { ...mainPowerPayload(), tracker: { buckets: { [HOUR_ISO]: 3 } } });
+    await opened;
+    await settle();
+    expect(heroText()).toBe('3.0 kWh today');
+  });
+
+  it('keeps its skeleton until the last chart is drawn', async () => {
+    // Draws the previous spec left pending find their page by id.
+    await settle();
+    buildUsageDom();
+    await installDeferredClient([]);
+    const { primeApiCache } = await import('../src/ui/homey.ts');
+    primeApiCache('/ui_power', mainPowerPayload());
+    const { refreshPowerData } = await import('../src/ui/uiRefreshTasks.ts');
+    const undrawnAtReveal: boolean[] = [];
+    const observer = new MutationObserver(() => {
+      undrawnAtReveal.push(document.getElementById('daily-list')!.childElementCount === 0
+        && document.getElementById('daily-empty')!.hasAttribute('hidden'));
+    });
+    observer.observe(document.getElementById('usage-panel')!, { attributeFilter: ['data-loading'] });
+    await refreshPowerData();
+    await settle();
+    observer.disconnect();
+
+    expect(undrawnAtReveal).toEqual([false]);
+    expect(loadingState()).toBe('false');
+  });
+
+  it('is prepared while hidden, and then opens without waiting for a read', async () => {
+    buildUsageDom(true);
+    const client = await installDeferredClient(['/ui_homes', '/ui_power']);
+    const { primeApiCache } = await import('../src/ui/homey.ts');
+    const { openUsage, prepareUsage } = await import('../src/ui/uiRefreshTasks.ts');
+    primeApiCache('/ui_power', mainPowerPayload());
+
+    await prepareUsage();
+    expect(heroText()).toBe('2.0 kWh today');
+    expect(loadingState()).toBe('false');
+    expect(document.getElementById('usage-panel')!.classList.contains('hidden')).toBe(true);
+
+    document.getElementById('usage-panel')!.classList.remove('hidden');
+    void openUsage();
+    await vi.waitFor(() => expect(client.pendingCount('/ui_homes')).toBe(1));
+    expect(heroText()).toBe('2.0 kWh today');
+  });
+
+  it('does not reveal the previous home when another is picked while it is prepared', async () => {
+    buildUsageDom(true);
+    await installDeferredClient([PRICES_URI]);
+    const { primeApiCache } = await import('../src/ui/homey.ts');
+    const { refreshHomeScope, selectHomeScope } = await import('../src/ui/homeScope.ts');
+    const { prepareUsage } = await import('../src/ui/uiRefreshTasks.ts');
+    await refreshHomeScope();
+    primeApiCache('/ui_power', mainPowerPayload());
+
+    const prepared = prepareUsage();
+    selectHomeScope(AREA);
+    await prepared;
+    expect(loadingState()).toBe('true');
   });
 
   it('keeps a failed Main read unavailable instead of masking it with a second read', async () => {

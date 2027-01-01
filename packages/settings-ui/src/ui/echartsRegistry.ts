@@ -27,6 +27,8 @@ type ZRenderLike = {
 type EChartsType = {
   setOption: (option: EChartsOption, opts?: Record<string, unknown>) => void;
   resize: (opts?: Record<string, unknown>) => void;
+  getWidth: () => number;
+  getHeight: () => number;
   dispose: () => void;
   isDisposed: () => boolean;
   // `convertFromPixel` resolves a pixel coordinate back to an axis value —

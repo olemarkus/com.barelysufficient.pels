@@ -339,6 +339,15 @@ export const refreshHomeScope = async (): Promise<boolean> => {
   return listenerPublicationRevision !== publicationRevisionAtStart;
 };
 
+/**
+ * The session's first roster read, started before the shell is wired. It arms
+ * the persisted pick itself, since `initHomeScope` runs later.
+ */
+export const loadHomeScopeAtStartup = (): Promise<boolean> => {
+  persistedCandidate = readPersistedScope();
+  return refreshHomeScope();
+};
+
 const publishRosterRead = (envelope: HomesEnvelope | null): void => {
   const read = envelope?.roster;
   const previousHealth = lastRosterHealth;

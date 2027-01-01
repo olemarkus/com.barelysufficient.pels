@@ -18,6 +18,7 @@ import {
 import {
   getDateKeyInTimeZone,
   getDateKeyStartMs,
+  getZonedParts,
   shiftDateKey,
 } from '../../../shared-domain/src/utils/dateUtils.ts';
 import { formatDayFirstInTimeZone } from './zonedDateFormat.ts';
@@ -136,17 +137,6 @@ const ensurePlot = (container: HTMLElement, readoutHost: HTMLElement | null): EC
   return plot.chart;
 };
 
-const getLocalHour = (date: Date, timeZone: string): number => {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    hour: 'numeric',
-    hour12: false,
-  }).formatToParts(date);
-  const hourPart = parts.find((p) => p.type === 'hour');
-  const hour = Number(hourPart?.value ?? 0);
-  return Number.isFinite(hour) ? hour % 24 : 0;
-};
-
 const buildDateKeysForRange = (startMs: number, endMs: number, timeZone: string): string[] => {
   if (endMs <= startMs) return [];
   const nominalDayCount = Math.ceil((endMs - startMs) / MS_PER_DAY) + 2;
@@ -209,7 +199,7 @@ export const resolvePowerWeekChartValueRange = (
   for (const entry of entries) {
     const dateKey = getDateKeyInTimeZone(entry.hour, timeZone);
     if (allowedDateKeys && !allowedDateKeys.has(dateKey)) continue;
-    const hour = getLocalHour(entry.hour, timeZone);
+    const { hour } = getZonedParts(entry.hour, timeZone);
     const key = resolveHeatCellKey(dateKey, hour);
     kWhByCell.set(key, (kWhByCell.get(key) ?? 0) + entry.kWh);
   }
@@ -232,7 +222,7 @@ const buildHeatmapDataFixed = (
     const dateKey = getDateKeyInTimeZone(entry.hour, timeZone);
     const dayOffset = dateKeyToIndex.get(dateKey);
     if (dayOffset === undefined) continue;
-    const hour = getLocalHour(entry.hour, timeZone);
+    const { hour } = getZonedParts(entry.hour, timeZone);
     const key = resolveHeatCellKey(dateKey, hour);
     const existing = cellsByKey.get(key);
     if (existing) {

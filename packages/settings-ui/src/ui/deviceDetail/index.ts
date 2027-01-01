@@ -1,3 +1,4 @@
+import { drawShownControls } from '../hiddenControls.ts';
 import { renderChargerCurrentLimits } from './chargingCurrentLimits.tsx';
 import { CHARGING_SETUP_UPDATED } from '../chargingSetupFacts.ts';
 import { setChargingCurrentDevice } from './chargingCurrent.tsx';
@@ -179,6 +180,7 @@ const showDeviceDetailOverlay = () => {
   if (deviceDetailOverlay) {
     if (deviceDetailOverlay.hidden) noteDeviceDetailOpened();
     deviceDetailOverlay.hidden = false;
+    drawShownControls();
   }
 };
 

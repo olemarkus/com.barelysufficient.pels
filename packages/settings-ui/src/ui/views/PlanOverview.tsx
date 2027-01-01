@@ -40,6 +40,10 @@ type OverviewProps = {
   devices: OverviewDeviceRowsRead;
   controlWarnings: ReadonlyMap<string, OverviewControlWarning>;
   plan: PlanSnapshot | null;
+  // True until the plan and the devices have both been read or refused. The page
+  // then shows its skeleton alone: the parts that arrived first would be device
+  // cards without a decision beside an empty hero.
+  loading: boolean;
   // True once a plan payload has been delivered (even a null one). While
   // false the overview is still loading: keep showing the hero skeleton and
   // suppress the "No plan available yet" empty state, which would otherwise
@@ -294,13 +298,27 @@ const ActivityLink = ({ offered, devices }: { offered: boolean; devices: Overvie
   );
 };
 
+// The same placeholders as the static first-paint markup in index.html.
+const OverviewSkeleton = ({ context, nowMs }: Pick<OverviewProps, 'context' | 'nowMs'>) => (
+  <div>
+    <PlanHero plan={null} context={context} nowMs={nowMs} />
+    <div id="plan-cards" class="plan-cards">
+      <div class="pels-skeleton-stack" aria-hidden="true">
+        <span class="pels-skeleton pels-skeleton--card" />
+        <span class="pels-skeleton pels-skeleton--card" />
+      </div>
+    </div>
+  </div>
+);
+
 const PlanOverviewRoot = ({
-  devices, controlWarnings, plan, planResolved, priceOnly, scopeUnavailable, prices, solarNowInput, smartTaskRow, phaseLoad, monthlyCapacity, evStateLines, setupPath,
+  devices, controlWarnings, plan, loading, planResolved, priceOnly, scopeUnavailable, prices, solarNowInput, smartTaskRow, phaseLoad, monthlyCapacity, evStateLines, setupPath,
   activityLink, context, nowMs, missedTask, smartTaskStatuses, onSmartTaskAction,
 }: OverviewProps) => {
   if (scopeUnavailable) {
     return <div><ScopeUnavailableNotice /></div>;
   }
+  if (loading) return <OverviewSkeleton context={context} nowMs={nowMs} />;
 
   // The empty state is now a DEVICE-list question, not a plan question. It used
   // to be both: with no plan the surface said "No plan available yet" and drew

@@ -577,6 +577,7 @@ describe('Redesign plan UI', () => {
       // The hero reads simulation mode from the shared UI state (set by the
       // capacity settings loader in production), not from the plan snapshot.
       const { state } = await import('../src/ui/state.ts');
+      state.devicesLoaded = true;
       state.dryRun = true;
       const { renderPlan } = await import('../src/ui/plan.ts');
       renderPlan(normalizePlanSnapshot({
@@ -611,6 +612,7 @@ describe('Redesign plan UI', () => {
       setupPlanDom();
       await admitMainHomeMembership();
       const { state } = await import('../src/ui/state.ts');
+      state.devicesLoaded = true;
       state.dryRun = true;
       const { renderPlan } = await import('../src/ui/plan.ts');
       renderPlan(normalizePlanSnapshot({
@@ -646,6 +648,7 @@ describe('Redesign plan UI', () => {
       setupPlanDom();
       await admitMainHomeMembership();
       const { state } = await import('../src/ui/state.ts');
+      state.devicesLoaded = true;
       state.dryRun = true;
       const { renderPlan } = await import('../src/ui/plan.ts');
       const plan = normalizePlanSnapshot({

@@ -271,7 +271,7 @@ describe('Usage panel scope states', () => {
   beforeEach(() => {
     vi.resetModules();
     buildUsageDom();
-    vi.useFakeTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date(FIXED_NOW));
   });
 
