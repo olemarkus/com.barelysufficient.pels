@@ -3,6 +3,7 @@ import type { MockInstance } from 'vitest';
 import { installCanvasContextStub } from './utils/canvasContextStub.ts';
 import { resetLiveFeed } from './helpers/liveFeedSocketHarness.ts';
 import { resetHttpRequestStub } from './helpers/httpRequestStub.ts';
+import { fixResourceReadings } from './helpers/fixedResourceReadings.ts';
 
 // Deterministic in-memory socket.io so the device live feed (lib/device/liveFeed.ts)
 // NEVER opens a real websocket during tests. A real `io()` connect targets the local
@@ -48,6 +49,8 @@ let hadOriginalWindowFetch = false;
 const originalConsoleError = console.error;
 
 beforeAll(() => {
+  if (expect.getState().testPath?.includes('/test/e2e/')) fixResourceReadings();
+
   // JSDOM does not implement matchMedia; settings UI uses it for responsive behavior.
   const matchMediaStub = (query: string) => ({
     matches: false,
