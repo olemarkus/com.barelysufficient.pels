@@ -8,6 +8,8 @@ const TAB_SHOWN_EVENT = 'pels:tab-shown';
 
 export type ChartLike = {
   resize(opts?: { width?: number; height?: number }): void;
+  getWidth(): number;
+  getHeight(): number;
   isDisposed?(): boolean;
 };
 
@@ -15,43 +17,34 @@ export type ChartSize = { width: number; height: number };
 
 type ResolveChartSize = (element: HTMLElement) => ChartSize;
 
-// Resizes `chart` on `pels:tab-shown` once `container` is visible; returns the
-// teardown that detaches the listener.
-const attachTabShownResize = (
-  container: HTMLElement,
-  chart: ChartLike,
-  resolveSize: ResolveChartSize,
-): (() => void) => {
-  // rAF so flex/grid layout has settled after the panel's `display` flip —
-  // without it, `clientWidth` can still read the stale 0 on some browsers.
-  const handler = () => requestAnimationFrame(() => {
-    if (chart.isDisposed?.()) return;
-    if (container.offsetWidth <= 0) return;
-    chart.resize(resolveSize(container));
-  });
-  document.addEventListener(TAB_SHOWN_EVENT, handler);
-  return () => document.removeEventListener(TAB_SHOWN_EVENT, handler);
-};
-
 /**
  * Keeps a chart sized to its container: a `ResizeObserver` (where the browser
  * has one) plus the `pels:tab-shown` resize above. Returns the teardown, which
  * callers run before disposing the chart so old chart handles do not leak.
+ *
+ * A resize draws the whole chart again, and the observer also reports a new
+ * chart and every hide and show of its page, so only a changed size resizes. A
+ * hidden container measures 0 and leaves the chart as it is.
  */
 export const attachChartResize = (
   container: HTMLElement,
   chart: ChartLike,
   resolveSize: ResolveChartSize,
 ): (() => void) => {
-  const resizeObserver = typeof ResizeObserver === 'function'
-    ? new ResizeObserver(() => {
-      chart.resize(resolveSize(container));
-    })
-    : null;
+  const fit = () => {
+    if (chart.isDisposed?.() || container.offsetWidth <= 0) return;
+    const size = resolveSize(container);
+    if (size.width === chart.getWidth() && size.height === chart.getHeight()) return;
+    chart.resize(size);
+  };
+  const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
   resizeObserver?.observe(container);
-  const detachTabShown = attachTabShownResize(container, chart, resolveSize);
+  // rAF so flex/grid layout has settled after the panel's `display` flip —
+  // without it, `clientWidth` can still read the stale 0 on some browsers.
+  const onTabShown = () => requestAnimationFrame(fit);
+  document.addEventListener(TAB_SHOWN_EVENT, onTabShown);
   return () => {
     resizeObserver?.disconnect();
-    detachTabShown();
+    document.removeEventListener(TAB_SHOWN_EVENT, onTabShown);
   };
 };

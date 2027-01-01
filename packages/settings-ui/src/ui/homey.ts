@@ -413,6 +413,8 @@ const fetchApiReadModel = (uri: string, version: number): Promise<unknown> => {
   return read;
 };
 
+export const hasCachedApiReadModel = (uri: string): boolean => apiCache.has(uri);
+
 export const getApiReadModel = async <T>(uri: string): Promise<T> => {
   while (true) {
     if (apiCache.has(uri)) {

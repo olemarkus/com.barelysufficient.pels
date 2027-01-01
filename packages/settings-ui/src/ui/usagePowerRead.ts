@@ -3,7 +3,7 @@ import { classifyPowerReadingsFact } from '../../../shared-domain/src/powerReadi
 import { resolveHomeScopedRead, type HomeScopedRead } from '../../../contracts/src/homeScopedRead.ts';
 import { SETTINGS_UI_POWER_PATH } from '../../../contracts/src/settingsUi/paths.ts';
 import { type SettingsUiPowerPayload } from '../../../contracts/src/settingsUi/power.ts';
-import { getApiReadModel, homeScopedApiUri } from './homey.ts';
+import { getApiReadModel, hasCachedApiReadModel, homeScopedApiUri } from './homey.ts';
 import { getHomeScope } from './homeScope.ts';
 import { logSettingsError } from './logging.ts';
 import { resolvePowerStatusRead } from './powerStatusRead.ts';
@@ -78,6 +78,11 @@ const resolveMainPowerRead = (value: unknown): HomeScopedRead<SettingsUiPowerPay
     },
   };
 };
+
+/** Whether `readUsagePower` would answer from what the page already holds. */
+export const isUsagePowerCached = (): boolean => (
+  hasCachedApiReadModel(homeScopedApiUri(SETTINGS_UI_POWER_PATH, getHomeScope().selectedHomeId))
+);
 
 export const readUsagePower = async (): Promise<UsagePowerRead> => {
   const { selectedHomeId } = getHomeScope();

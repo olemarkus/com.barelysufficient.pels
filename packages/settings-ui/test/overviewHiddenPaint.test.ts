@@ -4,6 +4,7 @@ import { setHomeyClient } from '../src/ui/homey.ts';
 import { refreshHomeScope } from '../src/ui/homeScope.ts';
 import { initRealtimeListeners } from '../src/ui/realtime.ts';
 import { paintOverviewIfOwed, refreshPlan } from '../src/ui/planRedesign.ts';
+import { state } from '../src/ui/state.ts';
 import { buildPlanMeta } from './helpers/planMetaFixture.ts';
 import { uiDeviceFixture } from './helpers/deviceStatusFixture.ts';
 
@@ -57,6 +58,7 @@ describe('Overview paint while its tab is hidden', () => {
     homey = installHomeyMock({ uiState: { plan } });
     setHomeyClient(homey as never);
     await refreshHomeScope();
+    state.devicesLoaded = true;
     initRealtimeListeners();
   };
 

@@ -28,7 +28,7 @@ import {
   renderPowerWeekChart,
   resolvePowerWeekChartValueRange,
 } from './powerWeekChartEcharts.ts';
-import { getApiReadModel, getHomeyTimezone } from './homey.ts';
+import { getApiReadModel, getHomeyTimezone, sleep } from './homey.ts';
 import { classifyHardCapConfigurationRead } from './hardCapConfigurationRead.ts';
 import { classifyCapacityPeak } from './capacityPeakRead.ts';
 import { classifyCapacityScalarsRead } from './capacityScalarsRead.ts';
@@ -171,13 +171,21 @@ const ensurePowerUsageNav = () => {
   powerUsageNavReady = true;
   powerWeekPrev.addEventListener('click', () => {
     powerUsageWeekOffset -= 1;
-    renderPowerUsage(powerUsageEntries);
+    renderPowerWeek();
   });
   powerWeekNext.addEventListener('click', () => {
     if (powerUsageWeekOffset >= 0) return;
     powerUsageWeekOffset += 1;
-    renderPowerUsage(powerUsageEntries);
+    renderPowerWeek();
   });
+  document.getElementById('usage-detail-section')?.addEventListener('toggle', () => renderPowerWeek());
+};
+
+// The week chart's section starts collapsed; its chart is drawn once opened, and a
+// refresh while it is closed drops it, so it never reopens on outdated figures.
+const isPowerWeekCollapsed = (): boolean => {
+  const section = document.getElementById('usage-detail-section');
+  return section instanceof HTMLDetailsElement && !section.open;
 };
 
 
@@ -314,12 +322,6 @@ const initUsageHistoryToggles = () => {
     setHourlyPatternToggleActive = setActive;
     setHourlyPatternToggleActive(hourlyPatternView);
   }
-};
-
-const renderUsageHistorySections = () => {
-  initUsageHistoryToggles();
-  renderHourlyPattern(latestPowerStats);
-  renderDailyHistory(latestPowerStats, latestPowerStatsTimeZone);
 };
 
 // Budget edits while the Usage tab is visible: `dailyBudget.ts` pushes every
@@ -475,11 +477,14 @@ export const showKeptUsage = (): void => {
  * refresh, typically a scope pick mid-flight — is dropped instead of painting
  * a stale home's figures over the newer run's. Every caller routes through
  * `refreshPowerData` (boot and the stats reset included).
+ * @param inPieces Draw one chart at a time, for a page that holds no other home's
+ * figures. A page still loading keeps its skeleton until the last one is drawn.
  */
 export const renderPowerStatsFromRead = async (
   read: UsagePowerRead,
   isCurrentRun: () => boolean,
-  monthlyReadStamp = captureMonthlyCapacityRead(),
+  monthlyReadStamp: ReturnType<typeof captureMonthlyCapacityRead>,
+  inPieces: boolean,
 ) => {
   try {
     // ONE discriminated read drives this render pass: the honest-state flip,
@@ -513,7 +518,17 @@ export const renderPowerStatsFromRead = async (
     if (!isCurrentRun()) return;
     renderPowerSummary(stats, timeZone, todaySelfUsedKWh);
     renderPowerAverages(stats);
-    renderUsageHistorySections();
+    initUsageHistoryToggles();
+    if (inPieces) {
+      await sleep(0);
+      if (!isCurrentRun()) return;
+    }
+    renderHourlyPattern(stats);
+    if (inPieces) {
+      await sleep(0);
+      if (!isCurrentRun()) return;
+    }
+    renderDailyHistory(stats, timeZone);
   } finally {
     // Drop the skeleton, even if the read rejected — otherwise the panel sits
     // behind the shimmer forever. The static `-- kWh` placeholders in
@@ -547,6 +562,11 @@ export const renderPowerUsage = (entries: PowerUsageEntry[]) => {
   initUsageDayViewHandlers();
   renderUsageDayView(entries);
   ensurePowerUsageNav();
+  renderPowerWeek();
+};
+
+const renderPowerWeek = () => {
+  const entries = powerUsageEntries;
   const now = new Date(Date.now());
   const timeZone = getHomeyTimezone();
   const range = getTimeZoneWeekRange(now, powerUsageWeekOffset, timeZone);
@@ -562,9 +582,11 @@ export const renderPowerUsage = (entries: PowerUsageEntry[]) => {
 
   if (!powerList) return;
 
-  if (!filtered.length) {
+  const collapsed = isPowerWeekCollapsed();
+  if (collapsed || !filtered.length) {
     disposePowerWeekChart(powerList);
     powerList.replaceChildren();
+    if (collapsed) return;
     renderPowerWeekEmptyState(entries.length > 0);
     return;
   }

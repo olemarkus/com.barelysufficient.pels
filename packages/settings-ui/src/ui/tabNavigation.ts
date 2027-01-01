@@ -1,3 +1,4 @@
+import { drawShownControls } from './hiddenControls.ts';
 import { refreshMonthlyCapacityLimits } from './norwayMonthlyCapacityActions.ts';
 import { refreshActivityHistory } from './activityHistory.ts';
 import { ALERTS_PAGE, refreshAlerts } from './alerts.ts';
@@ -6,11 +7,9 @@ import { refreshSupportReport } from './supportReport.ts';
 import { refreshDeviceSupportPicker } from './deviceSupportPicker.ts';
 import { currentSetupJourney, type SetupJourneyStep } from './setupJourneyState.ts';
 import { panels, tabListEntries, tabs, type MdTabElement } from './dom.ts';
-import { SETTINGS_UI_POWER_PATH } from '../../../contracts/src/settingsUi/paths.ts';
 import { loadCapacitySettings } from './capacity.ts';
 import { refreshHomeLimitsOnLimitsPanel } from './homeLimits.ts';
 import { refreshHomeScope } from './homeScope.ts';
-import { invalidateApiCacheForAllHomes } from './homey.ts';
 import { openElectricityPricesView, refreshPriceConfigView } from './priceConfig.ts';
 import { refreshDailyBudgetPlan } from './dailyBudget.ts';
 import { discardBudgetAdjust, getBudgetAdjustView } from './budgetAdjustController.ts';
@@ -24,7 +23,7 @@ import {
 import { showToast } from './toast.ts';
 import { state } from './state.ts';
 import { refreshDeadlinesHistory, refreshDeadlinesList } from './deadlinesList.ts';
-import { paintOverviewIfOwed, resetPlanSurfaceIfScopeChanged } from './plan.ts';
+import { paintOverviewIfOwed } from './plan.ts';
 import { refreshHomesOnHomesPanel } from './homesSettings.ts';
 import { clearUsageReturnLink } from './usageReturnLink.ts';
 import {
@@ -35,8 +34,8 @@ import {
   ensureDevicePanelsPainted,
   loadDevicesForOverview,
   loadDevicesOnce,
-  refreshOverviewPlan,
-  refreshPowerData,
+  openOverview,
+  openUsage,
   runLoggedTask,
 } from './uiRefreshTasks.ts';
 import { loadModeAndPriorities, renderPriorities } from './modes.ts';
@@ -128,27 +127,7 @@ const runTabActivationSideEffects = (tabId: string) => {
     // without repainting the hidden device panels, which paint on their own
     // activation.
     loadDevicesForOverview();
-    // Scope-aware panel activation hook (multi-home, the Usage pattern below):
-    // settle the meter-area roster — and a persisted or just-invalidated area
-    // pick — BEFORE resolving which home's plan to read. A roster-refresh
-    // failure keeps the last-good scope (abandon-grace) and the refresh runs.
-    runLoggedTask(
-      refreshHomeScope().then((published) => {
-        // The Overview's scope subscription has reset and refreshed it already.
-        if (published) return undefined;
-        // The scope may have moved while the Overview was HIDDEN (the
-        // visible-panel subscription in `uiRefreshTasks.ts` never fired for
-        // it): blank the stale home's committed render before the scoped
-        // refresh, so the old home's hero/cards never sit under the new
-        // home's scope bar. After the roster settles, deliberately — the
-        // reconcile itself can move the selection (persisted pick, deleted
-        // area), and the check must compare against the scope in force.
-        resetPlanSurfaceIfScopeChanged();
-        return refreshOverviewPlan();
-      }),
-      'Failed to refresh plan',
-      'showTab',
-    );
+    runLoggedTask(openOverview(), 'Failed to refresh plan', 'showTab');
     return;
   }
   if (tabId === 'electricity-prices' || tabId === 'price-aware-devices') {
@@ -157,17 +136,7 @@ const runTabActivationSideEffects = (tabId: string) => {
     return;
   }
   if (tabId === 'usage') {
-    invalidateApiCacheForAllHomes(SETTINGS_UI_POWER_PATH);
-    // Scope-aware panel activation hook (multi-home): refresh the shell's
-    // meter-area roster BEFORE the power read, so a persisted area pick (or a
-    // just-deleted area's reconcile back to Main) is settled by the time the
-    // Usage surface resolves which home to read. A roster-refresh failure
-    // keeps the last-good scope (abandon-grace) and the read still runs.
-    runLoggedTask(
-      refreshHomeScope().then((published) => (published ? undefined : refreshPowerData())),
-      'Failed to refresh power data',
-      'showTab',
-    );
+    runLoggedTask(openUsage(), 'Failed to refresh power data', 'showTab');
     return;
   }
   if (tabId === 'budget') {
@@ -254,6 +223,7 @@ const showPanel = (tabId: string) => {
   panels.forEach((panel) => {
     panel.classList.toggle('hidden', panel.dataset.panel !== tabId);
   });
+  drawShownControls();
   // Notify charts so they can resize against the now-visible panel width.
   // ResizeObserver alone does not reliably fire when a parent flips from
   // `display:none` → visible, leaving SVG widths stuck at the 480 px fallback.

@@ -1,4 +1,4 @@
-import { captureMonthlyCapacityRead } from './norwayMonthlyCapacityActions.ts';
+import { captureMonthlyCapacityRead, updateMonthlyCapacityUsage } from './norwayMonthlyCapacityActions.ts';
 import {
   SETTINGS_UI_DEVICES_PATH,
   SETTINGS_UI_DEVICE_DIAGNOSTICS_PATH,
@@ -8,8 +8,11 @@ import {
 import { getTargetDevices, renderDevices } from './devices.ts';
 import { loadStaleDataStatus } from './capacity.ts';
 import { refreshHomeBadges } from './homeBadges.ts';
-import { getHomeScope, refreshHomeScopeAndNotify, subscribeToHomeScope } from './homeScope.ts';
-import { invalidateApiCache, invalidateApiCacheForAllHomes } from './homey.ts';
+import {
+  getHomeScope, loadHomeScopeAtStartup, refreshHomeScope, refreshHomeScopeAndNotify, subscribeToHomeScope,
+} from './homeScope.ts';
+import { drawHiddenPage } from './hiddenPageDraw.ts';
+import { getApiReadModel, invalidateApiCache, invalidateApiCacheForAllHomes, sleep } from './homey.ts';
 import { loadModeAndPriorities, renderPriorities } from './modes.ts';
 import { refreshCurrentPriceView, refreshPriceConfigView, renderPriceConfigDevices } from './priceConfig.ts';
 import { refreshDailyBudgetPlan } from './dailyBudget.ts';
@@ -18,6 +21,7 @@ import {
   refreshPlanHistory,
   refreshPlanPower,
   resetPlanSurfaceForScopeChange,
+  resetPlanSurfaceIfScopeChanged,
 } from './plan.ts';
 import {
   getPowerUsageFromRead,
@@ -27,8 +31,9 @@ import {
   showKeptUsage,
 } from './power.ts';
 import { ReadRetry } from './readRetry.ts';
-import { readUsagePower } from './usagePowerRead.ts';
+import { isUsagePowerCached, readUsagePower } from './usagePowerRead.ts';
 import { state } from './state.ts';
+import { nextPaint } from './utils.ts';
 import { notifySetupPathChange } from './setupPathFacts.ts';
 import { refreshPlanSurface } from './planSurfaceRefresh.ts';
 import { logSettingsError } from './logging.ts';
@@ -59,6 +64,8 @@ let powerRefreshGeneration = 0;
 // The home whose complete figures are drawn on the Usage panel. A re-read for
 // that home that gets no answer leaves them up; any other home gets the notice.
 let drawnUsageHomeId: string | null = null;
+let usageDrawStarted = false;
+let usagePreparation: Promise<void> | null = null;
 const usageReadRetry = new ReadRetry();
 
 /** Run a fire-and-forget task, routing any rejection to the app log. */
@@ -90,6 +97,38 @@ export const refreshOverviewPlan = (): Promise<void> => {
   invalidateApiCacheForAllHomes(SETTINGS_UI_PLAN_PATH);
   refreshPlanHistory();
   return refreshPlan();
+};
+
+// The roster read startup begins with, until the first Overview has used it.
+let startupHomeScope: Promise<boolean> | null = null;
+
+/** Starts what the first Overview needs besides the bootstrap, so they are read side by side. */
+export const startOverviewReads = (): void => {
+  startupHomeScope = loadHomeScopeAtStartup();
+  // `loadDevicesForOverview` joins this read, and reports it if it fails.
+  getApiReadModel(SETTINGS_UI_DEVICES_PATH).catch(() => {});
+};
+
+/**
+ * Opening the Overview settles the meter areas, and with them a persisted or
+ * deleted area's pick, BEFORE it resolves which home's plan to read. A failed
+ * roster read keeps the last-good scope.
+ */
+export const openOverview = async (): Promise<void> => {
+  if (startupHomeScope !== null) {
+    await startupHomeScope;
+    startupHomeScope = null;
+    resetPlanSurfaceIfScopeChanged();
+    // The bootstrap brought a plan along. It is shown at once, then read anew.
+    await refreshPlan();
+  } else if (await refreshHomeScope()) {
+    // The scope subscription below has reset and refreshed the page already.
+    return;
+  }
+  // The scope may have moved while the Overview was hidden: the stale home's
+  // figures go before the read for the new one.
+  resetPlanSurfaceIfScopeChanged();
+  await refreshOverviewPlan();
 };
 
 // A hidden Overview reads the plan again when it opens.
@@ -146,12 +185,15 @@ export const refreshPowerData = async () => {
   lastPowerUsageRefreshStartedAt = Date.now();
   powerRefreshGeneration += 1;
   const generation = powerRefreshGeneration;
-  const isCurrentRun = () => generation === powerRefreshGeneration;
   // One discriminated read owns the complete Usage refresh. In particular, an
   // unavailable Main read must not be flattened to an empty hourly list and
   // then masked by a second successful stats read.
   const monthlyReadStamp = captureMonthlyCapacityRead();
   const { selectedHomeId } = getHomeScope();
+  // A pick made while the page is hidden starts no run of its own: the home
+  // check keeps this one from revealing the previous home's figures.
+  const isCurrentRun = () => generation === powerRefreshGeneration
+    && getHomeScope().selectedHomeId === selectedHomeId;
   usageReadRetry.cancel();
   const read = await readUsagePower();
   // A newer run started while this read was in flight; its answer owns the
@@ -166,13 +208,62 @@ export const refreshPowerData = async () => {
     }
   } else {
     usageReadRetry.reset();
-    drawnUsageHomeId = null;
   }
+  // Drawn one chart at a time, so a tap meanwhile is answered. Only while the
+  // page holds no other home's figures, which the new home's would mix with.
+  const inPieces = !usageDrawStarted || drawnUsageHomeId === selectedHomeId;
+  if (read.state !== 'failed') drawnUsageHomeId = null;
   if (read.state === 'served') {
+    usageDrawStarted = true;
     renderPowerUsage(getPowerUsageFromRead(read));
+    if (inPieces) await sleep(0);
   }
-  await renderPowerStatsFromRead(read, isCurrentRun, monthlyReadStamp);
+  await renderPowerStatsFromRead(read, isCurrentRun, monthlyReadStamp, inPieces);
   if (read.state === 'served' && isCurrentRun()) drawnUsageHomeId = selectedHomeId;
+};
+
+/**
+ * Startup leaves a hidden Usage page to `prepareUsage` and only hands
+ * Limits & safety the month's peaks, which it shows as it opens.
+ */
+export const loadPowerDataAtStartup = async (): Promise<void> => {
+  if (isPanelVisible('#usage-panel')) {
+    await refreshPowerData();
+    return;
+  }
+  const monthlyReadStamp = captureMonthlyCapacityRead();
+  const read = await readUsagePower();
+  if (read.state === 'served') updateMonthlyCapacityUsage(read.payload, monthlyReadStamp);
+};
+
+/** Draws a hidden Usage page from the figures already held, so it opens at once. */
+export const prepareUsage = async (): Promise<void> => {
+  const panel = document.getElementById('usage-panel');
+  if (!panel || usageDrawStarted || isPanelVisible('#usage-panel') || !isUsagePowerCached()) return;
+  usagePreparation = drawHiddenPage(panel, refreshPowerData);
+  try {
+    await usagePreparation;
+  } finally {
+    usagePreparation = null;
+  }
+};
+
+/**
+ * Opening Usage reads the meter areas and then the selected home's figures. A
+ * page not yet drawn for that home first shows the ones already held.
+ */
+export const openUsage = async (): Promise<void> => {
+  // A preparation under way finishes on the open page.
+  await usagePreparation?.catch(() => undefined);
+  if (drawnUsageHomeId !== getHomeScope().selectedHomeId && isUsagePowerCached()) {
+    await nextPaint();
+    await refreshPowerData();
+  }
+  invalidateApiCacheForAllHomes(SETTINGS_UI_POWER_PATH);
+  // Areas first, so a persisted pick, or a deleted area's fall back to Main, is
+  // settled before the read. A failed roster read keeps the last-good scope. A
+  // published change has refreshed the page through its subscription.
+  if (!await refreshHomeScope()) await refreshPowerData();
 };
 
 export const refreshPowerDataIfVisible = (
@@ -211,7 +302,8 @@ subscribeToHomeScope(() => {
 // the scoped read is in flight — a wrong home's numbers labelled with the new
 // one is worse than a moment of loading shimmer.
 subscribeToHomeScope(() => {
-  if (!isPanelVisible('#overview-panel')) return;
+  // The first Overview waits for the startup roster itself (`openOverview`).
+  if (startupHomeScope !== null || !isPanelVisible('#overview-panel')) return;
   resetPlanSurfaceForScopeChange();
   runLoggedTask(refreshOverviewPlan(), 'Failed to refresh plan', 'homeScope');
 });
@@ -266,7 +358,8 @@ export const loadDevicesForOverview = () => {
       state.devicesLoaded = true;
       state.latestDevices = devices;
       document.dispatchEvent(new CustomEvent('devices-updated', { detail: { devices } }));
-      refreshOverviewPlanIfVisible('overviewDeviceLoad');
+      // The plan has its own reads, which a further one here would overtake.
+      refreshPlanSurface();
     })
     .catch((error) => {
       publishDeviceLoadFailure();

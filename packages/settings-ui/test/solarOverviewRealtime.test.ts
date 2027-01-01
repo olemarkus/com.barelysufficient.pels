@@ -3,6 +3,7 @@ import { emitHomeyEvent, installHomeyMock, type MockHomeyClient } from './helper
 import { setHomeyClient } from '../src/ui/homey.ts';
 import { refreshHomeScope } from '../src/ui/homeScope.ts';
 import { initRealtimeListeners } from '../src/ui/realtime.ts';
+import { state } from '../src/ui/state.ts';
 import { refreshPlan } from '../src/ui/planRedesign.ts';
 import { refreshOverviewPlan } from '../src/ui/uiRefreshTasks.ts';
 import { buildPlanMeta } from './helpers/planMetaFixture.ts';
@@ -62,6 +63,7 @@ describe('Overview "Solar now" across status-only power pushes', () => {
     });
     setHomeyClient(homey as never);
     await refreshHomeScope();
+    state.devicesLoaded = true;
     initRealtimeListeners();
   });
 

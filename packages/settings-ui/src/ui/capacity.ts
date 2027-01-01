@@ -113,7 +113,7 @@ const publishHardCapRead = (configured: boolean, scalars: CapacityScalarSettings
   syncHardCapChoice(configured, scalars);
 };
 
-const commitCapacityScalars = (scalars: CapacityScalarSettings): void => {
+export const commitCapacityScalars = (scalars: CapacityScalarSettings): void => {
   lastGoodCapacityScalars = scalars;
   state.dryRun = scalars.dryRun;
 };

@@ -213,7 +213,7 @@ describe('power page stats (buckets-only)', () => {
   });
 
   it('floors legacy negative export buckets in Usage stats and history', async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date(Date.UTC(2026, 0, 16, 12, 0, 0)));
     const exportHour = '2026-01-15T12:00:00.000Z';
     await installHomeyClient({
@@ -250,7 +250,7 @@ describe('power page stats (buckets-only)', () => {
   // 16 May). The merge in `renderPowerStatsFromRead` must fold recent bucket-derived days
   // into the chart so the window advances forward to "today − 1".
   it('advances daily history window past stale dailyTotals using recent buckets', async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date(Date.UTC(2026, 4, 16, 12, 0, 0))); // 2026-05-16 12:00 UTC
 
     // Stale persisted dailyTotals: 14 days ending 15 Apr (just before the 30-day cliff).
@@ -305,7 +305,7 @@ describe('power page stats (buckets-only)', () => {
   });
 
   it('merges recent buckets into the typical-day pattern, not only the aged slice', async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date(Date.UTC(2026, 4, 16, 12, 0, 0))); // 2026-05-16 12:00 UTC
 
     // Persisted (aged) slice: Monday hour 8 = 5 kWh over a single observed day.
@@ -337,6 +337,32 @@ describe('power page stats (buckets-only)', () => {
     renderPowerUsage(entries);
     const powerList = document.querySelector('#power-list') as HTMLElement;
     expect(powerList.querySelector('svg')).not.toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it('draws the week chart only once its section is opened', async () => {
+    const list = document.querySelector('#power-list') as HTMLElement;
+    const section = document.createElement('details');
+    section.id = 'usage-detail-section';
+    list.replaceWith(section);
+    section.append(list);
+    await installHomeyClient({}, 'UTC');
+    vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2025, 0, 15, 12, 0, 0));
+    const { renderPowerUsage } = await import('../src/ui/power.ts');
+
+    renderPowerUsage([{ hour: new Date('2025-01-13T00:00:00.000Z'), kWh: 1.2 }]);
+    expect(list.querySelector('svg')).toBeNull();
+    // The collapsed section still names its week.
+    expect(document.querySelector('#power-week-label')?.textContent).toBe('13 Jan–19 Jan');
+
+    section.open = true;
+    section.dispatchEvent(new Event('toggle'));
+    expect(list.querySelector('svg')).not.toBeNull();
+
+    // Closed again, a refresh drops the chart rather than leave it outdated.
+    section.open = false;
+    renderPowerUsage([{ hour: new Date('2025-01-13T00:00:00.000Z'), kWh: 2.4 }]);
+    expect(list.querySelector('svg')).toBeNull();
     vi.restoreAllMocks();
   });
 
@@ -1053,7 +1079,7 @@ describe('power page stats (buckets-only)', () => {
 
     const timeZone = 'Europe/Oslo';
     const nowMs = Date.UTC(2025, 0, 15, 12, 0, 0);
-    vi.useFakeTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date(nowMs));
 
     const dateKey = getDateKeyInTimeZone(new Date(nowMs), timeZone);

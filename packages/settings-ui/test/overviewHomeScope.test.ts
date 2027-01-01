@@ -201,6 +201,12 @@ const selectArea = async (): Promise<void> => {
   selectHomeScope(AREA);
 };
 
+// The page waits for the device list; these specs are about what follows it.
+const markDevicesLoaded = async (): Promise<void> => {
+  const { state } = await import('../src/ui/state.ts');
+  state.devicesLoaded = true;
+};
+
 const buildOverviewDom = () => {
   document.body.innerHTML = `
     <section id="overview-panel">
@@ -537,6 +543,7 @@ describe('Overview under a selected meter area', () => {
       },
     });
     const { state } = await import('../src/ui/state.ts');
+    state.devicesLoaded = true;
     const activePlans: ResolvedDeferredObjectiveActivePlansV2 = {
       version: 2,
       plansByDeviceId: {
@@ -580,6 +587,7 @@ describe('Overview under a selected meter area', () => {
     const { refreshPlan } = await import('../src/ui/plan.ts');
     const homeScope = await import('../src/ui/homeScope.ts');
 
+    await homeScope.refreshHomeScope();
     await refreshPlan();
     expect(document.getElementById('plan-smart-task-row')).not.toBeNull();
 
@@ -669,6 +677,7 @@ describe('the bare-URI-prime realtime trap', () => {
     // Contrast case: proves the assertion above fails through the guard, not
     // through a broken pipeline.
     const { emit } = await installRealtimeHarness();
+    await markDevicesLoaded();
     const { refreshPlan } = await import('../src/ui/plan.ts');
     await refreshPlan();
     await flushAsync();
@@ -767,6 +776,7 @@ describe('a Main plan push during a Main refresh', () => {
     await refreshHomeScope();
     const { initRealtimeListeners } = await import('../src/ui/realtime.ts');
     initRealtimeListeners();
+    await markDevicesLoaded();
     const { refreshPlan } = await import('../src/ui/plan.ts');
     const { isStarvationRescuable } = await import('../src/ui/starvationRescue.ts');
 
@@ -826,6 +836,8 @@ describe('values a Main refresh read, after a plan push overtook it', () => {
     ...buildPlan({ totalKw: 6.4, deviceId: 'dev_main_heater', deviceName: 'Main Heater' }),
     rescuableDeviceIds: [],
   });
+
+  beforeEach(markDevicesLoaded);
 
   it('keeps the newer prices a prices_updated refetch committed meanwhile', async () => {
     const api = baseApi();
@@ -923,6 +935,7 @@ describe('overlapping Main refreshes across a scope round trip', () => {
     });
     const { refreshHomeScope, selectHomeScope } = await import('../src/ui/homeScope.ts');
     await refreshHomeScope();
+    await markDevicesLoaded();
     const { refreshPlan } = await import('../src/ui/plan.ts');
 
     // Refresh A (older, Main) — its plan read is held in flight.
@@ -1140,5 +1153,107 @@ describe('the selected area\'s simulation setting refetches resolved status', ()
     expect(surfaceText()).toContain('Simulation mode');
     expect(surfaceText()).toContain(reasonText);
     expect(calledUris.filter((uri) => uri === `GET ${SCOPED_PLAN_URI}`)).toHaveLength(priorReads + 1);
+  });
+});
+
+describe('the first Overview', () => {
+  const SKELETON = '<span class="skeleton">loading</span>';
+  const surface = () => document.getElementById('plan-redesign-surface')!;
+  const api = {
+    '/ui_homes': ROSTER_PAYLOAD,
+    '/ui_plan': { plan: MAIN_PLAN },
+    '/ui_power': { ...SERVED_AREA_POWER, homeScope: undefined },
+    '/ui_prices': {},
+    '/ui_deferred_objective_history': null,
+  };
+
+  beforeEach(() => { surface().innerHTML = SKELETON; });
+
+  const openWithPrimedPlan = async () => {
+    const { primeApiCache } = await import('../src/ui/homey.ts');
+    const { loadDevicesForOverview, openOverview, startOverviewReads } = await import('../src/ui/uiRefreshTasks.ts');
+    startOverviewReads();
+    primeApiCache('/ui_plan', { plan: MAIN_PLAN });
+    loadDevicesForOverview();
+    return openOverview();
+  };
+
+  it('keeps its skeleton until plan and devices are in, then shows the plan the bootstrap brought', async () => {
+    const { heldCalls } = await installClient({ api, holdUris: ['/ui_devices', '/ui_plan'] });
+    const opened = openWithPrimedPlan();
+    // The first import of the page's modules can take seconds.
+    await vi.waitFor(() => expect(heldCalls.length).toBeGreaterThan(0), { timeout: 20_000 });
+    await flushAsync();
+    // No half page: the plan is there, its devices are not.
+    expect(surface().innerHTML).toBe(SKELETON);
+
+    heldCalls.find((call) => call.uri === '/ui_devices')!.respond();
+    await flushAsync();
+    expect(heroPowerValue()).toBe('5.2');
+    expect(hasDeviceCard('dev_main_heater')).toBe(true);
+    // Shown while the newer plan is still on its way.
+    const plans = heldCalls.filter((call) => call.uri === '/ui_plan');
+    expect(plans).toHaveLength(1);
+
+    plans[0]!.respond({ plan: buildPlan({ totalKw: 6.4, deviceId: 'dev_main_heater', deviceName: 'Main Heater' }) });
+    await opened;
+    expect(heroPowerValue()).toBe('6.4');
+  });
+
+  it('never shows the Main home\'s plan when a meter area was picked last time', async () => {
+    window.localStorage.setItem('pels.shell.homeScope', AREA);
+    const { heldCalls } = await installClient({
+      api: {
+        ...api,
+        [SCOPED_PLAN_URI]: { plan: AREA_PLAN, homeScope: { state: 'resolved', homeId: AREA } },
+        [SCOPED_POWER_URI]: SERVED_AREA_POWER,
+      },
+      holdUris: [SCOPED_PLAN_URI],
+    });
+    void openWithPrimedPlan();
+    await vi.waitFor(() => expect(heldCalls).toHaveLength(1), { timeout: 20_000 });
+    expect(heroPowerValue()).toBeNull();
+    expect(hasDeviceCard('dev_main_heater')).toBe(false);
+
+    heldCalls[0]!.respond();
+    await flushAsync();
+    expect(heroPowerValue()).toBe('0.7');
+  });
+
+  it.each([
+    ['device list', { ...api, '/ui_devices': { devices: 'unreadable' } }, '5.2'],
+    // Without the meter areas it is not known which plan applies.
+    ['meter areas', { ...api, '/ui_homes': { roster: 'unreadable' } }, null],
+  ])('ends its skeleton and says so when the %s cannot be read', async (_read, answers, power) => {
+    await installClient({ api: answers });
+    await openWithPrimedPlan();
+    await flushAsync();
+    expect(surface().querySelector('.skeleton')).toBeNull();
+    expect(heroPowerValue()).toBe(power);
+    expect(document.querySelector('#plan-devices-unavailable')).not.toBeNull();
+  });
+
+  it('shows the devices without decisions when the plan cannot be read', async () => {
+    await installClient({ api });
+    const { state } = await import('../src/ui/state.ts');
+    const { refreshHomeScope } = await import('../src/ui/homeScope.ts');
+    await refreshHomeScope();
+    state.latestDevices = [unavailableDevice('dev_main_heater', 'Main Heater')];
+    state.devicesLoaded = true;
+    const { setHomeyClient } = await import('../src/ui/homey.ts');
+    setHomeyClient({
+      ready: () => Promise.resolve(),
+      get: (_key, cb) => cb(null, null),
+      set: (_key, _value, cb) => cb(null),
+      api: (_method, _uri, bodyOrCallback, cb) => {
+        const callback = (typeof bodyOrCallback === 'function' ? bodyOrCallback : cb) as HomeyCallback<unknown>;
+        callback(new Error('no answer'));
+      },
+      on: () => {},
+      clock: { getTimezone: () => 'UTC' },
+    });
+    const { refreshPlan } = await import('../src/ui/plan.ts');
+    await expect(refreshPlan()).rejects.toThrow();
+    expect(surfaceText()).toContain('Main Heater');
   });
 });

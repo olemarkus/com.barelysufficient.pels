@@ -216,12 +216,8 @@ const readPowerForPlanRefresh = async (): Promise<PlanPowerRead> => {
 // container tries to ADOPT the existing nodes as its own tree, which used to
 // strand the static `#plan-cards` + placeholder as ghost cards below the real
 // device list. The clear happens on the FIRST render, whatever triggers it —
-// which can be a pre-payload render (`refreshPlanSurface` / `updatePlanPower`
-// run `doRender` before the first plan fetch resolves). That is safe: with
-// `plan === null` PlanHero renders the same skeleton markup as the static
-// one, and the "No plan available yet" empty state is gated on
-// `planPayloadReceived` so a slow boot keeps showing the skeleton instead of
-// a premature empty-state verdict.
+// never one from before the page has its plan and devices: those leave the
+// static skeleton as it is.
 let surfaceSkeletonCleared = false;
 let cachedPhaseLoad: SettingsUiPhaseLoad = { state: 'none' };
 let cachedMonthlyCapacity: NorwayMonthlyCapacityRead = { state: 'hidden' };
@@ -231,6 +227,9 @@ let cachedMonthlyCapacity: NorwayMonthlyCapacityRead = { state: 'hidden' };
 // Gates the Overview empty-state copy — before the first delivery the
 // surface shows the loading skeleton, not "No plan available yet…".
 let planPayloadReceived = false;
+// A plan read that failed ends the loading state too: the devices are then shown
+// without decisions rather than behind a skeleton that never resolves.
+let planReadFailed = false;
 
 // Setup configures the Main home; a meter area has no path of its own, so
 // there it is simply resolved-and-closed. `resolved: false` means the facts have
@@ -294,6 +293,10 @@ const readOverviewPeakHoursTarget = (nowMs: number): string | undefined => {
     : undefined;
 };
 
+const isOverviewLoading = (devices: OverviewDeviceRowsRead): boolean => (
+  devices.state === 'loading' || !(planPayloadReceived || planReadFailed)
+);
+
 const doRender = () => {
   const surface = getPlanSurface();
   if (!surface) return;
@@ -303,6 +306,10 @@ const doRender = () => {
     return;
   }
   paintOwedWhileHidden = false;
+  const devices = overviewDeviceRows();
+  const loading = isOverviewLoading(devices);
+  // The static skeleton already says so.
+  if (loading && !surfaceSkeletonCleared) return;
   if (!surfaceSkeletonCleared) {
     surface.replaceChildren();
     surfaceSkeletonCleared = true;
@@ -312,13 +319,13 @@ const doRender = () => {
   const setup = resolveOverviewSetupPath();
   const dutchSetupNextStep = readDutchSetupNextStep(setup);
   const smartTaskRows = resolveOverviewTaskRows(now);
-  const devices = overviewDeviceRows();
   renderPlanOverview(surface, {
     // Membership and order come from the DEVICE list; the decision comes from
     // the plan. Resolved here so the view stays props-in.
     devices,
     controlWarnings: resolveOverviewControlWarnings(devices),
     plan: currentPlan,
+    loading,
     planResolved: planPayloadReceived,
     priceOnly: priceOnlyOverview(),
     scopeUnavailable: overviewScope.kind === 'area' && overviewScope.read === 'unavailable',
@@ -422,6 +429,7 @@ export const resetPlanSurfaceForScopeChange = (): void => {
     : { kind: 'area', homeId: selectedHomeId, read: 'pending', simulating: false };
   currentPlan = null;
   planPayloadReceived = false;
+  planReadFailed = false;
   solarNowReads.commit(solarNowReads.start());
   cachedSolarNowInput = null;
   doRender();
@@ -684,7 +692,13 @@ export const refreshPlan = async () => {
     getPlanSnapshot(),
     readPowerForPlanRefresh(),
     readPricesForPlanRefresh(),
-  ]);
+  ]).catch((error: unknown) => {
+    if (generation === planRefreshGeneration) {
+      planReadFailed = true;
+      doRender();
+    }
+    throw error;
+  });
   // Last-wins, two axes (the area branch's mirror). The generation drops an
   // older Main refresh that a scope round trip (Main → area → Main) or a
   // same-scope overlap would otherwise let overwrite a newer commit — the

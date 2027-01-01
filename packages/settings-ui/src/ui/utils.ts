@@ -1,5 +1,10 @@
 import { setSetting } from './homey.ts';
 
+/** Resolves once the browser has shown the page as it stands, so slow work after a tap does not hold up its answer. */
+export const nextPaint = (): Promise<void> => new Promise((resolve) => {
+  requestAnimationFrame(() => { setTimeout(resolve, 0); });
+});
+
 /**
  * Get a human-readable "time ago" string.
  */
