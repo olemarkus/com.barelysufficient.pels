@@ -51,14 +51,20 @@ export const ceilingGauge = (totalKw: number, ceiling: ActiveGridImportCeiling):
   })
 );
 
-/** Power now against whichever limit binds: the ceiling itself, or where PELS starts reducing. */
-export const powerGauge = ({
-  totalKw, softLimitKw, softLimitSource, gridImportCeiling,
-}: SettingsUiMeasuredPlanMetaSnapshot): LimitGauge => {
-  if (softLimitSource === 'grid' && gridImportCeiling.kind === 'on') return ceilingGauge(totalKw, gridImportCeiling);
-  return buildPowerGauge('power_threshold', totalKw, softLimitKw === null ? null : {
+/** Power now against the point near which PELS starts reducing, whichever limit sets it. */
+export const thresholdGauge = (
+  { totalKw, softLimitKw }: Pick<SettingsUiMeasuredPlanMetaSnapshot, 'totalKw' | 'softLimitKw'>,
+): LimitGauge => (
+  buildPowerGauge('power_threshold', totalKw, softLimitKw === null ? null : {
     amount: softLimitKw, text: `Reduces near ${softLimitKw.toFixed(1)} kW`,
-  });
+  })
+);
+
+/** Power now against whichever limit binds: the ceiling itself, or where PELS starts reducing. */
+export const powerGauge = (meta: SettingsUiMeasuredPlanMetaSnapshot): LimitGauge => {
+  const { totalKw, softLimitSource, gridImportCeiling } = meta;
+  return softLimitSource === 'grid' && gridImportCeiling.kind === 'on'
+    ? ceilingGauge(totalKw, gridImportCeiling) : thresholdGauge(meta);
 };
 
 /**

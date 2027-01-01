@@ -1253,7 +1253,7 @@ The widget lists devices PELS has kept below their target for 15 minutes: a temp
 While a limit presses, the widget (`headroom`) gives the Overview hero's heading and gauge, from the one resolver both use (`packages/shared-domain/src/powerSituation/situation.ts`, see `notes/overview-hero-spec.md`). Never word a limit for the widget alone. Its own copy is in `packages/shared-domain/src/headroomWidgetCopy.ts`:
 
 - **Room to spare** reads **"3.8 kW available"**, while no limit presses.
-- **Not-current line** reads **"No recent power reading"**, once the status's `lastPowerUpdate` is over 90 seconds old. It replaces the answer, and the alarm goes with it: only the dimmed last-known figures remain. Never "stale", never "data outdated".
+- **Not-current line** reads **"No recent power reading"**, once the plan's reading (`lastPowerUpdateMs`) is over 90 seconds old. It replaces the answer, and the alarm goes with it: only the dimmed last-known figures remain. Never "stale", never "data outdated".
 - **Empty states**: **"No new power readings"** when the plan had no measurement (owner ruling 2026-09-02), **"Power limits off"** without a limit or in a price-only home, **"No data yet"** before the first plan, **"Reopen the dashboard"** when the call fails.
 - **Price chip** is the canonical **"Price low"** / **"Price high"** pair (`priceLevelChips.ts`), hidden for a normal or unknown price. A high price is amber: red is the widget's alarm.
 
