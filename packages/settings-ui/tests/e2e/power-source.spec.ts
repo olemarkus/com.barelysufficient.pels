@@ -269,7 +269,7 @@ test.describe('Power source setting', () => {
         (error: Error | null, value?: unknown) => (error ? reject(error) : resolve(value)),
       );
     }));
-    expect(stored).toBeUndefined();
+    expect(stored).toBeNull();
   });
 
   test('meter-backed source is labelled "Power meter" and lists the energy report meters', async ({ page }) => {

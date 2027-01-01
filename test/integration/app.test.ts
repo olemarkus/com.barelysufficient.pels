@@ -3344,7 +3344,7 @@ describe('periodic snapshot refresh scheduling', () => {
       trigger: (_tokens?: object, state?: object) => (
         (state as { deviceId?: string } | undefined)?.deviceId === 'dev-1'
           ? Promise.reject(new Error('boom'))
-          : Promise.resolve(true)
+          : Promise.resolve()
       ),
       registerRunListener: vi.fn(),
       registerArgumentAutocompleteListener: vi.fn(),
