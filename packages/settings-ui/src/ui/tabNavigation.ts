@@ -23,7 +23,7 @@ import {
 import { showToast } from './toast.ts';
 import { state } from './state.ts';
 import { refreshDeadlinesHistory, refreshDeadlinesList } from './deadlinesList.ts';
-import { paintOverviewIfOwed } from './plan.ts';
+import { beginOverviewVisit } from './plan.ts';
 import { refreshHomesOnHomesPanel } from './homesSettings.ts';
 import { clearUsageReturnLink } from './usageReturnLink.ts';
 import {
@@ -122,7 +122,7 @@ const runTabActivationSideEffects = (tabId: string) => {
     return;
   }
   if (tabId === 'overview') {
-    paintOverviewIfOwed();
+    beginOverviewVisit();
     // The Overview's cards are device rows, so it needs the device payload —
     // without repainting the hidden device panels, which paint on their own
     // activation.

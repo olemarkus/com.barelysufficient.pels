@@ -267,7 +267,7 @@
           shedAction: 'turn_off',
         },
         {
-          fixtureStatus: { live: { ...FIXTURE_STATUS_BASE, "kind":"held","tone":"held","label":"Limited · Off","powerText":"≈ 1.0 kW when active","reason":{"text":"Waiting for solar surplus"},"limited":true,"canEaseOff":false }, simulation: { ...FIXTURE_STATUS_BASE, "kind":"off","tone":"idle","label":"Off","powerText":"≈ 1.0 kW when active","reason":{"text":"Waiting for solar surplus"},"limited":true,"wouldLimit":true,"canEaseOff":false } },
+          fixtureStatus: { live: { ...FIXTURE_STATUS_BASE, "kind":"held","tone":"held","label":"Limited · Off","powerText":"≈ 1.0 kW when active","reason":{"text":"Waiting for solar surplus"},"limited":true,"holdCause":"solar_surplus","canEaseOff":false }, simulation: { ...FIXTURE_STATUS_BASE, "kind":"off","tone":"idle","label":"Off","powerText":"≈ 1.0 kW when active","reason":{"text":"Waiting for solar surplus"},"limited":true,"holdCause":"solar_surplus","wouldLimit":true,"canEaseOff":false } },
           id: 'dev_poolpump',
           // Required on the plan snapshot: a binary load the owner sheds by turning off.
           name: 'Pool Pump',

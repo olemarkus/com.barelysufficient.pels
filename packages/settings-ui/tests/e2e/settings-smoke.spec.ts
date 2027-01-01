@@ -35,8 +35,8 @@ test.describe('Settings UI (smoke)', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('tablist')).toBeVisible();
     await expect(page.locator('#overview-panel')).toBeVisible();
-    await expect(page.locator('#overview-panel')).toContainText('Energy used this hour');
-    await expect(page.locator('#overview-panel')).toContainText('0.3 of 4.5 kWh used');
+    await expect(page.locator('#overview-panel')).toContainText('Would hold back 1 device');
+    await expect(page.locator('#overview-panel')).toContainText(/Heading for [\d.]+ of [\d.]+ kWh/);
   });
 
   test('keeps the new UI on when the old local stub requests legacy navigation', async ({ page }) => {
@@ -174,6 +174,8 @@ test.describe('Settings UI (smoke)', () => {
 
     await expect(page.locator('#toast')).toContainText('Simulation mode updated.');
     await expect(page.locator('#dry-run-banner')).toBeHidden();
+    // Setup ends on the Overview, a moment after the save is announced.
+    await expect(page.locator('#overview-panel')).toBeVisible();
 
     await page.getByRole('tab', { name: 'Settings' }).click();
     await page.locator('[data-settings-target="simulation"]').click();

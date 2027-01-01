@@ -90,20 +90,16 @@ const reasonLine = (page: Page) => page.locator(
   '#plan-cards [data-device-id="dev_bedroom"] :is(.plan-card__reason, .plan-card__temp-reason, .plan-card__status-line)',
 );
 
-// Scoped to the Power-now section: the hero has several sublines and the daily
-// budget block renders one before it.
-const heroSubline = (page: Page) => page.locator('.plan-hero .plan-hero__section')
-  .filter({ hasText: 'Power now' })
-  .locator('.plan-hero__subline:not(.plan-hero__subline--muted)')
-  .first();
-
 test('the hero names the binding ceiling and the card states what the device needs', async ({ page }) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(600);
   await applyProdHeldState(page);
 
   // The hero owns the house-level fact — visible text, not a hover tooltip.
-  await expect(heroSubline(page)).toHaveText("PELS starts reducing loads near 1.9 kW · set by today's budget");
+  const hero = page.locator('#plan-redesign-surface .plan-hero');
+  await expect(hero.getByRole('heading')).toHaveText('Holding back 1 device');
+  await expect(hero).toContainText('To stay within today’s budget');
+  await expect(hero).toContainText('Reduces near 1.9 kW');
 
   // The card owns the per-device fact.
   await expect(reasonLine(page)).toHaveText('Waiting to resume — 0.9 kW more needed');

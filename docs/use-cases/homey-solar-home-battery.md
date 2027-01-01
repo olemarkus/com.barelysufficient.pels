@@ -37,7 +37,7 @@ PELS sets the battery to charge from spare solar, discharge to hold your power l
 The battery shows up like any other managed device: a card on the **Overview**, a row in the device list and its own device page.
 
 <figure class="docs-figure">
-  <img class="docs-screenshot" src="/screenshots/battery/overview-supplying.png" alt="PELS Overview with the hero line Sessy battery is supplying 2.4 kW to hold your limit, and the battery card reading Supplying 2.4 kW, 62 % charged, Holding your limit so your devices keep running." />
+  <img class="docs-screenshot" src="/screenshots/battery/overview-supplying.png" alt="PELS Overview with the heading Sessy battery is supplying 2.4 kW, and the battery card reading Supplying 2.4 kW, 62 % charged, Holding your limit so your devices keep running." />
   <figcaption>The Overview while the battery holds the limit: the hero says so in one line, and the battery's card shows what it is doing.</figcaption>
 </figure>
 
@@ -69,7 +69,7 @@ If you change the battery's mode in its own app while PELS holds it, PELS takes 
 
 | Card | What it means |
 | --- | --- |
-| `Supplying` · `Holding your limit so your devices keep running` | The battery discharges so the house stays under its limit. The Overview hero adds a line such as `Sessy battery is supplying 2.4 kW to hold your limit.` |
+| `Supplying` · `Holding your limit so your devices keep running` | The battery discharges so the house stays under its limit. The top of the Overview reads, for example, `Sessy battery is supplying 2.4 kW`. |
 | `Charging` · `Storing solar for later household use` | PELS uses the solar surplus available at the battery’s place in your priority list. |
 | `Limited · Charging` · `Waiting to charge faster` | PELS capped the battery's charge. Charging can increase as the house has room. |
 | `Selling to grid` · `Selling stored energy while export pays more` | With **Plan charging with PELS** and **Sell stored energy when profitable** on, the battery sells stored energy: it discharges and your meter shows export. While the house still uses all of it, the card reads `Supplying`. |
@@ -93,7 +93,7 @@ If you uninstall PELS while it holds the battery, set the battery's mode in its 
 ## Set it up
 
 1. **Measure whole-home power with export.** Use the **Power meter** power source through [Homey Energy](../homey-energy.md#power-metering-via-homey-energy), or send a signed reading to the **Report power usage** Flow card, so the value goes negative while you export.
-2. **Check that export is visible.** On a sunny day the Overview shows a line such as *"Solar now 3.2 kW · 1.1 kW at home, 2.1 kW exported"*, and the Solar card on the Usage tab counts **Exported**.
+2. **Check that export is visible.** On a sunny day, **Details** on the Overview shows *"Solar now: 3.2 kW · 1.1 kW at home, 2.1 kW exported"*, and the Solar card on the Usage tab counts **Exported**.
 3. **Turn on Managed by PELS for the battery.** You find it under **Settings > Devices**. PELS leaves the battery alone until you do. For a battery PELS can drive, that one switch is enough: **Let PELS control this battery** is already on. A battery whose app gives PELS no control shows `PELS can only watch it` instead of a **Let PELS control this battery** switch.
 4. **Set an export price.** Under **Settings > Electricity prices**, turn on **Use an export price**. With Homey Energy prices on a dynamic contract, set **Where the price comes from** to **Homey Energy** so PELS follows the feed-in price you already set up in Homey. A fixed amount can be negative if you pay to export. See [Export pricing](../solar.md#export-pricing).
 5. **Point devices at the sun.** Turn on **Use solar surplus** on heating and water heaters, **Run on solar surplus** on on/off loads such as a pool pump, and **Charge on solar surplus** on the EV charger. See [Solar and Self-Consumption](../solar.md).
@@ -111,7 +111,7 @@ Take a home with a 5 kW peak demand target, 6 kW of panels, a 10 kWh battery, a 
 
 **16:00.** The car is full and the sun is fading. The battery stores the remaining surplus and idles when the sun fades.
 
-**18:00.** Dinner, floor heating and the dishwasher push the house past its safe pace. PELS uses available battery power to cover the peak. The battery shows `Supplying` · `Holding your limit so your devices keep running`, and the hero reads `Sessy battery is supplying 2.4 kW to hold your limit.` No device is turned down, and the hour stays under 5 kW.
+**18:00.** Dinner, floor heating and the dishwasher push the house past its safe pace. PELS uses available battery power to cover the peak. The battery shows `Supplying` · `Holding your limit so your devices keep running`, and the top of the Overview reads `Sessy battery is supplying 2.4 kW`. No device is turned down, and the hour stays under 5 kW.
 
 **21:30.** The battery is empty. PELS limits the floor heating in priority order, exactly as it would without a battery, and the peak demand target still holds.
 

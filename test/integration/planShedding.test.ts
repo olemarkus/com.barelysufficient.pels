@@ -288,6 +288,7 @@ describe('buildSheddingPlan', () => {
     const state = createPlanEngineState();
     const capacityGuard = {
       recordPlanVerdict: vi.fn().mockResolvedValue(undefined),
+      isShortfallAlertConditionActive: vi.fn().mockReturnValue(false),
       recordReading: vi.fn().mockResolvedValue(undefined),
       recordCompletePeriodReading: vi.fn().mockResolvedValue(undefined),
       isInShortfall: vi.fn().mockReturnValue(true),
@@ -2904,6 +2905,7 @@ describe('buildSheddingPlan', () => {
 
     const capacityGuard = {
       recordPlanVerdict: vi.fn().mockResolvedValue(undefined),
+      isShortfallAlertConditionActive: vi.fn().mockReturnValue(false),
       recordReading: vi.fn().mockResolvedValue(undefined),
       recordCompletePeriodReading: vi.fn().mockResolvedValue(undefined),
       isInShortfall: vi.fn().mockReturnValue(false),
@@ -3080,6 +3082,7 @@ describe('buildSheddingPlan', () => {
       shortfallThresholdKw: 6,
       capacityGuard: {
         recordPlanVerdict: vi.fn().mockResolvedValue(undefined),
+        isShortfallAlertConditionActive: vi.fn().mockReturnValue(false),
         recordReading: vi.fn().mockResolvedValue(undefined),
         recordCompletePeriodReading: vi.fn().mockResolvedValue(undefined),
         isInShortfall: vi.fn().mockReturnValue(false),
@@ -4415,6 +4418,7 @@ describe('buildSheddingPlan', () => {
     };
     const capacityGuard = {
       recordPlanVerdict: vi.fn().mockResolvedValue(undefined),
+      isShortfallAlertConditionActive: vi.fn().mockReturnValue(false),
       recordReading: vi.fn().mockResolvedValue(undefined),
       recordCompletePeriodReading: vi.fn().mockResolvedValue(undefined),
       isInShortfall: vi.fn().mockReturnValue(false),
@@ -4477,6 +4481,7 @@ describe('buildSheddingPlan', () => {
     };
     const capacityGuard = {
       recordPlanVerdict: vi.fn().mockResolvedValue(undefined),
+      isShortfallAlertConditionActive: vi.fn().mockReturnValue(false),
       recordReading: vi.fn().mockResolvedValue(undefined),
       recordCompletePeriodReading: vi.fn().mockResolvedValue(undefined),
       isInShortfall: vi.fn().mockReturnValue(false),

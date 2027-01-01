@@ -101,6 +101,7 @@ function resolveHourBudgetKWh(
  */
 function resolveWireMeasuredFields(
   meta: Exclude<PlanMeta, { operatingMode: 'price_only' }>,
+  plan: DevicePlan,
 ): SettingsUiPlanMetaMeasuredFields | SettingsUiPlanMetaUnmeasuredFields {
   if (!meta.powerIsMeasured) return { powerIsMeasured: false, silentMeterDirective: meta.silentMeterDirective };
   return {
@@ -110,8 +111,18 @@ function resolveWireMeasuredFields(
     capacityPeriodProjection: meta.capacityPeriodProjection,
     ...(meta.unrelievedPhase === null ? {} : { unrelievedPhase: meta.unrelievedPhase }),
     ...(meta.exportPhase ? { exportPhase: meta.exportPhase } : {}),
+    ...(meta.exportPhase && isEasingExport(plan) ? { easingExport: true as const } : {}),
+    ...(meta.reliefExhausted ? { reliefExhausted: true as const } : {}),
   };
 }
+
+/** Export is eased by a battery discharging less for the phase, or by an inverter held down. */
+const isEasingExport = ({ devices, inverterDecisions }: DevicePlan): boolean => (
+  inverterDecisions.some(({ kind }) => kind !== 'release')
+  || devices.some(({ storageHold: hold }) => (
+    (hold.kind === 'relief' || hold.kind === 'charge_limit') && hold.exportPhase !== undefined
+  ))
+);
 
 /**
  * Projects the planner's meta onto the settings-UI wire shape.
@@ -128,8 +139,8 @@ function resolveWireMeasuredFields(
  * inputs to the effective hour budget and nothing renders them; only the
  * resolved `hourBudgetKWh` crosses.
  */
-function buildSettingsOverviewMetaReadModel(meta: DevicePlan['meta']): SettingsUiPlanMetaSnapshot {
-  const normalizedMeta = normalizePlanMeta(meta);
+function buildSettingsOverviewMetaReadModel(plan: DevicePlan): SettingsUiPlanMetaSnapshot {
+  const normalizedMeta = normalizePlanMeta(plan.meta);
   if (normalizedMeta.operatingMode === 'price_only') return normalizedMeta;
   return {
     ...(normalizedMeta.operatingMode
@@ -158,7 +169,7 @@ function buildSettingsOverviewMetaReadModel(meta: DevicePlan['meta']): SettingsU
     hourUncontrolledKWh: normalizedMeta.hourUncontrolledKWh,
     lastPowerUpdateMs: normalizedMeta.lastPowerUpdateMs,
     ...(normalizedMeta.withControlOn === undefined ? {} : { withControlOn: normalizedMeta.withControlOn }),
-    ...resolveWireMeasuredFields(normalizedMeta),
+    ...resolveWireMeasuredFields(normalizedMeta, plan),
   };
 }
 
@@ -349,7 +360,7 @@ export function buildSettingsOverviewReadModel(
   const nameById = new Map(plan.devices.map((device) => [device.id, device.name]));
   return {
     generatedAtMs: plan.generatedAtMs,
-    meta: buildSettingsOverviewMetaReadModel(plan.meta),
+    meta: buildSettingsOverviewMetaReadModel(plan),
     // A managed home battery has its own card. A solar device rides the plan
     // internally but is never shown as a device; the device-list endpoint drops
     // it too (`getSettingsUiDevicesPayload`, `setup/settingsUiApi.ts`). A battery

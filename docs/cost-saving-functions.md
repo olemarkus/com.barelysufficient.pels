@@ -19,8 +19,8 @@ Use this page when you are deciding whether to rely on power limiting, daily bud
 | **Smart tasks** | Getting a specific device ready by a time | Plans the cheapest useful hours before the ready-by time | Target, ready-by time, prices, and any enabled limits or budget |
 | **Flow-booked hours** | Custom "run for X cheap hours before Y" automation | Your Flow enables power-limit control only during selected hours | Your Flow logic and any enabled limits |
 
-![PELS overview showing live power, the reduction threshold, a home battery holding the limit, and managed devices](/screenshots/landing-overview.png)
-*Figure 1. The Overview shows current power, safe pace, and which managed devices are running or limited.*
+![PELS overview showing a home battery holding the limit, power now and where PELS starts reducing, and managed devices](/screenshots/landing-overview.png)
+*Figure 1. The Overview says what PELS is doing, how much power the home uses now and where PELS starts reducing it, and what each managed device is doing.*
 
 ## Power Limiting
 

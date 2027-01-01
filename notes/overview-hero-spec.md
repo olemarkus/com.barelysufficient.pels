@@ -1,502 +1,169 @@
 # Overview Hero Spec
 
-The sketches below use the 60-minute capacity period. In 15-minute mode, the
-current UI uses quarter labels and the quarter's kWh ceiling; the behavior is
-defined by `notes/capacity-periods.md` and the period-aware formatters in
-`packages/settings-ui/src/ui/planHeroTooltips.ts`.
+The sketches use the 60-minute capacity period; with 15 minutes the words say
+`quarter` and the figures follow (`notes/capacity-periods.md`).
 
 ## Purpose
 
-The hero answers three questions at a glance:
+The hero answers one question: **is everything all right, or does PELS need
+me?** It gives one answer for the whole home, whichever limits are on.
 
-1. Are we on track?
-2. How much power is being used right now?
-3. Is this hour heading toward the hourly energy limit?
+| Answer | Looks | Says |
+|---|---|---|
+| All is well | calm | `On track this hour`, `Within your main fuse` |
+| PELS is handling it | calm | what PELS does, and for which limit |
+| The owner is needed | alarming: red heading, rim and the part of the bar past the limit | what is wrong, and what the owner can do |
 
-Mental model: **kW is speed. kWh is distance.**
-
-Do not present both as identical `x / y` progress bars. The power bar is a threshold gauge; the energy bar is a progress bar.
-
----
+Only the last is alarming (owner ruling 2027-01-01). A limit being approached,
+devices held back or a battery supplying is PELS doing its job. Simulation
+alarms when the home is over a limit, because PELS then does nothing about it.
 
 ## Card structure
 
-One elevated Material 3 card with tonal background that shifts with state.
-
 ```
 ┌──────────────────────────────────────────────┐
-│                                           ⓘ  │
+│ Holding back 2 devices                    ⓘ  │  heading
+│ To stay under your peak demand target        │  reason, or what to do
 │                                              │
-│ Power now                                    │
-│ 7.0 kW                                      │
-│ PELS starts reducing loads near 12.0 kW      │
-│ · set by this hour's pace                    │
-│                                              │
-│ [managed][other][free.................]      │
-│                  ↑ safe pace                 │
-│ ▮ Reduction threshold 12.0 kW                │
-│ Managed 3.2 kW · Background 3.8 kW          │
-│                                              │
-│ Energy used this hour                        │
-│ 1.0 of 5.0 kWh used                          │
-│ projected 4.40 kWh                           │
-│ [====used====|projected|...............]     │
-│                                              │
-│ On track for the 10.0 kW hourly target.      │
+│ 8.9 kW now               Reduces near 7.4 kW │  one gauge
+│ [===============================|====      ] │
+│ This hour          Heading for 9.8 of 10 kWh │  the period, when it can be judged
+│ [=================-------------------      ] │
+│──────────────────────────────────────────────│
+│ Details                                    ⌄ │
 └──────────────────────────────────────────────┘
 ```
 
----
+Where each kind of information goes (owner ruling 2027-01-01):
 
-## Chip row
+- **On the card:** the answer, its reason, and anything the owner can act on.
+- **Details:** live values behind the answer.
+- **ⓘ:** help text that is true on any day (`formatHeroHelp` in
+  `packages/settings-ui/src/ui/overviewHeroHelp.ts`). Never live state.
 
-The hero answers "am I OK right now?". The chip rail carries only signals that
-change that answer: the status chip.
+The hero has no chips. The mode is page chrome, the price level belongs to
+Budget, and missing readings are the banner's fact (`notes/ui-terminology.md`
+§ "The no-readings banner").
 
-Why: owner walk 2026-05-17. The mode chip and price-level chip were demoted
-out of the hero in PR9. Mode is a stable filter (page chrome), not a status
-signal — restating it on the hero adds noise without changing the user's
-"am I OK now" answer. Price level is a Budget-page concern; the Budget page
-still surfaces it. The old freshness chip ('Delayed'/'No data') retired with
-the freshness wire fields (owner ruling 2026-08-31): staleness is the global
-no-readings banner's fact, rendered above the hero — one surface, one truth.
+**An unmeasured cycle draws no hero at all** (owner ruling 2026-09-02). The plan
+meta is a union on `powerIsMeasured`; past the 12-minute shed timeout it carries
+only the bare signal, and nothing derived from a reading the meter stopped
+confirming is honest to draw. The banner above is the whole surface and the
+device cards stay. Until that timeout the last reading carries forward as
+measured. Price-only Main has no measured power either and renders
+`PriceOnlyOverview` instead.
 
-**An unmeasured cycle draws no hero at all** (owner ruling 2026-09-02). The
-plan meta is a union on `powerIsMeasured`; the metered unmeasured build, the
-silent-meter fail-closed pass past the 12-minute shed timeout, carries the
-bare signal and no headroom or managed/background split. Nothing derived from
-a reading the meter stopped confirming is honest to draw, so the hero returns
-nothing (no chip, no subline, no bar, no decision sentence) and the no-readings
-banner above it is the whole surface; the device cards below keep rendering.
-Price-only Main also has no measured power; its Overview renders
-`PriceOnlyOverview` in place of the hero.
-Between the 60 s banner threshold and the shed timeout the last reading carries
-forward as measured and the hero shows those real numbers under the banner.
-The planner used to publish a sentinel `-1` headroom for the unmeasured pass,
-and the hero did arithmetic on it: `Above safe pace · 1.0 kW above safe pace`
-beside `Power now 1.5 kW` under a `2.3 kW` tick, for the whole outage. Never
-again: the hero's above-safe-pace state and its overshoot come from the two
-numbers it prints, `totalKw` against `softLimitKw` (see "Power now" below).
+## The answer
 
-### Status chip
+`resolveOverviewHero` (`packages/settings-ui/src/ui/overviewHero.ts`) asks one
+resolver per situation, in this order. The first **alarm** leads; without one,
+the first answer does.
 
-| Condition | Label | Tone |
+| Situation | Calm | The owner is needed |
 |---|---|---|
-| Power above safe pace | `Above reduction threshold` | warn |
-| Power above the grid import limit's working target while that target binds | `Grid import pressure` | warn |
-| Projected hour above budget (but not past the cap) | `Above budget` | warn |
-| Projected hour above the peak demand target's kWh | `Projected over target` | alert |
-| Simulation mode enabled and PELS would act | `Simulation mode` | warn |
+| A phase nothing managed can relieve (`unrelievedPhase`) | `L1 is close to your main fuse` · `Turn off appliances on L1.` | `L1 is over your main fuse` · `Turn off appliances on L1.` |
+| Import above the working target of the main fuse or grid import limit | `Holding back 2 devices` · `To stay under your main fuse` (`To get back under …` once over); with nothing left to turn down and still under the limit, `Close to your main fuse` · `Turn off other appliances.` | `Over your main fuse` · `Turn off other appliances.` |
+| The period heads over the peak demand target (the planner's `overHardCap`) | `Holding back 2 devices` · `To stay under your peak demand target` | `Heading over your target` · `Turn off other appliances.` |
+| The period has used more than the peak demand target | `Over your target this hour` · `Keeping the rest of the hour low` | `Over your target this hour` · `Turn off other appliances.` |
+| A phase exporting past its share (`exportPhase`) | With a battery or inverter asked to ease it (`easingExport`), `Easing back export` · `To keep L2 under your main fuse` (`To get L2 back under …` once over); without one, `L2 is exporting close to your main fuse` · `Turn on appliances on L2.` | Without one: `L2 is exporting over your main fuse` · `Turn on appliances on L2.` |
+| Devices held back | `Holding back 2 devices` · the limit, `To keep L1 under your main fuse`, or `To stay within today’s budget` when the budget holds every one | |
+| A battery holding the limit | `Sessy battery is supplying 2.4 kW` / `2 batteries are supplying 4.2 kW` · the limit | |
+| Devices coming back | `Bringing 2 devices back` · `One at a time` | |
+| Nothing to do | see "Quiet" below | |
 
-When power is below safe pace and the projected hour is below budget, no chip
-renders.
+Rules behind the table:
 
-`Projected over target` is a **trajectory** judgement (projection tone `critical`),
-never instantaneous kW vs the cap: the cap is an hourly-average tariff-step
-ceiling, a momentary excursion above it is not a breach, and the dynamic safe
-pace legitimately exceeds the cap late in an under-used hour (see
-`notes/ui-terminology.md` § "Peak demand target is a capacity-period ceiling").
+- **The owner is needed only when PELS has nothing left, and the planner says
+  when that is** (`meta.reliefExhausted`, from the candidates shedding chooses
+  between: `lib/plan/shedding/shortfallVerdict.ts`). A device that is on proves
+  nothing: it may draw no power, or already be at its limited temperature. An
+  active hard-cap incident always counts, so the card is never calm while the
+  alert is out.
+- **"Over" is read from the printed figures**: tenths of a kW, whole amperes.
+  The heading can never contradict the numbers beside it. A phase whose current
+  is missing from the power payload is not called over.
+- **The peak demand target is an average.** kW above it is no breach, so it is
+  judged only by the planner's projection, and its gauge is the period's energy
+  (`notes/ui-terminology.md` § "Peak demand target is a capacity-period ceiling").
+- **Control-off devices are offered, not blamed.** With one still drawing, the
+  action reads `Turn off other appliances, or turn Power-limit control back on
+  for Boiler.` (`… for 2 devices.`). It is one source of the draw, not
+  necessarily the cause. Left out for one phase, which the device may not be on,
+  and for a last-resort device, whose card asks for its reading first. Raising a limit is never offered as a remedy.
+- **Held back means held by a limit or today's budget.** A device that its own
+  smart task, a finished smart task, solar surplus or the resume queue holds is
+  not counted; Details names it.
+- **Simulation is hypothetical**: `Would hold back 2 devices`, `Sessy battery
+  would supply 2.4 kW`, `Would bring 1 device back`. The plan with control on
+  (`withControlOn`) is what gets judged, until the home really is over. An alarm
+  then says `Simulation is on, so PELS changes nothing.`, any phase over the fuse
+  included, since nothing relieves it. `Would head over your target` is the
+  exception: that holds with control on too, so it asks for the owner's action.
+- The house and PELS are never first person, and no line has an exclamation
+  mark or an em-dash.
 
-### Mode (page chrome, not hero chip)
+### Quiet
 
-The current operating mode is surfaced on the Settings page as the `Current
-mode` selector and in the modes editor, not on the Overview hero. The selected
-option is the untranslated user-authored mode name; do not append `mode` to it.
+- `On track this hour`, when the period's projection supports a verdict;
+  otherwise `No limit is holding devices back` (`No limit would hold devices
+  back`). `Within your main fuse` when the whole-home ceiling is the only limit.
+- `Heading over this hour’s budget`, calm, when today's budget paces the hour
+  and the printed projection passes it. PELS corrects it over the day. Never for
+  a quarter, which has no share of the budget, or with a device allowed beyond
+  the budget running, which the projection includes.
+- `PELS is not managing any devices` with an empty plan.
+- `No limit is on` with every limit off. The second line then says what PELS
+  does for the home: the setup job, devices waiting for solar surplus, in a
+  Dutch home a charging battery, `2 devices follow prices, and 1 device has a
+  smart task.`, or a Dutch home's next setup step. Jobs that are not counted
+  yet, or under a meter area, are left out rather than claimed to be none.
 
-### Info button
+When nothing fills the second line, the cheapest hour ahead does:
+`Cheapest ahead: 02:00, 0.18 kr/kWh` (`cheapestUpcomingHour.ts`; absent without
+fresh prices). The hour running now may be cheaper still, hence "ahead".
 
-Small Material icon button (`info`) at top-right. Its current copy is supplied
-by `formatHeroInfoTooltip` in `packages/settings-ui/src/ui/planHeroTooltips.ts`:
-it explains power, period energy, safe pace, and the grid-tariff cap using the
-selected capacity period's terminology, adds the grid import limit's explanation
-when that limit is on, and with Peak demand target off drops the period energy and
-peak demand target and says where safe pace comes from instead.
+## The gauge
 
----
+One gauge, for the limit the answer is about (`overviewHeroGauge.ts`):
 
-## Section 1: Power now
+| Gauge | Figure | Limit |
+|---|---|---|
+| Power against the whole-home ceiling | `16.2 kW now` | `Main fuse 17.3 kW` / `Grid import limit 11.0 kW` |
+| Power against the reduction threshold | `8.9 kW now` | `Reduces near 7.4 kW` |
+| One phase | `24 A on L1` / `24 A exported on L2` | `Main fuse 25 A` |
+| The period, when it heads over the target | `12.0 kWh expected` | `Target 10.0 kWh` |
+| The period, once it has passed the target | `10.4 kWh used` | `Target 10.0 kWh` |
 
-### Text
+- The bar is one colour. Only an alarm turns the part past the limit red.
+- An exporting home reads `2.1 kW exported now`, with no limit and no bar.
+- The reduction threshold moves as the hour goes. Never phrase it as an
+  allowance for the rest of the hour. It can be zero, and the bar still draws.
+- Per-phase current comes with the power payload, not the plan. Without it the
+  power gauge stands in.
 
-Normal / on track:
-```
-Power now
-7.0 kW
-PELS starts reducing loads near 12.0 kW · set by this hour's pace
-```
+Under it, **This hour** shows where the period lands: `Heading for 4.7 of 10.0
+kWh` (`Would head for` in Simulation), against the peak demand target, or
+against the hour's share of today's budget while the budget is what paces and
+judges it. A quarter's energy takes two decimals. It is not drawn without a
+projection. The
+projection is the planner's `meta.capacityPeriodProjection`; the UI never
+computes one.
 
-Above safe pace:
-```
-Power now
-13.5 kW
-1.5 kW above the reduction threshold (12.0 kW · set by today's budget)
-```
+## Details
 
-The above-safe-pace state and the overshoot figure are derived from the two
-printed numbers — `totalKw - softLimitKw` — never from a planner-side headroom,
-so the sentence can never contradict the figures beside it.
+`overviewHeroDetails.ts` builds the rows, leaving out what the card already
+shows: devices by what holds them, batteries, energy used and power now when the
+gauge shows something else, every phase, managed and background power, solar now,
+the threshold and ceiling the gauge is not drawn against, room allowed beyond
+today's budget, this month's peak, a peak-hours tariff, and the cheapest hour.
 
-The trailing clause names the binding ceiling (`SAFE_PACE_SOURCE_BY_SOURCE` in
-`planHeroTooltips.ts`; `capacity` → `set by this hour's pace`, `daily` → `set by
-today's budget`). `meta.softLimitSource` is required on the wire. It also answers
-`grid`, when the grid import limit's working target binds, and `null`, when no
-limit is on; neither renders a safe-pace clause (see below).
-
-This clause is load-bearing as of 2026-08-02: device cards no longer name the
-ceiling (`notes/ui-terminology.md` § "Device cards say what a device needs"), so
-this is the only place the owner reads it. It is visible text and not the marker
-tooltip for the same reason the legend row exists — tooltips are unreachable on
-touch. Above safe pace it rides inside the existing parenthetical rather than
-adding a second separator, which pushed the line to three rows at 320 px.
-
-Two more sublines cover the other sources. When the grid target binds:
-`Grid import limit 11.0 kW · PELS starts reducing loads near 10.4 kW` (the target
-rounded down to 0.1 kW, as the Main fuse hint and device lines name it). With no
-limit on: `Power limits off`. There is deliberately NO above-hard-cap subline:
-instantaneous kW above the cap is not a breach, so the subline only ever compares
-against the safe pace or the grid import limit, the one instantaneous limit.
-
-The reduction threshold describes the current moment — it changes as the hour progresses and energy accumulates. Do not say "OK up to X kW for the rest of this hour", which implies stability.
-
-### Solar now subline (solar homes only)
-
-Directly under the Power now subline, a muted one-liner shows where live
-production is going (`packages/settings-ui/src/ui/solarNow.ts`, gates:
-fresh sample within 60 s, production ≥ 50 W):
-
-```
-Solar now 3.2 kW · 1.1 kW at home, 2.1 kW exported
-```
-
-or, when export is under 50 W:
-
-```
-Solar now 3.2 kW · all used at home
-```
-
-One line, terse noun phrases (never verb-y clauses that wrap mid-thought).
-The line is structurally absent in non-solar homes, on stale samples, and
-while panels produce under 50 W — the hero never explains why it's missing.
-Note: while a home exports, "Power now" (net grid power) is legitimately
-negative — the subline is what makes that reading make sense.
-Vocabulary registered in `notes/ui-terminology.md` § Solar.
-
-### Power bar
-
-Threshold gauge, not a progress bar. It shows the safe pace where PELS starts
-reacting to current draw. Scale tracks `max(safe pace × 1.2, grid import limit × 1.2 when set, draw × 1.05)` so
-the pace tick stays on-scale. The peak demand target is an average over the selected
-capacity period, so it is not a threshold on this instantaneous-power gauge;
-its kWh equivalent belongs on the energy bar.
-
-```
-[ managed ][ background ][ free ........... ]
-                          ↑ safe pace
-```
-
-Segments:
-
-| Segment | Meaning |
-|---|---|
-| Managed | Load PELS controls |
-| Background | Household load PELS cannot control |
-| Free | Remaining room before safe pace |
-| Overflow | Amount above safe pace (warn tone) |
-
-A zero safe pace (a spent capacity period, an exhausted daily budget) is a real
-state: the bar still renders, with the tick at zero and all draw as overflow,
-and the split line stays.
-
-The power bar's overflow tone only compares current draw with safe pace. The
-hard-cap story is the trajectory chip plus the energy bar's projection marker
-and kWh cap tick.
-
-The safe-pace tick and its value (`Reduction threshold 12.0 kW`) live in the legend
-row below the bar because tippy tooltips are not discoverable on touch; the
-tooltip adds the source explanation on hover.
-
-Supporting text:
-```
-Managed 3.2 kW · Background 3.8 kW
-```
-
-The supporting line renders whenever the runtime resolved a split — a known
-zero included (`Managed 0.0 kW · Background 5.2 kW`). It was originally hidden
-when managed draw was 0, but that made the line come and go as managed devices
-idled, which owners read as breakage rather than "managed is currently 0"
-(owner decision 2026-08-02, PR #1970). An unmeasured cycle draws no hero at
-all (§ "Chip row"), so the line never has to decide what to print for a split
-the meta does not carry; it is omitted only for background-only households (no
-controllable device at all, e.g. battery/PV, never a managed load), where the known 0
-is permanent and the line would be noise rather than reassurance. Those homes
-see the gauge segments without an underline, as before.
-
-Motion (v2.7.3): the managed segment of the power bar carries a single live
-moment while PELS is actively limiting — a 3.5s opacity oscillation
-(0.85 ↔ 1.0). Accent green at rest, no hue shift, no scale change. The
-animation honours `prefers-reduced-motion: reduce`. Driven by a
-`data-limiting` attribute on `.pels-meter-segments__seg--managed`.
-
----
-
-## Section 2: Energy this hour
-
-### Text
-
-Normal:
-```
-Energy used this hour
-1.0 of 5.0 kWh used
-projected 4.40 kWh
-[ bar ]
-Cheapest hour ahead: 02:00, 0.18 kr/kWh.
-```
-
-Projected over budget:
-```
-Energy used this hour
-1.0 of 5.0 kWh used
-projected 5.40 kWh        (warn tone on the subline)
-[ bar with projection marker in warn tone ]
-```
-
-In Simulation mode the subline reads `With control on: about 1.20 kWh, projected 4.40 kWh`.
-
-Projection tones: `warning` = projected past the hourly budget (usually cap −
-safety margin, but the tighter daily-pacing allocation when that binds — the
-budget exists to absorb exactly this); `critical` = projected past the hard
-cap's kWh, the planner's verdict published on the plan snapshot as
-`capacityPeriodProjection` (checked before the warn tolerance; the same verdict
-the `pels_status` blob carries as `projectedOverHardCap`). Critical is what drives the `Projected over target`
-chip and decision-sentence rule 1. The subline keeps a single warn rung
-(critical falls through to neutral text) so the red story stays one voice:
-chip + projection marker + cap tick.
-
-The energy bar renders a cap tick at `hardCapKWh` in the selected capacity
-period's kWh. Its legend reads `Peak demand target this hour N kWh` in hourly mode or
-`Peak demand target this quarter N kWh` in quarter-hour mode — the threshold that turns
-the projection red, printed in the unit where the judgement lives. **The tick
-renders in every capacity period, calm or not** (2026-07-25): the scale includes
-the cap so it cannot fall off-scale. It used to appear only when a projection
-overshoot stretched the scale past the budget, which hid it in exactly the
-healthy periods where "over the budget, comfortably under the cap" is the
-reassuring reading.
-
-No projection available (Capacity limit off, or the period only partly observed), or a zero hourly budget: the energy section is not drawn, including the cheapest-hour line.
-
-Subtractions (v2.7.3 loveable batch):
-- The ⚠ glyph on the projected-overshoot subline was removed. The
-  projection marker on the bar plus the `Above budget` chip already carry
-  the tone — the glyph read as a Windows-toolbar artifact.
-- The `38 min left` subline was removed. The projection marker on the bar
-  implies the time axis already; the line was tautological.
-
-Additions (v2.7.3 loveable batch):
-- An *anticipation subline* renders beneath the energy bar surfacing the
-  cheapest upcoming hour from the price horizon, e.g.
-  `Cheapest hour ahead: 02:00, 0.18 kr/kWh.`. The magnitude is rendered via the
-  shared `CostDisplay` divisor (øre → kr, ÷100), matching the smart-task and
-  Budget surfaces so the same price never reads as øre on one tab and kr on the
-  next. It is suppressed when no
-  upcoming price data exists or when the payload is stale (latest entry
-  more than 6h in the past). The helper
-  (`formatCheapestUpcomingHour`) lives in
-  `packages/settings-ui/src/ui/planHeroSummary.ts`.
-
-The projection is the planner's `meta.capacityPeriodProjection.projectedKWh` (`lib/plan/capacityPeriodProjection.ts`); the hero does not compute it.
-
-### Energy bar
-
-Standard Material linear progress bar with a projected-end marker.
-
-```
-                ↓ projected end        ↓ peak demand target
-[ used ====== ][ remaining budget ........ ]
-```
-
-- Filled = kWh used
-- Empty = remaining budget
-- Projected marker: warning tone if beyond budget
-- Hard-cap marker: the selected capacity period's kWh ceiling. **This is the
-  bar that owns the cap's value.** The peak demand target is an average-power tariff
-  ceiling, so its period-equivalent kWh value belongs here, not as a kW tick on
-  the instantaneous power bar. Scale is
-  `max(budget or overshoot × 1.05, peak demand target)`; the cap term keeps the marker
-  visible because the cap normally sits ABOVE the budget (budget = cap − safety
-  margin, or a tighter daily allocation) and would otherwise fall off-scale in
-  healthy hours.
-- The `used of N kWh` denominator names the BINDING allocation (the hourly
-  budget), not the cap; the cap is the marker, not the denominator.
-- The projected-end label sits *above* the bar so the eye reads "projection
-  → bar" top-down, matching the Normal/Projected-over-budget text sketches
-  in § "Section 2: Energy this hour" (`projected 4.40 kWh` above `[ bar ]`).
-
----
-
-## Decision sentence
-
-Required. One plain-language conclusion at the bottom of the card.
-
-Source of truth in code: `packages/settings-ui/src/ui/planHeroSummary.ts`
-(`buildDecisionSentence`). The settings-UI hero (`PlanHero.tsx`) is a thin
-adapter that maps device arrays + projection tone to the helper's counts and
-booleans. Keep this ladder in sync — the code comment cross-links back to
-this section.
-
-Voice (v2.7.3): named-subject declarative copy. The *house* is the subject;
-PELS is never first-person. No em-dash diagnostic shape ("Doing X — because
-Y"). No exclamation marks (Nordic register). Action first, then the
-constraint that motivates it. Nothing in the runtime imports `planHeroSummary.ts`;
-the settings-UI hero is its only consumer, so the helper lives with that browser
-consumer. The period projection and the over-cap verdict are the planner's
-(`lib/plan/capacityPeriodProjection.ts`): resolved once from unrounded figures
-and published on the snapshot, so the hero renders them and never recomputes.
-
-Priority order (first matching condition wins):
-
-Before rule 0, a phase at the main fuse with nothing left to ease off, or
-exporting past it, leads, because the net figure can look fine while one phase
-is the problem: `L1 is close to your main fuse and PELS has no more devices to
-ease off. Turn off other appliances to stay under your limit.` / `L1 is
-exporting close to your main fuse. PELS is easing back battery and solar
-output.`
-
-0. Grid import is high (live import above the grid import limit's working
-   target, 95% of the limit; the one instantaneous limit, so it leads):
-   `Grid import is high. Easing devices off.` while a controllable managed
-   device is still drawing (in simulation, rule 2's voice: `Grid import is
-   high. 2 devices would be eased off.`, or `Grid import is high. Turn off
-   other appliances to stay under your limit.` with none left to ease off).
-   Once nothing is left to ease off it names control-off devices that are still
-   drawing beside the other-appliances recourse (they are one source of the
-   import, not necessarily its cause), else `Holding back N devices.` when
-   devices are held for power (a device its own smart task holds is not
-   counted: grid room would not run it), and ends `Turn off other appliances to stay under your
-   limit.` With nothing held either: `Grid import is high and PELS has no more
-   devices to ease off. Turn off other appliances to stay under your limit.`
-   Never say the grid has no power: it is still supplying it.
-1. Projected over target (projected period energy exceeds the target in kWh)
-   `Projected to exceed the peak demand target this hour. Easing devices off.`
-   The action clause renders only while a controllable managed device is
-   still drawing — the trajectory alone does not imply PELS has load left to
-   act on (an hour that already banked the energy with everything settled off
-   drops to the bare `Projected to exceed the peak demand target this hour.`). Under
-   Simulation mode the action clause is likewise dropped, because PELS is not
-   acting (rule 2's hypothetical-voice principle applies here too).
-   When the managed shed cascade is exhausted (no controllable managed device
-   is still running to ease off) and a device with Power-limit control turned
-   off is still drawing, the copy stops promising mitigation PELS has finished
-   and names the user's recourses instead, as rule 0 does: `Managed devices
-   are already eased off. A device with Power-limit control turned off is
-   still drawing power. Turn its Power-limit control back on, or turn off
-   other appliances to stay under your limit.` Any draw counts the device, so
-   it is one source of the remaining draw, not necessarily its cause: a 3 kW
-   control-off tank beside 20 kW of background once read `The remaining draw
-   is from a device that has Power-limit control turned off`, and turning its
-   control back on still left the hour over the cap. The recourse pluralises
-   when several control-off devices draw; the peak demand target is never offered as a
-   remedy (see `notes/ui-terminology.md` § "Peak demand target is a capacity-period
-   ceiling").
-2. Simulation mode would act: `2 devices would be limited right now.`
-   The slim simulation banner and the `Simulation mode` status chip already
-   name simulation on the Overview, so this conclusion drops the redundant
-   "if simulation mode were off" tail — simulation is stated at most twice on
-   the first viewport. It stays hypothetical (`would`), never implying PELS
-   acted.
-3. Actively limiting: `Holding back 2 devices so the house stays under 12.0 kW.`
-   Devices held so one phase stays under the main fuse read `Holding back 2
-   devices so L1 stays under your main fuse.` While a battery supplies power
-   toward the same limit, its sentence comes first: `Sessy battery is supplying
-   2.4 kW to hold your limit. Holding back 2 devices…`. In simulation, rule 2
-   names the batteries that would supply first: `Sessy battery would supply
-   2.4 kW to hold your limit. 2 devices would be limited right now.`
-   The safe pace is always available on a measured cycle (`meta.softLimitKw` is
-   required), so this variant always names it. Two more-specific variants win over the
-   safe-pace clause when they describe the whole limited set: all limited
-   devices smart-task waiting → `Waiting for scheduled times before running
-   2 devices.` (blended comma-join when only some are). A device held by a
-   smart task that reached its target is never counted as waiting for scheduled
-   times: alone it reads `Holding 1 device until its smart task’s ready-by
-   time.`, and beside other scheduled holds the counts are joined (`Smart tasks
-   are holding 2 devices, 1 waiting for scheduled times, 1 held until a smart
-   task’s ready-by time.`). When devices held for power sit beside task holds,
-   the blend names their constraint too: `Holding back 4 devices, 1 held until
-   a smart task’s ready-by time, 3 to stay within today’s budget.` when today's
-   budget holds all of them, else `… 2 so the house stays under 9.5 kW.`; with
-   no safe pace (limits off) the power clause stays out. All limited devices
-   budget-paced (reason code `dailyBudget`) → `Holding back 2 devices to stay
-   within today's budget.` — the budget variant names the constraint instead
-   of a kW number, because under budget pacing the kW tick is not the thing
-   holding devices back.
-   A device waiting for solar surplus on its own posture (hold cause
-   `solar_surplus`) is never held back by a limit: freeing room would not start
-   it. Alone it reads `1 device is waiting for solar surplus.` (positive),
-   joined with an all-task sentence when smart tasks hold the rest, and beside
-   devices a limit holds the blend names it: `Holding back 3 devices, 1 waiting
-   for solar surplus, 2 so the house stays under 12.0 kW.` Rule 0 does not
-   count it as held back for the grid either.
-   A device waiting its turn to resume (hold cause `resume_wait`: the resume
-   cooldown's countdown, the queue behind it, or the wait for a home reading
-   after the last resume) is not held back by a limit either. Alone those read
-   `Bringing 4 devices back one at a time.` (positive), joined with an all-task
-   sentence when smart tasks hold the rest, and beside devices a limit holds
-   the blend names them: `Holding back 4 devices, 1 waiting to resume one at a
-   time, 3 so the house stays under 12.0 kW.`
-4. Restoring: `Bringing 1 device back online. Power has stayed below the reduction threshold.`
-5. Projected over budget: `On pace to overshoot this hour’s energy budget.`
-   Fires when no devices are being limited or resumed but the projected hour
-   energy trips the `warning` projection tone (the `critical` tone — past the
-   cap — is rule 1), so the conclusion stays consistent with the
-   `Above budget` status chip surfaced by `resolveHeroStatus`.
-
-   Between rules 5 and 6, with no device limited or resuming, a battery that
-   holds the limit leads: `Sessy battery is supplying 2.4 kW to
-   hold your limit.`, or in simulation `Sessy battery would supply 2.4 kW to
-   hold your limit.`
-6. Nothing managed: `PELS is not managing any devices.` The plan carries only
-   managed devices, so an empty plan means PELS manages nothing; `Quiet hour`
-   there would be a calm verdict on devices PELS does not have, rendered above
-   the `No managed devices` empty state. Not positive: it is an unconfigured
-   state, not reassurance. Every rung above it still wins, because those state
-   measured facts about the house.
-7. On track: `On track for the 10.0 kW hourly target.` In simulation,
-   `With control on, on track for the 10.0 kW hourly target.` Complete period
-   coverage and a projection below the target minus the safety margin support
-   this verdict. Use the effective target and period in force. When the verdict
-   is unavailable, retain `No devices are being limited.` or, in simulation,
-   `No devices would be limited right now.` Device cards describe ordinary
-   mode temperature changes separately.
-   With no limit in force (the power
-   subline reads `Power limits off`) no hour is quiet against one, so the
-   sentence says what PELS does for the home instead (added 2026-10-29 after
-   the NL/DE first-run walk): `No limit to hold. 1 device follows prices,
-   and 1 device has a smart task.`, naming each that applies: devices whose
-   Price-based control acts, and devices with an open Smart task. With neither
-   it reads `No limit to hold.`, not positive: a fact, never a nudge, since
-   `Choose what PELS does` and its one suggestion are where PELS offers more.
-   In Simulation after setup, a metered Main home with neither count can
-   name the first saved job in priority order, e.g. `Family car · Charge on
-   solar surplus`. The plan still determines live activity and
-   waiting. The Overview banner owns the direct setup action in Simulation.
-   A Dutch home with no limit in force reads, in order: a
-   charging home battery (`1 home battery is charging.`), its Price-based
-   control and Smart task counts (`Price-based control is on for 2 devices.`),
-   else the next setup step (`Continue with Set up PELS.`, `Choose what PELS
-   does with your devices.`, or `Set your main fuse so PELS can keep charging
-   and heating from tripping it.`), and otherwise the no-limit sentence above. When every limited device there waits for
-   solar surplus, that leads before rule 2: `1 device is waiting for solar
-   surplus.`
-   The counts are the Main home's. While the device list, home membership or
-   Respond to prices is not read yet, or under a meter area, nothing is
-   counted and it reads `No limit to hold.` rather than claim no jobs.
-
-Simulation mode wording must be hypothetical throughout. The subject is the
-device count, not PELS:
-- `2 devices would be limited right now.`
-- Not: `Limiting 2 devices` (implies PELS acted when it did not).
-- Not: `… if simulation mode were off.` — a third naming of simulation on a
-  viewport that already carries the banner + status chip (signal-diet: state
-  simulation at most twice).
+- Managed and background add up to the printed total. A known zero is shown; a
+  home with no controllable device, or one that exports, has no split.
+- **Closed by default. It opens by itself only when the owner is needed**, and
+  that is decided once, from the first plan after the Overview is opened. From
+  then on only a tap changes it, because plans arrive every few seconds and the
+  page must not move under the reader. A phase near its limit does not open it:
+  there is nothing for the owner to do.
 
 ---
 
@@ -536,7 +203,7 @@ derive from the SAME `resolveSmartTaskListStatus` the Smart-tasks list uses
 
 ## Device cards (separate from hero)
 
-Cooldown details and per-device status belong in the per-device cards below the hero, not in the hero itself. The hero only shows aggregate counts in the decision sentence.
+Cooldown details and per-device status belong in the per-device cards below the hero, not in the hero itself. The hero counts devices; its Details name them.
 
 ### Device card grammar (2026-07 legibility pass)
 
@@ -548,7 +215,7 @@ One anatomy for all three card variants (`PlanTemperatureCard`, `PlanSteppedCard
    - **Simulation renders the factual device state**: `held`/`resuming` are PELS-acted claims, so under simulation the bold word shows what the device is actually doing and the hypothetical action lives only in the reason line ("Would be limited …"). The rescue action chip is suppressed under simulation (nothing to release).
 3. **One modality fact line**: temperature `20.3 °C · target 22 °C` (arrow `→` reserved for a target *change*, e.g. a solar/boost lift); stepped `Charging · 64 % · level 6 A` when the EV battery reading is known, `Charging · level 6 A` otherwise, or `Level 6 A`, plus the observed step rail; generic none.
 4. **At most ONE reason line**, exception-only: the backend selects one explanation from the decision, observed EV state, or idle classification. The UI renders `status.reason`; it does not reconstruct the reason from runtime inputs. Quiet states (Running normally, Idle) render no reason — the old "Maintaining level" filler and the duplicated unresponsive chip+line are gone.
-   - **The line says what THIS device needs, never which ceiling limits the house** (2026-08-02). The binding ceiling is one house-level fact; the hero states it once on the Power-now subline, and repeating it per card printed the same sentence N times while answering nobody. Held-on-power cards read `Waiting to resume — 0.8 kW more needed` (the admission-accurate gap, reserves folded in); holds that power cannot lift — smart task, solar surplus, external off, stepped fairness, countdowns — keep their own cause. One resolver for all three variants: `resolveHeldCardReasonLine` in `planCardReasonLine.ts`. Retired-string list in `notes/ui-terminology.md`.
+   - **The line says what THIS device needs, never which ceiling limits the house** (2026-08-02). The binding ceiling is one house-level fact; the hero states it once under its heading, and repeating it per card printed the same sentence N times while answering nobody. Held-on-power cards read `Waiting to resume — 0.8 kW more needed` (the admission-accurate gap, reserves folded in); holds that power cannot lift — smart task, solar surplus, external off, stepped fairness, countdowns — keep their own cause. One resolver for all three variants: `resolveHeldCardReasonLine` in `planCardReasonLine.ts`. Retired-string list in `notes/ui-terminology.md`.
    - In simulation, a device with its output on, or controlled by target alone, names a decided power-limiting action first: `Would turn off (simulation)`, `Would set target to 15 °C (simulation)`, or `Would set level to 6 A (simulation)`. The backend takes this from the executor's resolved intent; it carries no resume shortfall or countdown. The power fact remains the real reading, without the `Reported` label used after a live limit. Smart-task, solar and fairness holds keep their own reason. For the remaining holds, the backend applies simulation mood via `toSimulationReasonLine`: `Waiting to resume — 0.8 kW more needed` reads `Would be waiting to resume — 0.8 kW more needed (simulation)`, and `Holding at 6 A — …` reads `Would be holding at 6 A — … (simulation)`. All three card variants render the resulting text without applying another mood transform.
    - A supplied countdown may decay in the browser to `0s`. Expiry hides its progress ring but leaves the authoritative state and reason in place until a new backend status arrives.
 
@@ -566,30 +233,10 @@ Colour never carries meaning alone: the toned text IS the meaning-bearing word.
 
 ## Data requirements
 
-All live state must come through API endpoints, not settings reads. Settings are only for persisting user configuration.
-
-Values needed for the hero:
-
-```
-powerIsMeasured         meta.powerIsMeasured  (false ⇒ no hero is drawn; the rest below exist only when true)
-currentPowerKw          meta.totalKw
-managedPowerKw          meta.controlledKw
-backgroundPowerKw       meta.uncontrolledKw
-safePaceKw              meta.softLimitKw
-softLimitSource         meta.softLimitSource  (capacity | daily | grid | null)
-hardCapKw               meta.hardCapLimitKw
-hourUsedKWh             meta.usedKWh
-hourBudgetKWh           meta.hourBudgetKWh
-projectedHourKWh        meta.capacityPeriodProjection.projectedKWh (planner-resolved)
-dryRunEnabled           bootstrap setting `capacity_dry_run`; show as `Simulation mode` in UI copy
-limitedDeviceCount      count devices where status.limited
-resumingDeviceCount     count devices where status.kind=resuming
-wouldLimitCount         count devices where status.wouldLimit (resolved by the backend for simulation)
-canEaseOffCount         count devices where status.canEaseOff
-controlOffDrawingCount  count devices where status.controlOffDrawing
-smartTaskHoldCount      count limited devices where status.holdCause=smart_task
-dailyBudgetHoldCount    count limited devices where status.holdCause=daily_budget
-```
+All live state comes through API endpoints, never settings reads. The hero reads
+`OverviewHeroInput` (`packages/settings-ui/src/ui/overviewHeroInput.ts`): the
+measured plan meta, the plan's devices with their resolved `DeviceStatus`, the
+power payload's per-phase load, and the home's jobs and setup step.
 
 ---
 
@@ -602,7 +249,7 @@ The hero has no render logging. Per-device overview transitions log under the `o
 ## Design principles (apply to all overview work)
 
 1. **API endpoints only** for frontend–backend communication. Never read a setting to display live state. Settings are for persisting user configuration; API responses carry live state.
-2. **One card, one question.** Hero = are we on track? Summary card = what is each device doing?
+2. **One card, one question.** Hero = is everything all right, or does PELS need me? Summary card = what is each device doing?
 3. **Simulation mode is hypothetical.** If PELS did not send a command, the UI must not imply it did.
-4. **Colour never carries meaning alone.** Chip label and decision sentence must be readable without colour context.
+4. **Colour never carries meaning alone.** The heading must be readable without colour context.
 5. **Safe pace is dynamic.** Never phrase it as a fixed allowance for the rest of the hour.

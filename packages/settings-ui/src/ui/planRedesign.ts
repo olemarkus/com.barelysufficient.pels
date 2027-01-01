@@ -36,7 +36,7 @@ import { registerPlanSurfaceRenderer } from './planSurfaceRefresh.ts';
 import { currentSmartTaskRoster, state } from './state.ts';
 import { onSetupPathChange, readSetupMarket, readSetupPath, readSetupReview } from './setupPathFacts.ts';
 import { readOverviewJobs, readOverviewSetupGuidance } from './overviewSetup.ts';
-import type { DutchSetupNextStep } from './planHeroSummary.ts';
+import type { DutchSetupNextStep } from './overviewHeroInput.ts';
 import {
   resolveOverviewSmartTaskRow,
   type OverviewSmartTaskRow,
@@ -99,8 +99,13 @@ let planSurface: HTMLElement | null = null;
 // Painting a hidden Overview is pure cost: every `power_updated` push and the
 // 1 s live tick would rebuild DOM nobody sees (`plan_updated` already skips a
 // hidden Overview). While hidden, what the paint reads still updates; the
-// paint it owes waits for the tab to open (`paintOverviewIfOwed`).
+// paint it owes waits for the tab to open (`beginOverviewVisit`).
 let paintOwedWhileHidden = false;
+// The hero decides once per visit whether its Details start open. A visit starts
+// with the first plan read after the tab opened: the plan painted at once can
+// predate everything that happened while the tab was hidden.
+let overviewVisit = 0;
+let visitAwaitsPlan = false;
 
 // No panel at all (a bare surface, as some specs mount it) counts as shown.
 const isOverviewShown = (): boolean => {
@@ -354,6 +359,7 @@ const doRender = () => {
       // Main-only, like the smart-task row: price and task settings are the Main home's.
       jobs: overviewScope.kind === 'main' ? readOverviewJobs(now, setup) : { state: 'uncounted' },
     },
+    visit: overviewVisit,
     nowMs: now,
   });
   const needsLive = planNeedsLiveUpdates(currentPlan, now);
@@ -372,9 +378,11 @@ const activateSmartTaskStatus = (action: OverviewSmartTaskStatus['action']): voi
 
 /**
  * Opening the tab pays the paint a hidden Overview deferred, before the
- * activation refresh lands with anything newer. Called by tab navigation.
+ * activation refresh lands with anything newer, and starts a new visit once it
+ * does. Called by tab navigation.
  */
-export const paintOverviewIfOwed = (): void => {
+export const beginOverviewVisit = (): void => {
+  visitAwaitsPlan = true;
   if (paintOwedWhileHidden) doRender();
 };
 
@@ -382,6 +390,10 @@ const commitPlan = (plan: PlanSnapshot | null, scope: OverviewScope) => {
   overviewScope = scope;
   currentPlan = plan;
   planPayloadReceived = true;
+  if (visitAwaitsPlan) {
+    visitAwaitsPlan = false;
+    overviewVisit += 1;
+  }
   doRender();
 };
 

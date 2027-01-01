@@ -117,16 +117,7 @@ describe('main fuse form sync', () => {
   });
 });
 
-describe('hero for a phase hold', () => {
-  it('names the phase', async () => {
-    const { buildDecisionSentence } = await import('../src/ui/planHeroSummary.ts');
-    expect(buildDecisionSentence({
-      managedDeviceCount: 1, limitedCount: 1, resumingCount: 0, dryRun: false, projectedOverHardCap: false,
-      projectedOverBudget: false, gridImportHigh: false, safePaceKw: 16.4, capacityPeriodMinutes: 60,
-      jobs: { state: 'uncounted' }, capacityControlOffCount: 0, sheddableManagedRunningCount: 0, heldForPhase: 'L1',
-    }).text).toBe('Holding back 1 device so L1 stays under your main fuse.');
-  });
-
+describe('a phase hold', () => {
   it('carries the phase on the device status', () => {
     const { status } = uiDeviceFixture({
       id: 'h', name: 'H', plannedState: 'shed', currentState: 'off', reason: { code: 'phase_limit', phase: 'L1' },

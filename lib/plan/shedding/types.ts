@@ -14,6 +14,8 @@ export type SheddingPlan = {
   lastResortCutIds?: ReadonlySet<string>;
   /** The last-resort lane could escalate and found no relay left to cut (`LastResortVerdict`). */
   lastResortExhausted?: true;
+  /** Over a whole-home limit with nothing left to turn down or wait for (`shortfallVerdict.ts`). */
+  reliefExhausted?: true;
   lastResortOwnedOffAtMs?: ReadonlyMap<string, number>;
   relayShedDecisions?: ReadonlyMap<string, import('../../planContract/executionPlan').RelayShedDecision>;
   shedSet: Set<string>;

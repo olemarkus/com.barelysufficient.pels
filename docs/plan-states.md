@@ -35,7 +35,7 @@ limited, or resuming.
 A device card tells you **what that device needs**. It does not repeat which
 limit the whole house is up against — the peak demand target, the current period's pace, or today's
 budget — because that is the same for every device, and the Overview hero states
-it once under **Power now** (`PELS starts reducing loads near 1.9 kW · set by today's budget`).
+it once at the top (`Holding back 1 device` · `To stay within today’s budget`).
 
 | Status wording | Meaning |
 | --- | --- |

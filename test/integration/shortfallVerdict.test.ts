@@ -2,8 +2,8 @@ import type CapacityGuard from '../../lib/power/capacityGuard';
 import { NO_STORAGE_RELIEF } from '../../lib/plan/battery/storageRelief';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import { NO_SHEDDING_OUTCOME } from '../../lib/plan/planState';
-import { reportShortfallToGuard } from '../../lib/plan/shedding/shortfallVerdict';
-import type { PlanSheddingResult } from '../../lib/plan/shedding/types';
+import { isReliefExhausted, reportShortfallToGuard } from '../../lib/plan/shedding/shortfallVerdict';
+import type { PlanSheddingResult, SheddingDeps } from '../../lib/plan/shedding/types';
 import { createPendingBinaryCommandStore } from '../../lib/observer/pendingBinaryCommands';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import { buildMeasuredPower, buildPlanContextFixture } from '../utils/planContextPowerFixture';
@@ -205,5 +205,70 @@ describe('reportShortfallToGuard', () => {
       pendingControlledDevices: 1,
       summarySource: 'plan_input',
     }));
+  });
+});
+
+describe('isReliefExhausted', () => {
+  const verdict = ({
+    devices = [], drawKw = 7, gridTargetKw = 5, selection = {}, incidentActive = false,
+    shedBehavior = { action: 'turn_off' }, prepare,
+  }: {
+    devices?: ReturnType<typeof buildPlanInputDevice>[];
+    drawKw?: number;
+    gridTargetKw?: number;
+    selection?: Partial<PlanSheddingResult>;
+    incidentActive?: boolean;
+    shedBehavior?: ReturnType<SheddingDeps['getShedBehavior']>;
+    prepare?: (state: ReturnType<typeof createPlanEngineState>) => void;
+  }): boolean => {
+    const state = createPlanEngineState();
+    prepare?.(state);
+    const overKw = drawKw - gridTargetKw;
+    return isReliefExhausted(
+      buildPlanContextFixture({
+        devices, shortfallThresholdKw: 50, gridImportTargetKw: gridTargetKw, softLimit: gridTargetKw, softLimitSource: 'grid',
+      }),
+      buildMeasuredPower({ drawKw, headroomKw: -overKw, gridHeadroomKw: -overKw, gridBreached: overKw > 0 }),
+      state,
+      {
+        shedSet: new Set(), shedReasons: new Map(), shedStepTargets: new Map(), storageSetpoints: new Map(),
+        outcome: NO_SHEDDING_OUTCOME, pendingReliefKw: 0, ...selection,
+      },
+      {
+        structuredLog: testLogger,
+        capacityGuard: { isShortfallAlertConditionActive: () => incidentActive } as unknown as CapacityGuard,
+        powerTracker: { lastTimestamp: 100 } as PowerTrackerState,
+        pendingBinaryCommandStore: createPendingBinaryCommandStore(state.pendingBinaryCommands, fixedConfirmationWindows),
+        getShedBehavior: () => shedBehavior,
+      },
+      NO_STORAGE_RELIEF,
+    );
+  };
+  const heater = (currentDrawKw: number, on = true) => (
+    buildPlanInputDevice({ id: 'heater', currentDrawKw, binaryControl: { on }, controllable: true })
+  );
+
+  it('is never so under the limit', () => {
+    expect(verdict({ drawKw: 4 })).toBe(false);
+  });
+
+  it('is so once nothing managed draws power, whether it is switched on or not', () => {
+    expect(verdict({})).toBe(true);
+    expect(verdict({ devices: [heater(0, false)] })).toBe(true);
+    expect(verdict({ devices: [heater(0)] })).toBe(true);
+  });
+
+  it('is not so while a device can still be turned down', () => {
+    expect(verdict({ devices: [heater(2)] })).toBe(false);
+  });
+
+  it('is not so while a shed has yet to show on the meter', () => {
+    expect(verdict({ devices: [heater(0, false)], selection: { shedSet: new Set(['heater']), pendingReliefKw: 2 } })).toBe(false);
+  });
+
+  it('follows an active hard-cap incident, whatever else is left', () => {
+    const scene = { devices: [heater(2)], incidentActive: true, drawKw: 60, gridTargetKw: 55 };
+    expect(verdict(scene)).toBe(true);
+    expect(verdict({ ...scene, incidentActive: false })).toBe(false);
   });
 });

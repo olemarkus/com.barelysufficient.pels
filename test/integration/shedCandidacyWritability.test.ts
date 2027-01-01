@@ -55,6 +55,7 @@ const buildDeps = (state: ReturnType<typeof createPlanEngineState>, capacityGuar
 
 const buildCapacityGuard = (): CapacityGuard => ({
   recordPlanVerdict: vi.fn().mockResolvedValue(undefined),
+  isShortfallAlertConditionActive: vi.fn().mockReturnValue(false),
   recordReading: vi.fn().mockResolvedValue(undefined),
   recordCompletePeriodReading: vi.fn().mockResolvedValue(undefined),
   isInShortfall: vi.fn().mockReturnValue(false),

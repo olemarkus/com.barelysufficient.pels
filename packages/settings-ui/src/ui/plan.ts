@@ -1,6 +1,6 @@
 export { parsePlanSnapshot } from './planSnapshotParse.ts';
 export {
-  paintOverviewIfOwed,
+  beginOverviewVisit,
   refreshPlan,
   refreshPlanHistory,
   refreshPlanPower,

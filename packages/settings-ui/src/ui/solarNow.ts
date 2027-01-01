@@ -1,6 +1,6 @@
 // Live "Solar now" resolution — the SINGLE derivation of the
 // producing / using-at-home / exporting triple consumed by both the Overview
-// hero subline and any future live solar surface. Browser-safe (no Homey SDK).
+// hero's Details and any future live solar surface. Browser-safe (no Homey SDK).
 //
 // Boundary resolver: the input is the untrusted persisted-tracker slice
 // (`lastPowerW` / `lastGenerationW` / `lastTimestamp`), so every field is
@@ -66,21 +66,20 @@ export const resolveSolarNow = (
 };
 
 // Non-breaking space binds each number to its unit (the chart-readout
-// measurement convention): at 320 px the subline may wrap, but only between
+// measurement convention): at 320 px the value may wrap, but only between
 // phrases — never between «2.1» and «kW».
 const formatKw = (watts: number): string => `${(watts / 1000).toFixed(1)}\u00A0kW`;
 
 /**
- * One-line "Solar now" summary. Vocabulary registered in
+ * The value of the "Solar now" line. Vocabulary registered in
  * `notes/ui-terminology.md` § Solar; the line is inventoried in
  * `notes/overview-hero-spec.md`. Deliberately terse ("1.1 kW at home,
- * 2.1 kW exported") so it holds one line at 320 px — the verb-y long form
- * wrapped mid-clause.
+ * 2.1 kW exported"): it shares its row with a label at 320 px.
  */
-export const formatSolarNowSubline = (solarNow: SolarNow): string => {
+export const formatSolarNow = (solarNow: SolarNow): string => {
   if (solarNow.exportingW < SOLAR_NOW_MIN_W) {
-    return `Solar now ${formatKw(solarNow.producingW)} · all used at home`;
+    return `${formatKw(solarNow.producingW)} · all used at home`;
   }
-  return `Solar now ${formatKw(solarNow.producingW)} · ${formatKw(solarNow.selfUsingW)} at home, `
+  return `${formatKw(solarNow.producingW)} · ${formatKw(solarNow.selfUsingW)} at home, `
     + `${formatKw(solarNow.exportingW)} exported`;
 };

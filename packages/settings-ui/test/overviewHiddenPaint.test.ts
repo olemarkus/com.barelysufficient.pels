@@ -3,14 +3,14 @@ import { emitHomeyEvent, installHomeyMock, type MockHomeyClient } from './helper
 import { setHomeyClient } from '../src/ui/homey.ts';
 import { refreshHomeScope } from '../src/ui/homeScope.ts';
 import { initRealtimeListeners } from '../src/ui/realtime.ts';
-import { paintOverviewIfOwed, refreshPlan } from '../src/ui/planRedesign.ts';
+import { beginOverviewVisit, refreshPlan } from '../src/ui/planRedesign.ts';
 import { state } from '../src/ui/state.ts';
 import { buildPlanMeta } from './helpers/planMetaFixture.ts';
 import { uiDeviceFixture } from './helpers/deviceStatusFixture.ts';
 
 // A hidden Overview keeps what it paints from current but paints nothing:
 // `power_updated` pushes and the 1 s live tick would rebuild DOM nobody sees.
-// Opening the tab (`paintOverviewIfOwed`, called by tab navigation) pays the
+// Opening the tab (`beginOverviewVisit`, called by tab navigation) pays the
 // owed paint and restarts the tick.
 
 const countdownDevice = (endsAtMs: number) => {
@@ -84,7 +84,7 @@ describe('Overview paint while its tab is hidden', () => {
       expect(surface().innerHTML).toBe(SKELETON);
 
       panel().classList.remove('hidden');
-      paintOverviewIfOwed();
+      beginOverviewVisit();
 
       expect(surface().innerHTML).not.toBe(SKELETON);
       expect(surface().childElementCount).toBeGreaterThan(0);
@@ -105,7 +105,7 @@ describe('Overview paint while its tab is hidden', () => {
     expect(vi.getTimerCount()).toBe(ticking - 1);
 
     panel().classList.remove('hidden');
-    paintOverviewIfOwed();
+    beginOverviewVisit();
     expect(vi.getTimerCount()).toBe(ticking);
   });
 });
