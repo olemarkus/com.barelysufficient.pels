@@ -46,7 +46,10 @@ import { withHeldReadingAfterRestart } from './heldReading';
 import { HOURLY_RETENTION_DAYS } from './tracker';
 import { getDateKeyInTimeZone, getDateKeyStartMs } from '../../packages/shared-domain/src/utils/dateUtils';
 
-const TRACKER_PRUNE_INITIAL_DELAY_MS = 3 * 60 * 1000;
+// The hourly prune counts from boot, as the half-hourly Flow scan does
+// (`startPostStartupBackgroundTasks`, three minutes past each half hour). Starting at
+// seven minutes keeps it four minutes after a scan and off the five-minute timers.
+const TRACKER_PRUNE_INITIAL_DELAY_MS = 7 * 60 * 1000;
 const TRACKER_PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
