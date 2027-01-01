@@ -1,3 +1,5 @@
+/* The price chip comes from widgets/_shared (`widget-controls.css`). */
+
 .widget-root {
   display: flex;
   flex-direction: column;
@@ -12,75 +14,34 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--pw-su-2, 8px);
-}
-
-.row--bottom {
-  align-items: center;
-}
-
-/* `.power` is the shared grid so the value row and the caption row sit on ONE
-   column template — each caption then lands directly under the value it labels.
-   The two wrapper rows use `display: contents` so their children participate in
-   this grid (sibling grids don't share track sizing; subgrid isn't relied on).
-   Columns: 1 = current value, 2 = "/" separator, 3 = budget value, 4 = slack. */
-.power {
-  display: grid;
-  grid-template-columns: max-content max-content max-content 1fr;
-  align-items: baseline;
-  gap: var(--pw-su-1, 4px);
-  min-width: 0;
-}
-
-.power__pair,
-.power__captions {
-  display: contents;
-}
-
-.power__caption {
   font-size: var(--pw-font-size-body, 14px);
   line-height: var(--pw-line-body, 20px);
-  font-weight: var(--pw-weight-medium, 500);
   color: var(--pw-text-muted, #6d7680);
+  white-space: nowrap;
 }
 
-/* "Power now" labels the current value (column 1); "Safe pace now" labels the
-   budget value (column 3), so it skips the "/" separator column (column 2). */
-.power__caption--current {
-  grid-column: 1;
-  grid-row: 2;
-}
-
-.power__caption--budget {
-  grid-column: 3;
-  grid-row: 2;
-}
-
-/* Value row sits on grid row 1: current value (col 1), "/" separator (col 2),
-   budget value (col 3). Each caption (row 2) lands under its value. */
-.power__current {
-  grid-column: 1;
-  grid-row: 1;
+.reading__figure {
   font-size: var(--pw-font-size-display, 20px);
   line-height: var(--pw-line-display, 28px);
   font-weight: var(--pw-weight-bold, 700);
+  font-variant-numeric: var(--pw-numeric, tabular-nums);
   color: var(--pw-text, inherit);
 }
 
-.power__sep {
-  grid-column: 2;
-  grid-row: 1;
-  color: var(--pw-text-muted, #6d7680);
-  font-size: var(--pw-font-size-title, 17px);
-  line-height: var(--pw-line-title, 24px);
+/* The answer is never cut short for the price: a chip that does not fit beside
+   it wraps to a second line, which the row clips. */
+.row--answer {
+  flex-wrap: wrap;
+  height: calc(var(--pw-line-body, 20px) + 2px);
+  overflow: hidden;
 }
 
-.power__budget {
-  grid-column: 3;
-  grid-row: 1;
-  color: var(--pw-text-muted, #6d7680);
-  font-size: var(--pw-font-size-body, 14px);
-  line-height: var(--pw-line-body, 20px);
+.answer {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: var(--pw-weight-medium, 500);
+  color: var(--pw-text, inherit);
 }
 
 .bar {
@@ -92,124 +53,40 @@
 }
 
 .bar__fill {
-  height: 100%;
+  position: absolute;
+  inset: 0 auto 0 0;
   width: 0%;
-  background: var(--pw-text-muted, #6d7680);
-  border-radius: var(--pw-radius-small, 6px);
-  transition: width 240ms ease-out, background-color 240ms ease-out;
-}
-
-.bar__fill[data-tone="warn"] {
-  background: var(--pw-warning, #f5a623);
-}
-
-/* At the safe pace = PELS holding you at the dynamic ceiling = in control →
-   green (managed), distinct from the amber "near"/warn drift state and the
-   red over-cap exceedance. */
-.bar__fill[data-tone="at-pace"] {
   background: var(--pw-success, #58c56a);
+  transition: width 240ms ease-out;
 }
 
-.bar__fill[data-tone="danger"] {
+.bar__fill--critical {
   background: var(--pw-danger, #f0696c);
 }
 
-.widget-root[data-tone="warn"] .power__current {
-  color: var(--pw-text-warning, #b9770e);
+/* The limit. */
+.bar__marker {
+  position: absolute;
+  inset: 0 auto;
+  width: 2px;
+  background: var(--pw-text, #1f252a);
 }
 
-.widget-root[data-tone="at-pace"] .power__current {
-  color: var(--pw-text-success, #2f8f47);
-}
-
-.widget-root[data-tone="danger"] .power__current {
+.widget-root[data-alarming="true"] .answer {
   color: var(--pw-text-danger, #f0696c);
 }
 
-/* Homey-native status tag (shared recipe with the price chip below and the
-   create_smart_task widget): medium weight, small radius, faint tonal border
-   over a light tonal fill — a soft tag, not a saturated pill. */
-.state-label {
-  font-size: var(--pw-font-size-body, 14px);
-  line-height: var(--pw-line-body, 20px);
-  font-weight: var(--pw-weight-medium, 500);
-  padding: 0 var(--pw-su-2, 8px);
-  border-radius: var(--pw-radius-small, 6px);
-  border: 1px solid;
-  border-color: var(--pw-line, rgba(15, 23, 28, 0.12));
-  white-space: nowrap;
-}
-
-.widget-root[data-tone="at-pace"] .state-label {
-  background: color-mix(in srgb, var(--pw-success, #58c56a) 12%, transparent);
-  border-color: color-mix(in srgb, var(--pw-success, #58c56a) 30%, transparent);
-  color: var(--pw-text-success, #2f8f47);
-}
-
-.widget-root[data-tone="danger"] .state-label {
-  background: color-mix(in srgb, var(--pw-danger, #f0696c) 12%, transparent);
-  border-color: color-mix(in srgb, var(--pw-danger, #f0696c) 30%, transparent);
-  color: var(--pw-text-danger, #f0696c);
-}
-
-.meta {
-  font-size: var(--pw-font-size-body, 14px);
-  line-height: var(--pw-line-body, 20px);
-  color: var(--pw-text-muted, #6d7680);
-}
-
-.meta[data-tone="danger"] {
-  color: var(--pw-text-danger, #f0696c);
-}
-
-.chip {
-  font-size: var(--pw-font-size-body, 14px);
-  line-height: var(--pw-line-body, 20px);
-  font-weight: var(--pw-weight-medium, 500);
-  padding: 0 var(--pw-su-2, 8px);
-  border-radius: var(--pw-radius-small, 6px);
-  border: 1px solid;
-  border-color: var(--pw-line, rgba(15, 23, 28, 0.12));
-}
-
-.chip--cheap {
-  background: color-mix(in srgb, var(--pw-success, #58c56a) 12%, transparent);
-  border-color: color-mix(in srgb, var(--pw-success, #58c56a) 30%, transparent);
-  color: var(--pw-text-success, #2f8f47);
-}
-
-.chip--normal {
-  background: transparent;
-  color: var(--pw-text-muted, #6d7680);
-}
-
-.chip--expensive {
-  background: color-mix(in srgb, var(--pw-danger, #f0696c) 12%, transparent);
-  border-color: color-mix(in srgb, var(--pw-danger, #f0696c) 30%, transparent);
-  color: var(--pw-text-danger, #f0696c);
-}
-
-.chip--unknown {
-  background: transparent;
-  color: var(--pw-text-muted, #6d7680);
-}
-
-.widget-root[data-state="empty"] .bar,
-.widget-root[data-state="empty"] .row--top .chip {
-  visibility: hidden;
-}
-
-.widget-root[data-state="empty"] .power__current {
+.widget-root[data-state="empty"] .reading__figure {
   font-size: var(--pw-font-size-title, 17px);
   line-height: var(--pw-line-title, 24px);
 }
 
-.widget-root[data-state="empty"] .power__sep,
-.widget-root[data-state="empty"] .power__budget,
-.widget-root[data-state="empty"] .power__captions {
-  display: none;
+/* The last known figures, which nothing vouches for any more. */
+.widget-root[data-stale="true"] .reading__figure,
+.widget-root[data-stale="true"] .answer {
+  color: var(--pw-text-muted, #6d7680);
 }
 
-.widget-root[data-stale="true"] .power__current {
-  color: var(--pw-text-muted, #6d7680);
+.widget-root[data-stale="true"] .bar__fill {
+  background: var(--pw-text-muted, #6d7680);
 }

@@ -13,16 +13,16 @@ Add any widget from your Homey dashboard's widget picker, then place it where yo
 
 Answers **"how much room do I have right now?"**
 
-![Available power widget showing current draw against the hour budget, a price-low chip, and two devices limited](/screenshots/widgets/available-power.png)
+![Available power widget showing 3.2 kW now, a bar with the point near 7.0 kW where PELS starts reducing, 3.8 kW available and a price-low chip](/screenshots/widgets/available-power.png)
 
 The widget shows:
 
-- **Power now** against **Safe pace now**, with a coloured bar that turns warning as you approach the safe pace and red when the current capacity period is on pace to exceed the peak demand target.
-- Available power remaining in the current capacity period (the hour, or the quarter on the 15-minute period).
-- The number of devices PELS is limiting, when any are.
-- A price-level chip when prices are cheap or expensive (hidden when prices are normal).
+- **What the home draws now** and the limit it is measured against, with a bar between them. Usually that is the point near which PELS starts reducing loads (**Reduces near 7.0 kW**). When your main fuse or grid import limit is the tighter one, it is that limit, and when one phase is the problem, the current on that phase (**24 A on L1**, **Main fuse 25 A**).
+- **What PELS is doing about it.** With room to spare the bottom line says how much, for example **3.8 kW available**. While a limit holds something it gives the same answer as the top of the Overview, such as **Holding back 2 devices**.
+- **When you are needed.** The line and the bar turn red only when a limit is exceeded and PELS has nothing left to turn down, or when Simulation mode keeps it from acting.
+- **Price low** or **Price high** when prices are cheap or expensive (hidden when prices are normal, or when the line needs the space).
 
-It refreshes about every 10 seconds. If no new reading has arrived recently — for example after a restart, during a meter outage, in a quiet stretch between Flow reports on the Flow power source, or while the reading seems stuck on one value — the widget keeps showing the last known reading (dimmed) rather than blanking, but it stops asserting the present: the coloured bar and state label go neutral and the bottom line reads **No recent power reading** instead of available power and the limited count, so figures from before the gap are never presented as live. Once the meter has been silent, or stuck on one value, long enough for PELS to limit devices on that account (about twelve minutes), the tile stops showing the old figures altogether and reads **No new power readings**. The next new reading returns it to normal on its own.
+It refreshes about every 10 seconds. If no new reading has arrived recently, for example after a restart, during a meter outage, in a quiet stretch between Flow reports on the Flow power source, or while the reading seems stuck on one value, the widget keeps the last known figures, dimmed, and the bottom line reads **No recent power reading**. Once the meter has been silent, or stuck on one value, long enough for PELS to limit devices on that account (about twelve minutes), it reads **No new power readings** and shows no figures. The next new reading returns it to normal on its own. With every power limit off it reads **Power limits off**.
 
 ## Electricity price
 
@@ -126,7 +126,7 @@ Answers **"why isn't this running — and can I let it now?"**
 
 The widget lists the devices PELS has kept below their target for at least 15 minutes, and how long each has waited: a thermostat, heat pump or water heater below its target temperature, or an EV charger below its target battery level (**Charge to a battery level**, see [EV Charger](/ev-charger)). Tap **Let it run now** on any of them to create a short Smart task that brings the device to its target, gives it leeway on today's budget and lets it take room from lower-priority devices. Your peak demand target is never raised: the rescue only clears room underneath it, so a house already pressed against the cap may still make the device wait.
 
-A device PELS limits that is not on the list is named under **Limited, not listed here**, with why: it has no target temperature or battery level, a charger has **Charge to a battery level** turned off or its car has not reported a battery level, it is already at its target, or it has not been held for 15 minutes yet and is listed once it has. When the list has rows, one line under them says which other devices are limited. The **Available power** widget counts every limited device.
+A device PELS limits that is not on the list is named under **Limited, not listed here**, with why: it has no target temperature or battery level, a charger has **Charge to a battery level** turned off or its car has not reported a battery level, it is already at its target, or it has not been held for 15 minutes yet and is listed once it has. When the list has rows, one line under them says which other devices are limited. The **Available power** widget counts every device a limit is holding back right now.
 
 The one row without the button is a device that already has its own Smart task: that task is what will bring it back, and the row says so.
 

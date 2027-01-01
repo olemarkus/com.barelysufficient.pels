@@ -352,9 +352,9 @@ const doRender = () => {
     // Activity records the Main home only; under a meter area it would answer
     // for the wrong home, so the link is omitted there.
     activityLink: overviewScope.kind === 'main',
+    dryRun: overviewScope.kind === 'main' ? state.dryRun : overviewScope.simulating,
     context: {
       ...(dutchSetupNextStep === undefined ? {} : { dutchSetupNextStep }),
-      dryRun: overviewScope.kind === 'main' ? state.dryRun : overviewScope.simulating,
       peakHoursTarget: readOverviewPeakHoursTarget(now),
       // Main-only, like the smart-task row: price and task settings are the Main home's.
       jobs: overviewScope.kind === 'main' ? readOverviewJobs(now, setup) : { state: 'uncounted' },

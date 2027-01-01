@@ -17,9 +17,9 @@ limit is on, and **Grid import limit N kW** when the Grid import limit sets it o
 equals the fuse total. The hero's help text names it the same way. For capacity and
 daily pacing, say where PELS starts reducing loads (**Reduces near N kW**). If no axis is enabled, the Overview says **No limit is on**. Hide
 capacity energy projections when capacity control is off; keep historical usage
-and peak measurements. The Available-power widget keeps **Safe pace now** for the
-binding rate across all sources; without a limit it shows **Power limits off**,
-not a missing-data message. Device reason lines still state the device's need rather
+and peak measurements. The Available power widget names the
+limits the same way; without one it shows **Power limits off**, not a
+missing-data message. Device reason lines still state the device's need rather
 than repeating a house-level ceiling.
 
 While PELS can still ease devices off, import above the grid target is PELS doing
@@ -1246,16 +1246,16 @@ The widget lists devices PELS has kept below their target for 15 minutes: a temp
 - Otherwise **Limited, not listed here** names each limited device with why: `No target temperature or battery level`, `Turn on Charge to a battery level to list it` (the real setting), `Battery level not reported`, `At its target`, `Still charging, at a lower rate` (a charger PELS limits to a lower step while the car is below its battery level: it is limited, never held back), or `Listed in 9 min` (rounded up).
 - Under a list with rows, one line reads `Also limited: Easee Home`, or `Also limited: 2 devices`.
 
-No other surface may use **held back** for a count or state that includes devices the widget excludes.
+**Holding back N devices** (the Overview hero and the **Available power** widget) is what a limit or today's budget holds right now, whatever the kind of device and however briefly. No other count or state may use **held back** for devices this widget excludes.
 
-### Headroom-widget chips — "Available power" widget
+### "Available power" widget
 
-The **Available power** (headroom) dashboard widget shares vocabulary with the rest of the surfaces. Source of truth: `packages/shared-domain/src/headroomWidgetCopy.ts` (count + chip) and `packages/shared-domain/src/priceLevelChips.ts` (price pair).
+While a limit presses, the widget (`headroom`) gives the Overview hero's heading and gauge, from the one resolver both use (`packages/shared-domain/src/powerSituation/situation.ts`, see `notes/overview-hero-spec.md`). Never word a limit for the widget alone. Its own copy is in `packages/shared-domain/src/headroomWidgetCopy.ts`:
 
-- **Limited count** reads **"N limited"** (e.g. `2 limited`), the Overview state word. It counts every device PELS is limiting, so it must not say "held back": the **Held-back devices** widget above lists a narrower set, and "2 held back" beside an empty widget read as a contradiction. Helper: `headroomLimitedLabel`.
-- **Not-current line** reads **"No recent power reading"** (`HEADROOM_WIDGET_COPY.notCurrentNote`): shown as the meta line when the widget's own aging of the status's `lastPowerUpdate` says the reading is not current — a dead meter leaves the last published status behind. It REPLACES the available-power/limited claims, and the bar/state-label tones go neutral with it: every current-state claim is withdrawn together, only the dimmed last-known numbers remain. Never "stale", never "data outdated" — say what happens.
-- **No-measurement empty state** reads **"No new power readings"** (`HEADROOM_WIDGET_COPY.noReadingsSubtitle`), in the value slot beside "No data yet" / "Reopen the dashboard": shown when the status behind the tile was the silent-meter fail-closed pass (`powerKnown: false`, meter silent, or stuck on one value, past the 12-minute shed timeout). The blob carries no headroom then and nothing derived from it is drawn, not even dimmed (owner ruling 2026-09-02); the bare lead matches the Overview's no-readings banner without its time qualifier.
-- **Price chip** uses the canonical **"Price low"** / **"Price high"** pair from `priceLevelChips.ts` — never the bare "Cheap" / "Expensive". The widget only ever renders the chip for `cheap` / `expensive` (`SHOW_PRICE_CHIP_FOR` in the renderer); for both `normal` and `unknown` the chip is hidden. The placeholder dash is only the `headroomPriceChipLabel` return value for `unknown` (so logging has a stable token) — the widget never paints it. The screen-reader phrase is the grammatical **"Price: low"** / **"Price: high"** (`headroomPriceAriaLabel`), never the broken "Price Cheap" / "Price Normal" form.
+- **Room to spare** reads **"3.8 kW available"**, while no limit presses.
+- **Not-current line** reads **"No recent power reading"**, once the status's `lastPowerUpdate` is over 90 seconds old. It replaces the answer, and the alarm goes with it: only the dimmed last-known figures remain. Never "stale", never "data outdated".
+- **Empty states**: **"No new power readings"** when the plan had no measurement (owner ruling 2026-09-02), **"Power limits off"** without a limit or in a price-only home, **"No data yet"** before the first plan, **"Reopen the dashboard"** when the call fails.
+- **Price chip** is the canonical **"Price low"** / **"Price high"** pair (`priceLevelChips.ts`), hidden for a normal or unknown price. A high price is amber: red is the widget's alarm.
 
 ### Smart-task widgets and Device insight
 
@@ -1380,7 +1380,7 @@ Flow card that turns capacity control on refuses it.
 
 Sources: `lib/plan/batteryStatusReadModel.ts` (card),
 `packages/shared-domain/src/batteryControlCopy.ts` (the can-only-watch lines),
-`packages/settings-ui/src/ui/overviewHero.ts` (hero),
+`packages/shared-domain/src/powerSituation/situation.ts` (hero),
 `packages/settings-ui/src/ui/views/ContinuousBatteryPlan.tsx` (battery plan and selling),
 `packages/settings-ui/src/ui/deviceDetail/batterySection.ts` and
 `packages/settings-ui/public/index.html` (device page, Modes note),

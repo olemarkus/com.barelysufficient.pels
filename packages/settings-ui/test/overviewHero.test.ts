@@ -57,8 +57,9 @@ const hero = ({ meta, devices = [running()], context, ...rest }: Scene = {}): Ov
   phaseLoad: { state: 'none' },
   solarNow: null,
   cheapestHour: null,
+  dryRun: false,
   ...rest,
-  context: { dryRun: false, jobs: { state: 'counted', priceFollowingCount: 0, smartTaskDeviceCount: 0 }, ...context },
+  context: { jobs: { state: 'counted', priceFollowingCount: 0, smartTaskDeviceCount: 0 }, ...context },
 });
 
 const answer = (scene?: Scene) => {
@@ -76,7 +77,7 @@ describe('a quiet home', () => {
     expect(answer()).toEqual(calm('On track this hour'));
     expect(answer({ meta: { capacityPeriodMinutes: 15 } })).toEqual(calm('On track this quarter'));
     expect(answer({ meta: NO_PROJECTION })).toEqual(calm('No limit is holding devices back'));
-    expect(answer({ meta: NO_PROJECTION, context: { dryRun: true } })).toEqual(calm('No limit would hold devices back'));
+    expect(answer({ meta: NO_PROJECTION, dryRun: true })).toEqual(calm('No limit would hold devices back'));
   });
 
   it('stays calm with power above the hourly target while the hour is on track', () => {
@@ -166,7 +167,7 @@ describe('with no limit', () => {
     const waiting = (name: string) => held(name, { holdCause: 'solar_surplus' });
     expect(noLimit({}, { devices: [waiting('A'), waiting('B')] }))
       .toEqual(calm('No limit is on', '2 devices are waiting for solar surplus.'));
-    expect(noLimit({ dryRun: true }, { devices: [waiting('A')] }).support)
+    expect(noLimit({}, { devices: [waiting('A')], dryRun: true }).support)
       .toBe('1 device would wait for solar surplus.');
   });
 
@@ -189,7 +190,7 @@ describe('with no limit', () => {
       } } as PlanDeviceSnapshot;
       const context = { dutchSetupNextStep: 'goals' } as const;
       expect(noLimit(context, { devices: [battery] }).support).toBe('1 home battery is charging.');
-      expect(noLimit({ ...context, dryRun: true }, { devices: [battery] }).support)
+      expect(noLimit(context, { devices: [battery], dryRun: true }).support)
         .toBe('Choose what PELS does with your devices.');
     });
   });
@@ -234,10 +235,10 @@ describe('devices PELS holds back', () => {
   });
 
   it('uses a hypothetical voice in simulation', () => {
-    const result = hero({ devices: [held('A'), held('B')], context: { dryRun: true } });
+    const result = hero({ devices: [held('A'), held('B')], dryRun: true });
     expect(result.heading).toBe('Would hold back 2 devices');
     expect(detail(result, 'Would hold back')).toBe('A, B');
-    const waiting = hero({ devices: [held('C', { holdCause: 'solar_surplus' })], context: { dryRun: true } });
+    const waiting = hero({ devices: [held('C', { holdCause: 'solar_surplus' })], dryRun: true });
     expect(detail(waiting, 'Would wait for solar')).toBe('C');
   });
 
@@ -245,7 +246,7 @@ describe('devices PELS holds back', () => {
     const next = (name: string) => held(name, { holdCause: 'resume_wait' });
     expect(answer({ devices: [next('A'), next('B')] })).toEqual(calm('Bringing 2 devices back', 'One at a time'));
     expect(answer({ devices: [next('A')] })).toEqual(calm('Bringing 1 device back'));
-    expect(answer({ devices: [next('A')], context: { dryRun: true } }).heading).toBe('Would bring 1 device back');
+    expect(answer({ devices: [next('A')], dryRun: true }).heading).toBe('Would bring 1 device back');
   });
 });
 
@@ -312,7 +313,7 @@ describe('a home heading over its peak demand target', () => {
   });
 
   it('in simulation, blames the simulation only for what control would have prevented', () => {
-    const simulated = (meta: Scene['meta']) => answer({ meta, devices: [midShed()], context: { dryRun: true } });
+    const simulated = (meta: Scene['meta']) => answer({ meta, devices: [midShed()], dryRun: true });
     // The projection already has every device turned down that would be.
     expect(simulated(OVER_TARGET)).toEqual(alarm('Would head over your target', 'Turn off other appliances.'));
     expect(simulated({
@@ -357,7 +358,7 @@ describe('import above the whole-home ceiling', () => {
 
   it('in simulation, judges the plan with control on until the home really is over', () => {
     const simulated = (totalKw: number, drawKw: number) => answer({
-      meta: { ...FUSE, totalKw, withControlOn: { usedKWh: 1, drawKw } }, devices: [running()], context: { dryRun: true },
+      meta: { ...FUSE, totalKw, withControlOn: { usedKWh: 1, drawKw } }, devices: [running()], dryRun: true,
     });
     expect(simulated(16.8, 12).heading).toBe('Within your main fuse');
     expect(simulated(20.4, 12)).toEqual(alarm('Over your main fuse', 'Simulation is on, so PELS changes nothing.'));
@@ -382,7 +383,7 @@ describe('one phase at the main fuse', () => {
 
   it('alarms in simulation for any phase over the fuse, since nothing relieves it', () => {
     const simulated = (load: SettingsUiPhaseLoad) => answer({
-      meta: FUSE, devices: [held('A', { heldForPhase: 'L1' })], phaseLoad: load, context: { dryRun: true },
+      meta: FUSE, devices: [held('A', { heldForPhase: 'L1' })], phaseLoad: load, dryRun: true,
     });
     expect(simulated(phaseLoad)).toEqual(alarm('L1 is over your main fuse', 'Simulation is on, so PELS changes nothing.'));
     expect(simulated(phases(['L1', 24]))).toEqual(calm('Would hold back 1 device', 'To keep L1 under your main fuse'));
@@ -409,7 +410,7 @@ describe('one phase at the main fuse', () => {
   describe('exporting past its share', () => {
     const exporting = (amps: number, easing = true, dryRun = false) => hero({
       meta: { ...FUSE, totalKw: -9.4, exportPhase: 'L3', ...(easing ? { easingExport: true } : {}) },
-      phaseLoad: phases(['L3', amps, true]), context: { dryRun },
+      phaseLoad: phases(['L3', amps, true]), dryRun,
     });
 
     it('is handled while a battery or inverter eases it', () => {
@@ -473,7 +474,7 @@ describe('batteries holding the limit', () => {
 
   it('says in simulation what one would supply, never that it supplies', () => {
     const simulated = (hold: DevicePlanDevice['storageHold']) => answer({
-      devices: [battery(hold, { signedW: 0, dryRun: true })], context: { dryRun: true }, meta: NO_PROJECTION,
+      devices: [battery(hold, { signedW: 0, dryRun: true })], dryRun: true, meta: NO_PROJECTION,
     }).heading;
     expect(simulated(RELIEF)).toBe('Sessy battery would supply 2.4 kW');
     expect(simulated({ kind: 'charge_limit', heldBackKw: 2 })).toBe('No limit would hold devices back');
@@ -497,7 +498,7 @@ describe('the period under the gauge', () => {
 
   it('in simulation, follows the hour with control on', () => {
     const { heading, period } = hero({
-      context: { dryRun: true }, meta: { withControlOn: { usedKWh: 0.5, drawKw: 6 }, capacityPeriodProjection: projectedPeriod(4.3) },
+      dryRun: true, meta: { withControlOn: { usedKWh: 0.5, drawKw: 6 }, capacityPeriodProjection: projectedPeriod(4.3) },
     });
     expect(heading).toBe('On track this hour');
     expect(period).toMatchObject({ text: 'Would head for 4.3 of 12.0 kWh', used: 0.5 });

@@ -4,7 +4,7 @@
 // § "Reduction threshold and its sources" and § "Hero bar vocabulary".
 
 import type { CapacityPeriodMinutes } from '../../../contracts/src/capacitySettings.ts';
-import { gridImportCeilingLabel } from './gridImportCeilingCopy.ts';
+import { gridImportCeilingLabel } from '../../../shared-domain/src/powerLimitNames.ts';
 import type { PlanMetaSnapshot } from './planTypes.ts';
 
 const HOURLY_HELP = [

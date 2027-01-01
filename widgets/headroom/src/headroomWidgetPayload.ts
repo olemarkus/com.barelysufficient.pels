@@ -1,118 +1,91 @@
-import type { HeadroomWidgetLimitState } from '../../../packages/shared-domain/src/headroomWidgetCopy';
-import type {
-  SettingsUiPowerStatus,
-  SettingsUiPowerStatusUnavailableReason,
-} from '../../../packages/contracts/src/settingsUi/power';
-import type { PelsStatus } from '../../../lib/plan/pelsStatus';
-import { HEADROOM_WIDGET_COPY } from '../../../packages/shared-domain/src/headroomWidgetCopy';
+import { classifyMainPowerStatus, readMainPhaseLoad, readPlanStatusForUi } from '../../../lib/app/mainPowerReads';
+import type { PelsHost } from '../../../lib/app/pelsHost';
+import { MAIN_HOME_ID } from '../../../lib/utils/settingsKeys';
+import type { SettingsUiPowerStatus } from '../../../packages/contracts/src/settingsUi/power';
+import { headroomAvailableLabel, HEADROOM_WIDGET_COPY } from '../../../packages/shared-domain/src/headroomWidgetCopy';
+import { layoutMeter } from '../../../packages/shared-domain/src/meterLayout';
+import { groupPlanDevices } from '../../../packages/shared-domain/src/powerSituation/deviceGroups';
+import { formatGaugeAmount, powerGauge } from '../../../packages/shared-domain/src/powerSituation/gauge';
+import {
+  resolvePressingSituation,
+  type PowerSituation,
+  type PowerSituationInput,
+} from '../../../packages/shared-domain/src/powerSituation/situation';
+import { resolvePriceLevelChip } from '../../../packages/shared-domain/src/priceLevelChips';
 import type {
   HeadroomWidgetEmptyPayload,
   HeadroomWidgetPayload,
-  HeadroomWidgetPriceLevel,
+  HeadroomWidgetPriceChip,
   HeadroomWidgetReadyPayload,
 } from './headroomWidgetTypes';
 
+// The Available power widget's read: how much room there is now. While a limit
+// presses it gives the Overview hero's answer and gauge, from the same plan
+// snapshot the Overview shows.
+
 const STALE_AFTER_MS = 90 * 1000;
-const NEAR_PACE_RATIO = 0.85;
 
-const resolvePriceLevel = (value: SettingsUiPowerStatus['priceLevel']): HeadroomWidgetPriceLevel => {
-  if (value === 'cheap') return 'cheap';
-  if (value === 'expensive') return 'expensive';
-  if (value === 'normal') return 'normal';
-  return 'unknown';
+const emptyPayload = (subtitle: string): HeadroomWidgetEmptyPayload => ({ state: 'empty', subtitle });
+
+// A high price is amber here: red is the tile's alarm.
+const resolvePriceChip = ({ priceLevel }: SettingsUiPowerStatus): HeadroomWidgetPriceChip | null => {
+  const chip = resolvePriceLevelChip(priceLevel);
+  return chip === null ? null : { label: chip.label, tone: chip.tone === 'warn' ? 'warn' : 'ok' };
 };
 
-/**
- * The home's in-memory status (`PelsStatus`, `lib/plan/planStatusRegistry.ts`)
- * as the shared classifier serves it. `SettingsUiPowerStatus` does not declare
- * the binding limit, which the status itself always carries.
- */
-type HeadroomWidgetStatus = SettingsUiPowerStatus & { powerLimitKw?: PelsStatus['powerLimitKw'] };
+const isStale = ({ lastPowerUpdate }: SettingsUiPowerStatus, nowMs: number): boolean => (
+  lastPowerUpdate === undefined || lastPowerUpdate === null || nowMs - lastPowerUpdate > STALE_AFTER_MS
+);
 
-/**
- * The classified status read the widget API hands in — the same shape
- * the app's own composers serve (`classifyPowerStatusRead`,
- * lib/power/powerStatusRead.ts), so the widget answers the liveness question
- * through the one shared classifier instead of trusting a stored status.
- * `live` still gets AGED below (`STALE_AFTER_MS`): a latched home whose meter
- * died keeps its last status, and the not-current presentation is the honest
- * render for it. `unavailable` has no vouched numbers at all and renders the
- * empty "No data yet" state — a gate-shut home (meter swap, corrupt restore,
- * first boot) must not present the previous figures as current, not even for
- * the first 90 seconds.
- */
-export type HeadroomWidgetStatusRead =
-  | { readonly state: 'live'; readonly status: HeadroomWidgetStatus }
-  | { readonly state: 'unavailable'; readonly reason: SettingsUiPowerStatusUnavailableReason };
-
-/**
- * Resolve the at-limit state so the renderer reads a flat enum instead of
- * re-deriving kW thresholds. `over_cap` — the only red/danger state — is the
- * producer-resolved TRAJECTORY flag (projected this-hour energy past the hard
- * cap's hourly kWh, `lib/plan/pelsStatus.ts`), never instantaneous kW vs the
- * cap: the cap is an hourly-average tariff-step ceiling, so a momentary draw
- * above it is not an exceedance. Sitting at the dynamic safe pace is correct
- * operation and reads as the calmer `at_pace` state.
- */
-const resolveLimitState = (
-  currentKw: number,
-  hourBudgetKw: number,
-  projectedOverHardCap: boolean,
-): HeadroomWidgetLimitState => {
-  // When the status doesn't carry the flag we cannot prove the trajectory, so
-  // we never escalate to `over_cap` on its absence.
-  if (projectedOverHardCap) return 'over_cap';
-  if (hourBudgetKw <= 0) return 'under';
-  const ratio = currentKw / hourBudgetKw;
-  if (ratio >= 1) return 'at_pace';
-  if (ratio >= NEAR_PACE_RATIO) return 'near';
-  return 'under';
-};
-
-const emptyPayload = (subtitle: string): HeadroomWidgetEmptyPayload => ({
-  state: 'empty',
-  subtitle,
-});
-
-export const buildHeadroomWidgetPayload = (
-  statusRead: HeadroomWidgetStatusRead,
-  nowMs: number,
-): HeadroomWidgetPayload => {
-  if (statusRead.state !== 'live') return emptyPayload(HEADROOM_WIDGET_COPY.noDataSubtitle);
-  const { status } = statusRead;
-  // The planner had no measurement behind this status: it carries no
-  // headroom then, and nothing derived from it is honest to draw — not even
-  // dimmed as "not current". The empty state names the cause instead (owner
-  // ruling 2026-09-02; the same branch the Overview hero makes on its meta).
-  if (status.powerKnown === false) return emptyPayload(HEADROOM_WIDGET_COPY.noReadingsSubtitle);
-
-  if (status.powerLimitKw === null) return emptyPayload(HEADROOM_WIDGET_COPY.powerLimitsOffSubtitle);
-  const hourBudgetKw = status.powerLimitKw;
-  // The status omits `headroomKw` exactly when it sets `powerKnown: false`,
-  // which the branch above already answered.
-  const { headroomKw } = status;
-  if (hourBudgetKw === undefined || headroomKw === undefined) return emptyPayload(HEADROOM_WIDGET_COPY.noDataSubtitle);
-
-  const currentKw = Math.max(0, hourBudgetKw - headroomKw);
-  const shedCount = status.devicesOff ?? 0;
-  const priceLevel = resolvePriceLevel(status.priceLevel);
-  const limitState = resolveLimitState(currentKw, hourBudgetKw, status.projectedOverHardCap === true);
-
-  const lastUpdate = status.lastPowerUpdate ?? null;
-  const timeStale = lastUpdate === null ? true : (nowMs - lastUpdate) > STALE_AFTER_MS;
-  // Time-based only: a status the planner measured, whose stamp has since
-  // aged, is still the last real figure and dims rather than blanks.
-  const stale = timeStale;
-
-  const ready: HeadroomWidgetReadyPayload = {
+const buildReadyPayload = (
+  { meta }: PowerSituationInput, softLimitKw: number, situation: PowerSituation | null,
+): Omit<HeadroomWidgetReadyPayload, 'priceChip' | 'stale'> => {
+  const gauge = situation?.gauge ?? powerGauge(meta);
+  const alarming = situation?.needsOwner ?? false;
+  return {
     state: 'ready',
-    currentKw,
-    hourBudgetKw,
-    headroomKw,
-    shedCount,
-    priceLevel,
-    limitState,
-    stale,
+    figure: formatGaugeAmount(gauge),
+    unit: gauge.unit,
+    limit: gauge.limit?.text ?? null,
+    meter: gauge.limit === null ? null : layoutMeter({ value: gauge.amount, limit: gauge.limit.amount, alarming }),
+    line: situation?.heading ?? headroomAvailableLabel(Math.max(0, softLimitKw - meta.totalKw)),
+    alarming,
   };
-  return ready;
+};
+
+export const buildHeadroomWidgetPayload = (host: PelsHost, nowMs: number): HeadroomWidgetPayload => {
+  // Before the first plan of this run there is no plan service to ask either.
+  if (readPlanStatusForUi(host, MAIN_HOME_ID).state === 'absent') {
+    return emptyPayload(HEADROOM_WIDGET_COPY.noDataSubtitle);
+  }
+  const plan = host.getLatestPlanSnapshotForUi();
+  const meta = plan?.meta;
+  if (meta?.operatingMode === 'price_only') return emptyPayload(HEADROOM_WIDGET_COPY.powerLimitsOffSubtitle);
+  // A home whose measurement was cleared (meter swap, corrupt restore) is never
+  // shown the previous figures as current, not even for the first 90 seconds.
+  const read = classifyMainPowerStatus(host);
+  if (meta === undefined || read.state !== 'live') return emptyPayload(HEADROOM_WIDGET_COPY.noDataSubtitle);
+  // Nothing derived from an unmeasured plan is honest to draw, not even dimmed
+  // (owner ruling 2026-09-02; the Overview hero draws nothing then either).
+  if (!meta.powerIsMeasured) return emptyPayload(HEADROOM_WIDGET_COPY.noReadingsSubtitle);
+  if (meta.softLimitKw === null) return emptyPayload(HEADROOM_WIDGET_COPY.powerLimitsOffSubtitle);
+
+  const input: PowerSituationInput = {
+    meta,
+    devices: plan?.devices ?? [],
+    phaseLoad: readMainPhaseLoad(host),
+    dryRun: host.getCapacityScalars().dryRun,
+  };
+  const priceChip = resolvePriceChip(read.status);
+  // An old reading keeps its figures, dimmed, and withdraws every claim about now.
+  if (isStale(read.status, nowMs)) {
+    return {
+      ...buildReadyPayload(input, meta.softLimitKw, null),
+      line: HEADROOM_WIDGET_COPY.notCurrentNote,
+      priceChip,
+      stale: true,
+    };
+  }
+  const situation = resolvePressingSituation(input, groupPlanDevices(input.devices, input.dryRun));
+  return { ...buildReadyPayload(input, meta.softLimitKw, situation), priceChip, stale: false };
 };

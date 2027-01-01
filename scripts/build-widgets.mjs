@@ -70,7 +70,7 @@ const buildWidget = async ({ name, sharedCss = [] }) => {
 };
 
 await buildWidget({ name: 'plan_budget', sharedCss: [FRAME_CSS, CHART_CSS] });
-await buildWidget({ name: 'headroom' });
+await buildWidget({ name: 'headroom', sharedCss: [CONTROLS_CSS] });
 await buildWidget({ name: 'smart_tasks', sharedCss: [FRAME_CSS, CONTROLS_CSS, DETAIL_CSS] });
 await buildWidget({ name: 'create_smart_task', sharedCss: [CONTROLS_CSS, CREATE_FLOW_CSS] });
 await buildWidget({ name: 'device', sharedCss: [CONTROLS_CSS, CREATE_FLOW_CSS, DETAIL_CSS] });

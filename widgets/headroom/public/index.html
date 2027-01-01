@@ -9,26 +9,18 @@
   </head>
   <body class="homey-widget-small">
     <main id="widget-root" class="widget-root" role="img" aria-label="Available power">
-        <div class="row row--top">
-          <div class="power">
-            <span class="power__pair">
-              <span class="power__current" data-current>—</span>
-              <span class="power__sep">/</span>
-              <span class="power__budget" data-budget>— kW</span>
-            </span>
-            <span class="power__captions" aria-hidden="true">
-              <span class="power__caption power__caption--current" data-caption-current></span>
-              <span class="power__caption power__caption--budget" data-caption-budget></span>
-            </span>
-          </div>
-          <span class="chip chip--unknown" data-price>—</span>
+        <div class="row">
+          <span class="reading"><span class="reading__figure" data-figure>—</span> <span data-unit></span></span>
+          <span data-limit></span>
         </div>
-        <div class="bar">
-          <div class="bar__fill" data-bar></div>
+        <div class="bar" data-bar>
+          <div class="bar__fill bar__fill--critical" data-critical></div>
+          <div class="bar__fill" data-fill></div>
+          <div class="bar__marker" data-marker hidden></div>
         </div>
-        <div class="row row--bottom">
-          <span class="state-label" data-state-label hidden></span>
-          <span class="meta" data-meta>—</span>
+        <div class="row row--answer">
+          <span class="answer" data-line></span>
+          <span class="chip" data-price hidden></span>
         </div>
     </main>
     <script src="./index.js"></script>

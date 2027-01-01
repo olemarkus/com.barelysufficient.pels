@@ -1,4 +1,5 @@
-import type { HeroGauge, HeroPeriod } from '../overviewHeroGauge.ts';
+import { formatGaugeAmount, type LimitGauge } from '../../../../shared-domain/src/powerSituation/gauge.ts';
+import type { HeroPeriod } from '../overviewHeroPeriod.ts';
 import { formatHeroHelp } from '../overviewHeroHelp.ts';
 import type { OverviewHeroInput } from '../overviewHeroInput.ts';
 import { resolveOverviewHero } from '../overviewHero.ts';
@@ -7,9 +8,9 @@ import { FactList } from './components/FactList.tsx';
 import { Meter, MeterFigure } from './components/Meter.tsx';
 import { StatusHero, StatusHeroDetails } from './components/StatusHero.tsx';
 
-const Gauge = ({ gauge, alarming }: { gauge: HeroGauge; alarming: boolean }) => (
+const Gauge = ({ gauge, alarming }: { gauge: LimitGauge; alarming: boolean }) => (
   <MeterFigure
-    figure={gauge.amount.toFixed(gauge.decimals)}
+    figure={formatGaugeAmount(gauge)}
     reading={gauge.unit}
     limit={gauge.limit?.text ?? null}
   >
