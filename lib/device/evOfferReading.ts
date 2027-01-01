@@ -18,8 +18,15 @@ export const EV_OFFER_SETTLE_MS = 60 * 1000;
 /** The share of a change in offer the draw has to move by: a car set to 60 % follows, meter noise does not. */
 const FOLLOWING_SHARE = 1 / 3;
 
-/** A car drawing under this share of its offer takes less than it is offered. */
-export const FULL_DRAW_SHARE = 0.85;
+/** A car drawing this share of its offer takes it. */
+const FULL_DRAW_SHARE = 0.85;
+
+/**
+ * A car drawing no more than this under its offer takes it too. Many cars stay
+ * about 1 A under any offer, which is a large share of a low one: 5 A of 6 A.
+ * A car that limits itself to 4.6 A still takes less than a 6 A offer.
+ */
+const FULL_DRAW_GAP_A = 1.3;
 
 /** A charger's offered current and the current its car draws on the highest phase. */
 export type EvOfferDraw = { offeredA: number; drawA: number };
@@ -30,8 +37,13 @@ export type OfferResponseCharger = { id: string } & Partial<EvObservedProbe>
         controlAdapter?: Pick<DeviceControlAdapterSnapshot, 'chargingInstallation'>;
     };
 
+/** The lowest draw that takes an offer in full: 1.3 A under an offer up to 8 A, 85 % of a higher one. */
+export const resolveFullDrawA = (offeredA: number): number => (
+    Math.min(offeredA * FULL_DRAW_SHARE, offeredA - FULL_DRAW_GAP_A)
+);
+
 /** Whether the car leaves a clear part of its offer untaken. */
-export const isDrawBelowOffer = (offer: EvOfferDraw): boolean => offer.drawA < offer.offeredA * FULL_DRAW_SHARE;
+export const isDrawBelowOffer = (offer: EvOfferDraw): boolean => offer.drawA < resolveFullDrawA(offer.offeredA);
 
 /** Whether the draw moved with the change from `previous` to `now`. */
 export const followsChange = (previous: EvOfferDraw, now: EvOfferDraw): boolean => {

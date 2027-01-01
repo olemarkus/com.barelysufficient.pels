@@ -310,8 +310,8 @@ describe('A car\'s own limit, learnt from its answer to the offer (SDK-boundary 
     expect(chargerLimit()).toBeUndefined();
   });
 
-  it('e: tries 8 A on spare power for a car that takes 80 % of the 6 A it starts on, sees it follow, and offers it the top', async () => {
-    const session = await startSession({ car: (offeredA) => offeredA * 0.8 });
+  it('e: tries 8 A on spare power for a car that takes 75 % of the 6 A it starts on, sees it follow, and offers it the top', async () => {
+    const session = await startSession({ car: (offeredA) => offeredA * 0.75 });
     await session.advanceUntil(() => session.easee.currents().length > 0, 15 * MINUTE_MS);
     expect(session.easee.currents()).toEqual([8]);
     expect(planCharger(session.app)?.stepUpSparePowerOnly).toBe(true);
@@ -319,6 +319,19 @@ describe('A car\'s own limit, learnt from its answer to the offer (SDK-boundary 
     // Held at the read that judges it, tried at once, and taken for the connection at the read after.
     expect(session.easee.writes).toEqual([{ atS: 300, currentA: 8 }, { atS: 600, currentA: 32 }]);
     expect(planCharger(session.app)?.stepUpSparePowerOnly).toBeUndefined();
+    expect(chargerLimit()).toBeUndefined();
+  });
+
+  it('e: steps a car that stays 1 A under any offer from 6 A to the top at once, and up again after a lowering to 6 A', async () => {
+    const session = await startSession({ car: (offeredA) => Math.max(0, offeredA - 1) });
+    await session.advance(10 * MINUTE_MS);
+    expect(session.easee.writes).toEqual([{ atS: 0, currentA: 32 }]);
+    mockHomeyInstance.settings.set(EV_CHARGER_CURRENT_LIMITS, { [CHARGER_ID]: { minA: 6, maxA: 6 } });
+    await session.advance(6 * MINUTE_MS);
+    expect(session.easee.currents()).toEqual([32, 6]);
+    mockHomeyInstance.settings.set(EV_CHARGER_CURRENT_LIMITS, { [CHARGER_ID]: { minA: 6, maxA: 32 } });
+    await session.advance(2 * MINUTE_MS);
+    expect(session.easee.currents()).toEqual([32, 6, 32]);
     expect(chargerLimit()).toBeUndefined();
   });
 

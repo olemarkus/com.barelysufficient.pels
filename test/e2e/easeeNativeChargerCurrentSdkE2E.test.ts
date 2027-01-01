@@ -410,7 +410,9 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
   it.each([
     // Tried at 7 A at once, the draw follows: the car takes a share of any offer, and gets what fits.
     ['takes three quarters of any offer', (offeredA: number) => offeredA * 0.75, [7, 12]],
-    ['takes a fixed amount under any offer', (offeredA: number) => offeredA - 1.2, [7, 12]],
+    ['stays 1.4 A under any offer', (offeredA: number) => offeredA - 1.4, [7, 12]],
+    // Within 1.3 A of its offer it takes the minimum in full, and gets what fits without a try.
+    ['stays 1.2 A under any offer', (offeredA: number) => offeredA - 1.2, [12]],
     // The draw stays at the try of 7 A: back to 6 A, tried again 15 minutes on.
     ['limits itself', (offeredA: number) => Math.min(offeredA, 4.6), [7, 6, 7, 6]],
   ] as const)('raises the offer from the minimum only while the draw follows: a car that %s', async (_name, drawA, offers) => {

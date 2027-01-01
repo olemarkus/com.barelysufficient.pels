@@ -264,22 +264,27 @@ schedule look the same from the charger.
 
 ### A car that draws less than its offer
 
-A charging car whose highest phase draws under 85 % of the reported step gets
+A charging car whose highest phase draws clearly less than the reported step gets
 `The car is drawing less current than the charger offers.`, when the card has no
 other reason to show. It names no cause: a car-side charging limit, a cold
 battery and a nearly full one look the same from the charger. It carries no
 figures, because Activity logs each new line and the draw moves all the time.
 
+Clearly less is under 85 % of the offer and more than 1.3 A under it, so the gap
+decides up to 8 A and the share above (`resolveFullDrawA`,
+`lib/device/evOfferReading.ts`). Many cars stay about 1 A under any offer: 5 A
+of 6 A takes the offer, 9.7 A of 13 A does not.
+
 `EvCarOfferLimits` (`lib/device/evCarOfferLimits.ts`) decides it from the
 charger's last device read, the same reading it judges the car on
 (`lib/device/evCarOfferJudgement.ts`). Once the draw has stopped climbing, a car
-under 85 % of its offer is offered the highest level of its range it takes in full, and
+clearly under its offer is offered the highest level of its range it takes in full, and
 is held at the lowest level of its range, with nothing saved, when it takes no
 level in full. A car
 whose draw follows that lowering takes a share of any offer and goes back to the
 top of its range; one whose draw stays has found its limit, which is saved in
 `ev_car_offer_limits` and holds the car's current range from above. While the
-latest reading shows the car under 85 % of its offer, the plan does not step it
+latest reading shows the car clearly under its offer, the plan does not step it
 up (`lib/planInput/chargerSessionProfile.ts`); the one way up is a trial of the
 level above its hold or its limit, on spare power only. The plan follows that
 range; the card copy is the same either way. A charger that

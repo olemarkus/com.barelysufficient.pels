@@ -131,6 +131,14 @@ describe('judgeCarOffer', () => {
     expect(run.kinds().has('limited')).toBe(false);
   });
 
+  it.each([6, 8, 32])('6: takes a car that stays 1 A under any offer from %i A, and never holds or limits it', (offerA) => {
+    const run = runConnection({
+      car: (offeredA) => offeredA - 1, offerA, previousOfferA: offerA, forMs: 30 * 60_000,
+    });
+    expect(run.kinds()).toEqual(new Set(['not_answered', 'taken']));
+    expect(run.changes()).toEqual([]);
+  });
+
   it('7: never limits a noisy car ramping from 6 to 32 A over 150 s, and takes it once it passes 27.2 A', () => {
     const ramp: Car = (offeredA, atMs) => Math.min(offeredA, 6 + (26 * Math.min(atMs, 150_000)) / 150_000);
     for (let noiseFrom = 0; noiseFrom < 10; noiseFrom += 1) {
@@ -172,8 +180,8 @@ describe('judgeCarOffer', () => {
     expect(run.changes()).toEqual([]);
   });
 
-  it('10: holds a car drawing 5 A, under the lowest level, at 6 A, and saves nothing', () => {
-    const run = runConnection({ car: () => 5, forMs: 30 * 60_000 });
+  it('10: holds a car drawing 4 A, under the lowest level, at 6 A, and saves nothing', () => {
+    const run = runConnection({ car: () => 4, forMs: 30 * 60_000 });
     expect(run.at(600)).toEqual({ kind: 'held_at_lowest', levelA: 6 });
     expect(run.kinds().has('limited')).toBe(false);
     expect(run.changes()).toEqual([]);
@@ -192,6 +200,13 @@ describe('judgeCarOffer', () => {
     expect(run.savedLimitA()).toBeUndefined();
   });
 
+  it('10: limits a car drawing 5 A at 12 A to 6 A, which it takes in full, and keeps it', () => {
+    const run = runConnection({ car: () => 5, offerA: 12, previousOfferA: 12, forMs: 30 * 60_000 });
+    expect(run.offers()).toEqual([12, 6]);
+    expect(run.changes()).toEqual(['130s:limit_confirmed']);
+    expect(run.savedLimitA()).toBe(6);
+  });
+
   it('10: tries 8 A at once for a car held at the 6 A it started on, then on the back-off', () => {
     const run = runConnection({
       car: (offeredA) => Math.min(offeredA, 4.6), offerA: 6, previousOfferA: 6, forMs: 2 * 3_600_000,
@@ -204,7 +219,7 @@ describe('judgeCarOffer', () => {
   });
 
   it('10: takes for the connection a car held at 6 A whose draw followed the try of 8 A', () => {
-    const run = runConnection({ car: share(0.8), offerA: 6, previousOfferA: 6, forMs: 30 * 60_000 });
+    const run = runConnection({ car: share(0.7), offerA: 6, previousOfferA: 6, forMs: 30 * 60_000 });
     expect(offerTimes(run)).toEqual(['0s:6', '70s:8', '140s:32']);
     expect(run.changes()).toEqual(['130s:follows_offer']);
     expect(run.at(1800)).toEqual({ kind: 'taken' });
@@ -224,7 +239,7 @@ describe('judgeCarOffer', () => {
   });
 
   it('10: takes for the connection a held car whose draw followed the lowering to 6 A', () => {
-    const run = runConnection({ car: share(0.4), offerA: 12, previousOfferA: 12, forMs: 20 * 60_000 });
+    const run = runConnection({ car: share(0.35), offerA: 12, previousOfferA: 12, forMs: 20 * 60_000 });
     expect(run.at(60)).toEqual({ kind: 'held_at_lowest', levelA: 6 });
     expect(run.changes()).toEqual(['130s:follows_offer']);
     expect(run.offers()).toEqual([12, 6, 32]);
