@@ -2,44 +2,11 @@ import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
 import {
   resolveStateOfChargeSnapshot,
   updateStateOfChargeFromCarObservation,
-  updateStateOfChargeObservationFreshness,
 } from '../../lib/device/transport/stateOfCharge';
 import { clearCarStateOfCharge } from '../../lib/device/transport/carStateOfChargeWrite';
 import { stateOfChargeLevelsDiffer } from '../../lib/device/transport/stateOfChargeLevel';
 
 describe('resolveStateOfChargeSnapshot', () => {
-  it('prefers native SoC capabilities over flow-backed battery reports', () => {
-    const snapshot = resolveStateOfChargeSnapshot(
-      'evcharger',
-      {
-        evcharger_charging_state: {
-          value: 'plugged_in_charging',
-          lastUpdated: '2026-03-20T06:00:00.000Z',
-        },
-        measure_soc_level: {
-          value: 55,
-          lastUpdated: '2026-03-20T06:00:01.000Z',
-        },
-      },
-      {
-        measure_battery: {
-          value: 42,
-          reportedAt: Date.parse('2026-03-20T05:58:00.000Z'),
-          source: 'flow',
-        },
-      },
-      undefined,
-      [],
-    );
-
-    const socAt = Date.parse('2026-03-20T06:00:01.000Z');
-    expect(snapshot).toEqual(expect.objectContaining({
-      report: { percent: 55, observedAtMs: socAt },
-      capabilityId: 'measure_soc_level',
-      level: { kind: 'known', percent: 55, observedAtMs: socAt, carId: null },
-    }));
-  });
-
   const SOC_AT = Date.parse('2026-03-20T06:00:00.000Z');
 
   const resolve = (params: {
@@ -59,7 +26,6 @@ describe('resolveStateOfChargeSnapshot', () => {
         : { evcharger_charging: { value: params.charging } }),
       measure_battery: { value: 34, lastUpdated: SOC_AT },
     },
-    {},
     // Only the retained session matters here: with no car ticked, the level is
     // the one reported on the charger device.
     params.retainedSession === undefined
@@ -224,11 +190,11 @@ describe('car-sourced state of charge', () => {
     // The opt-in makes the car the only source: a native reading and a
     // flow-reported one are both ignored, so the level cannot flip between two
     // sources mid-session.
-    expect(resolveStateOfChargeSnapshot('evcharger', chargerCaps, {}, undefined, ['car-1'])).toBeUndefined();
+    expect(resolveStateOfChargeSnapshot('evcharger', chargerCaps, undefined, ['car-1'])).toBeUndefined();
   });
 
   it('still reads the charger when no car is ticked', () => {
-    expect(resolveStateOfChargeSnapshot('evcharger', chargerCaps, {}, undefined, []))
+    expect(resolveStateOfChargeSnapshot('evcharger', chargerCaps, undefined, []))
       .toMatchObject({ report: { percent: 55 } });
   });
 
@@ -236,7 +202,6 @@ describe('car-sourced state of charge', () => {
     const resolved = resolveStateOfChargeSnapshot(
       'evcharger',
       chargerCaps,
-      {},
       stateOfChargeFixture({ percent: 63, observedAtMs: 1_500, carId: 'car-1' }),
       ['car-1'],
     );
@@ -277,7 +242,6 @@ describe('car-sourced state of charge', () => {
     expect(resolveStateOfChargeSnapshot(
       'evcharger',
       chargerCaps,
-      {},
       stateOfChargeFixture({ percent: 71, observedAtMs: 1_500 }),
       ['car-1'],
     )).toBeUndefined();
@@ -316,37 +280,6 @@ describe('car-sourced state of charge', () => {
     } as unknown as Parameters<typeof clearCarStateOfCharge>[0]['snapshot'];
     expect(clearCarStateOfCharge({ snapshot })).toBe(false);
     expect(snapshot.stateOfCharge).toMatchObject({ report: { percent: 71 } });
-  });
-});
-
-describe('updateStateOfChargeObservationFreshness', () => {
-  const refreshLevel = (
-    stateOfCharge: ReturnType<typeof stateOfChargeFixture>,
-    reportedAt: number,
-  ): string | undefined => {
-    const snapshot = { stateOfCharge } as unknown as
-      Parameters<typeof updateStateOfChargeObservationFreshness>[0];
-    updateStateOfChargeObservationFreshness(snapshot, reportedAt);
-    return snapshot.stateOfCharge?.level.kind;
-  };
-
-  // The level is re-resolved with the reading's own source. `reportedAt`
-  // deliberately lands BEFORE `sessionStartedAtMs`: that is the only window where
-  // the car and charger rules disagree. A later report pushes the stamp past the
-  // anchor and both answer "restored".
-  it('restores a car-sourced level by the car rules, not the charger rules', () => {
-    const session = { percent: 63, observedAtMs: 1_000, sessionStartedAtMs: 4_000 } as const;
-    const carReading = () => stateOfChargeFixture({
-      ...session, carId: 'car-1', unavailable: 'not_reported',
-    });
-    const chargerReading = () => stateOfChargeFixture({ ...session, unavailable: 'not_reported' });
-
-    // A car's reading survives the replug, so a report inside the window restores
-    // it; the charger's own pre-session reading identifies no particular car and
-    // stays retired until a report post-dates the anchor.
-    expect(refreshLevel(carReading(), 3_000)).toBe('known');
-    expect(refreshLevel(chargerReading(), 3_000)).not.toBe('known');
-    expect(refreshLevel(chargerReading(), 5_000)).toBe('known');
   });
 });
 

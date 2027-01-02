@@ -7,7 +7,7 @@ import { getLogger } from '../logging/logger';
 import type { SettingsPort } from '../ports/homeyRuntime';
 import { normalizeError } from '../utils/errorUtils';
 import { findMeterPowerLog, learnFromMeterHistory } from './devicePowerHistory';
-import type { FlowBackedDeviceState } from './flowBackedDeviceState';
+import type { DevicePowerFigures } from './devicePowerFigures';
 
 export type PowerHistorySettings = Pick<SettingsPort, 'get' | 'set'> & {
   on(event: 'set' | 'unset', listener: (key: string) => void): unknown;
@@ -25,7 +25,7 @@ export class DevicePowerHistoryImporter {
 
   constructor(
     private readonly settings: PowerHistorySettings,
-    private readonly devices: Pick<FlowBackedDeviceState, 'readPowerHistorySource' | 'saveLearnedPowerFromHistory'>,
+    private readonly devices: Pick<DevicePowerFigures, 'readPowerHistorySource' | 'saveLearnedPowerFromHistory'>,
     private readonly getInsights: (path: string) => Promise<unknown>,
     private readonly refreshDeviceSnapshot: () => Promise<void>,
   ) {}

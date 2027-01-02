@@ -43,7 +43,6 @@ const DESCRIPTOR_KEY_RECORD: Record<keyof DeviceDescriptorRead, true> = {
     automaticPowerControl: true,
     nativeWriteCapabilities: true,
     flowConflict: true,
-    flowBacked: true,
     capabilities: true,
     canSetControl: true,
     powerCapable: true,

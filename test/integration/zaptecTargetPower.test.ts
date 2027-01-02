@@ -298,7 +298,7 @@ describe('Zaptec native target power', () => {
       expect(parsed?.capabilities).not.toContain('target_power');
       const put = vi.fn().mockResolvedValue(undefined);
       setRestClient({ get: vi.fn(), put });
-      await transport.requestBinaryControl(ZAPTEC_ID, true, vi.fn());
+      await transport.requestBinaryControl(ZAPTEC_ID, true);
       expect(put.mock.calls).toEqual([
         [`manager/devices/device/${ZAPTEC_ID}/capability/evcharger_charging`, pelsCapabilityWrite(true)],
       ]);
@@ -327,9 +327,9 @@ describe('Zaptec native target power', () => {
       const put = vi.fn().mockResolvedValue(undefined);
       setRestClient({ get: vi.fn(), put });
 
-      await transport.requestBinaryControl(ZAPTEC_ID, false, vi.fn());
+      await transport.requestBinaryControl(ZAPTEC_ID, false);
       expect(transport.canTurnOnDevice(ZAPTEC_ID)).toBe(true);
-      await transport.requestBinaryControl(ZAPTEC_ID, true, vi.fn());
+      await transport.requestBinaryControl(ZAPTEC_ID, true);
       expect(put.mock.calls).toEqual([
         [`manager/devices/device/${ZAPTEC_ID}/capability/evcharger_charging`, pelsCapabilityWrite(false)],
         [`manager/devices/device/${ZAPTEC_ID}/capability/evcharger_charging`, pelsCapabilityWrite(true)],
@@ -755,7 +755,7 @@ describe('Zaptec native target power', () => {
     );
     await emitCapability(device.id, 'evcharger_charging', false);
     await emitCapability(device.id, 'evcharger_charging_state', 'plugged_in_paused');
-    await transport.requestBinaryControl(device.id, true, vi.fn().mockRejectedValue(new Error('Unexpected Flow write')));
+    await transport.requestBinaryControl(device.id, true);
     expect(put).toHaveBeenLastCalledWith(
       `manager/devices/device/${device.id}/capability/evcharger_charging`, pelsCapabilityWrite(true),
     );
@@ -781,7 +781,7 @@ describe('Zaptec native target power', () => {
       reportedStepId: '2760w', measuredPowerKw: 2.39, binaryControl: { on: true },
     });
     setRestClient({ get: vi.fn(), put });
-    await transport.requestBinaryControl(device.id, false, vi.fn().mockRejectedValue(new Error('Unexpected Flow write')));
+    await transport.requestBinaryControl(device.id, false);
     expect(put).toHaveBeenLastCalledWith(
       `manager/devices/device/${device.id}/capability/evcharger_charging`, pelsCapabilityWrite(false),
     );

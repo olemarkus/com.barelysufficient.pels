@@ -7,7 +7,6 @@ const hasNativeRelayControl = (snapshot: TransportDeviceSnapshot): boolean => (
   snapshot.binaryControllable && snapshot.binaryCapabilityId === 'onoff'
   && !snapshot.isEvCharger && !snapshot.isBatteryOrSolar
   && !snapshot.steppedLoadProfile && !snapshot.pendingSteppedLoad
-  && !snapshot.flowBackedCapabilityIds?.includes('onoff')
   && (snapshot.binaryWriteCapabilityId ?? 'onoff') === 'onoff'
 );
 

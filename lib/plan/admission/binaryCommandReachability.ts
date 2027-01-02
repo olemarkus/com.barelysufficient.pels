@@ -386,8 +386,8 @@ export function createBinaryCommandReachability(
       //
       // Nor does the confirmation deadline cover it. The timer `onDispatchAccepted`
       // arms for `startedAtMs + confirmationWindowMs` usually fires at
-      // this instant, but is not guaranteed to be there: a Flow-backed binary write
-      // awaits an SDK trigger with no timeout, so its entry can reach expiry still
+      // this instant, but is not guaranteed to be there: a binary write
+      // awaits its SDK call, so its entry can reach expiry still
       // `dispatching` and never accepted; `project` below calls `clear` —
       // cancelling that timer — for any device that flaps unavailable and back
       // inside the window; and the `scheduleRebuild` above REPLACES it, because

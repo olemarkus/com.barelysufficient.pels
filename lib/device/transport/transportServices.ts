@@ -30,10 +30,7 @@ import { handleRealtimeDeviceUpdateEvent, handleRealtimeViewUpdate } from './dev
 import { handleRealtimeCapabilityUpdateWithProbe } from './realtimeCapabilityHandling';
 import { getIsAvailable } from './managerHelpers';
 import { getDeviceAdapter } from '../deviceAdapterRegistry';
-import {
-  projectFlowInventoryDevice, type FlowReportedCapabilityId, type FlowReportedCapabilityEntry,
-} from './flowReportedCapabilities';
-import { reprojectFlowReport } from './flowReportObservation';
+import { applyFlowBatteryReport } from './flowBatteryObservation';
 import { updateFlowCarChargeLimit } from './stateOfCharge';
 
 /** Why a charger's wait for a car ended, with the car that ended it. */
@@ -69,29 +66,8 @@ export class RealtimeIngestService {
     }
   }
 
-  /** Validate one reporting Flow target from the accepted raw inventory or a scoped read. */
-  async readFlowInventoryDevice(
-    deviceId: string, read: () => Promise<{ devices: HomeyDeviceLike[] }>,
-  ) {
-    const store = this.reader.snapshotStore;
-    const accepted = store.getLastAcceptedRawDevice(deviceId);
-    if (accepted) return projectFlowInventoryDevice(accepted);
-    const startedAt = Date.now();
-    const result = await read();
-    const concurrent = store.getLastAcceptedRawDevice(deviceId);
-    if (concurrent) return projectFlowInventoryDevice(concurrent);
-    const device = this.reader.resolveAcceptedReads(result.devices, startedAt)
-      .find((entry) => entry.id === deviceId);
-    if (!device) return undefined;
-    store.rememberNewRawDevice(device);
-    handleRealtimeViewUpdate(this, device);
-    return projectFlowInventoryDevice(device);
-  }
-
-  reprojectFlowReport(
-    deviceId: string, capabilityId: FlowReportedCapabilityId, report: FlowReportedCapabilityEntry,
-  ): void {
-    reprojectFlowReport(this, deviceId, capabilityId, report);
+  applyFlowBatteryReport(chargerId: string, reportedAt: number): void {
+    applyFlowBatteryReport(this, chargerId, reportedAt);
   }
 
   reportCarChargeLimit(chargerId: string, percent: number): void {

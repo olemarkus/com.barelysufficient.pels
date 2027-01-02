@@ -36,9 +36,8 @@ import { resolveMeasuredPowerKw } from '../managerMeasuredPower';
 import { resolveChargerPhaseCurrentsA, resolveChargerSessionDrawPhases } from '../chargerPhaseCurrents';
 import {
     resolveCandidateCapabilities,
-    resolveFlowCapabilityOverlay,
+    resolveCapabilityOverlay,
 } from '../managerNativeEv';
-import { shouldSkipFlowBackedCandidate } from '../managerFlowSupport';
 import {
     resolveBinaryControlObservation,
     type DeviceSnapshotControl,
@@ -76,7 +75,7 @@ type ParsedDeviceSettings = Pick<
 >;
 
 type DeviceCapabilityProfile = {
-    overlay: ReturnType<typeof resolveFlowCapabilityOverlay>;
+    overlay: ReturnType<typeof resolveCapabilityOverlay>;
     capsStatus: NonNullable<ReturnType<typeof resolveDeviceCapabilities>>;
 };
 
@@ -88,7 +87,7 @@ function resolveDeviceCapabilityProfile(
     const { logger, getCapabilityObj } = deps;
     const rawCapabilities = getCapabilities(effectiveDevice);
     const rawCapabilityObj = getCapabilityObj(effectiveDevice);
-    const overlay = resolveFlowCapabilityOverlay(identity, rawCapabilities, rawCapabilityObj, deps, logger);
+    const overlay = resolveCapabilityOverlay(identity, rawCapabilities, rawCapabilityObj, deps, logger);
     const capsStatus = resolveCandidateCapabilities(identity, overlay,
         resolveSelectedBinaryCapability(effectiveDevice, overlay));
     if (!capsStatus) return null;
@@ -178,17 +177,33 @@ function resolveRetainedMeasuredPower(
     };
 }
 
-/** The device's control facts, or nothing for a device whose Flow support is incomplete. */
+/**
+ * A charger, or any other load without a target temperature, needs a power
+ * reading to be admitted. A switched load can do without one: its own on/off
+ * says whether it runs.
+ */
+function lacksRequiredPower(
+    deviceClassKey: ParsedDeviceIdentity['deviceClassKey'],
+    overlay: DeviceCapabilityProfile['overlay'],
+    powerCapable: boolean,
+    hasOnOffControl: boolean,
+): boolean {
+    if (powerCapable || isBatteryOrSolarClassKey(deviceClassKey)) return false;
+    if (deviceClassKey === 'evcharger') return true;
+    return !hasOnOffControl && !overlay.capabilities.includes('target_temperature');
+}
+
+/** The device's control facts, or nothing for a load whose required power reading is missing. */
 function resolveDeviceSnapshotControl(
-    device: HomeyDeviceLike,
+    { effectiveDevice: device, deviceClassKey }: ParsedDeviceIdentity,
     overlay: DeviceCapabilityProfile['overlay'],
     controlState: ParsedControlStateResult,
     binaryCapabilityId: TransportDeviceSnapshot['binaryCapabilityId'],
     powerCapable: boolean,
 ): DeviceSnapshotControl | null {
     const { binaryControl, canSetControl, observedCurrentOn, evCharging, evChargingState } = controlState;
-    const nativeOnOffControl = binaryCapabilityId === 'onoff' && binaryControl !== undefined;
-    if (shouldSkipFlowBackedCandidate(overlay, powerCapable, nativeOnOffControl)) return null;
+    const hasOnOffControl = binaryCapabilityId === 'onoff' && binaryControl !== undefined;
+    if (lacksRequiredPower(deviceClassKey, overlay, powerCapable, hasOnOffControl)) return null;
     return {
         binaryCapabilityId, evCharging, evChargingState, binaryControl, canSetControl,
         hasObservedBinaryControl: observedCurrentOn !== undefined, available: getIsAvailable(device), powerCapable,
@@ -293,7 +308,7 @@ export function assembleDeviceSnapshot(
         effectiveDevice.genericSetupEnabled && temperature !== undefined,
     )) return null;
     const control = resolveDeviceSnapshotControl(
-        effectiveDevice, overlay, controlState, binaryCapabilityId,
+        identity, overlay, controlState, binaryCapabilityId,
         deps.isPowerCapable(effectiveDevice, capsStatus, resolvedMeasuredPower, retainedReading),
     );
     if (!control) return null;
@@ -306,7 +321,7 @@ export function assembleDeviceSnapshot(
     const eligibleCarIds = deps.settings.getEvCarAssociationCarIds(deviceId);
     const sessionRead = withRetainedEvSessionState(overlay.capabilityObj, previousSnapshot);
     const stateOfCharge = resolveStateOfChargeSnapshot(
-        deviceClassKey, sessionRead, overlay.reportedCapabilities, previousSnapshot?.stateOfCharge, eligibleCarIds,
+        deviceClassKey, sessionRead, previousSnapshot?.stateOfCharge, eligibleCarIds,
     );
     const binaryControlObservation = resolveBinaryControlObservation(overlay, control.binaryCapabilityId);
     const parsed: TransportDeviceSnapshot = {
@@ -362,10 +377,6 @@ export function assembleDeviceSnapshot(
         reportedStepObservedAtMs: overlay.reportedStepObservedAtMs,
         ...(overlay.acknowledgedStep ? { acknowledgedStep: overlay.acknowledgedStep } : {}),
         suggestedSteppedLoadProfile: overlay.suggestedSteppedLoadProfile,
-        ...(overlay.flowBackedCapabilityIds.length > 0 ? {
-            flowBacked: true,
-            flowBackedCapabilityIds: overlay.flowBackedCapabilityIds,
-        } : {}),
         canSetControl: control.canSetControl,
         available: control.available,
         lastFreshDataMs,

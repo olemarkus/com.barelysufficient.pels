@@ -50,8 +50,6 @@ export class AppSnapshotHelpers implements AppSnapshotControl {
     getNow: () => Date;
     logPeriodicStatus: (options?: { includeDeviceHealth?: boolean }) => void;
     persistFilledModeTargets: () => void;
-    getFlowReportedDeviceIds: () => string[];
-    emitFlowBackedRefreshRequests: (deviceIds: string[]) => Promise<void>;
     emitSettingsUiDevicesUpdated: () => void;
     recordPowerSample: (sample: HomePowerSample) => Promise<PowerSampleAdmission>;
     /** Main's part of the refresh's meter read for a selection (`resolveMainMeterRead`, `lib/home`). */
@@ -147,9 +145,6 @@ export class AppSnapshotHelpers implements AppSnapshotControl {
     deviceManager: DeviceTransportPort,
     options: SnapshotRefreshOptions,
   ): Promise<void> {
-    if (options.emitFlowBackedRefresh !== false) {
-      await this.deps.emitFlowBackedRefreshRequests(this.deps.getFlowReportedDeviceIds());
-    }
     getDebugEmitter('snapshot', 'devices')({
       event: 'target_snapshot_refresh_started',
     });

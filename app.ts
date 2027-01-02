@@ -72,7 +72,7 @@ import { createHomeyEnergyPollSource, MeterMonthlyPeaks, resolveMainMeterRead }
   from './setup/appInit/createHomeyEnergyPollSource';
 import type { SubHomeMeters } from './lib/home/homeMeters';
 import { AppSnapshotHelpers, createTargetPowerReachabilityAppWiring } from './setup/appSnapshotHelpers';
-import { createFlowBackedDeviceState } from './setup/flowBackedCardAccess';
+import { DevicePowerFigures } from './lib/device/devicePowerFigures';
 import { createAppSmartTaskApi } from './setup/appSmartTaskApi';
 import { AppSmartTaskPayloads } from './setup/appSmartTaskPayloads';
 import { createHomeRebuildRuntime } from './lib/plan/rebuildScheduler/homeRebuildRuntime';
@@ -94,7 +94,6 @@ import type { UserdataDatabase } from './lib/store/userdataDatabase';
 import { TimerRegistry } from './lib/utils/timerRegistry';
 import { ShutdownLatch } from './lib/utils/shutdownLatch';
 import type { AppRuntimeHandles } from './setup/appRuntimeHandles';
-import type { FlowReportedCapabilitiesByDevice } from './lib/device/transport/flowReportedCapabilities';
 import type { EnergyTaskDeliveryTracker } from './lib/objectives/deferredObjectives/energyDelivery';
 import type { SettingsUiAppliance } from './packages/contracts/src/settingsUi/appliances';
 
@@ -183,7 +182,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   public getModePrioritiesForUi = (deviceIds: readonly string[]) => (
     this.homeModeCatalog.getPrioritiesForDevices(deviceIds)
   );
-  protected flowReportedCapabilities: FlowReportedCapabilitiesByDevice = {};
   public dailyBudgetService!: DailyBudgetService;
   public deferredObjectivePlanHistoryRecorder?: DeferredObjectivePlanHistoryRecorder;
 
@@ -472,8 +470,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     getNow: () => this.getNow(),
     logPeriodicStatus: (options) => this.logPeriodicStatus(options),
     persistFilledModeTargets: () => this.modeDeviceTargetFill.persist(),
-    getFlowReportedDeviceIds: () => this.flowBacked.getFlowReportedDeviceIds(),
-    emitFlowBackedRefreshRequests: async (deviceIds) => this.flowBacked.emitFlowBackedRefreshRequests(deviceIds),
     emitSettingsUiDevicesUpdated: () => this.emitSettingsUiDevicesUpdated(),
     recordPowerSample: (sample) => this.powerSamplePipeline.recordPowerSample(sample.powerW, undefined, sample),
     resolveMainMeterSelection: () => this.settingsRepository.loadMainMeterSelection(),
@@ -514,18 +510,16 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     this, this.targetPowerReachabilityWiring.onTargetPowerReachabilityApplied,
     (dueAtMs) => this.snapshotHelpers.scheduleTargetPowerProbeSettlement(dueAtMs),
   );
-  public readonly flowBacked = createFlowBackedDeviceState(this.homey, this.deviceControlSettings, {
+  public readonly powerFigures = new DevicePowerFigures({
+    deviceControl: this.deviceControlSettings,
     persistence: this.settingsRepository,
     getStructuredLogger: (component) => this.getStructuredLogger(component),
-    getFlowReportedCapabilities: () => this.flowReportedCapabilities,
-    setFlowReportedCapabilities: (state) => { this.flowReportedCapabilities = state; },
     getDeviceManager: () => this.deviceManager,
-    getDeviceConfiguration: () => this.deviceConfiguration.getAll(),
     getSteppedLoadProfile: (deviceId) => this.deviceControlHelpers.getSteppedLoadProfile(deviceId),
     getExpectedPowerKwOverrides: () => this.expectedPowerKwOverrides,
     getLearnedPowerPeaks: () => this.lastKnownPowerKw,
     refreshSnapshotAfterLearnedPeak: () => (
-      this.refreshTargetDevicesSnapshot({ fast: true, emitFlowBackedRefresh: false })),
+      this.refreshTargetDevicesSnapshot({ fast: true })),
     getLearnedPowerPeakStore: () => this.getLearnedPowerPeakStore(),
     getUserdataDatabase: () => this.getUserdataDatabase(),
     timers: this.timers,

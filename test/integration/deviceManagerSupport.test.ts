@@ -406,7 +406,7 @@ describe('device manager support helpers', () => {
     const deviceManager = createTestDeviceTransport(
       mockHomeyInstance as unknown as Homey.App,
       createLogger() as unknown as Logger,
-      { flowBacked: { persistLearnedPeaks: onLearnedPeakChanged } },
+      { powerFigures: { persistLearnedPeaks: onLearnedPeakChanged } },
       { lastKnownPowerKw },
     );
 

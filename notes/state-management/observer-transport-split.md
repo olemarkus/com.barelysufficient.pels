@@ -29,7 +29,7 @@ original target; see the "Shipped vs original target" callout under
 1. **Observation**: snapshot store, freshness, realtime merge, parsing pipeline,
    pending-command tracking, settle reconciliation, `getHomePowerW()`.
 2. **Actuation transport**: `setCapability()`, `requestSteppedLoadStep()`,
-   native EV wiring, native stepped-load wiring, flow-backed control.
+   native EV wiring, native stepped-load wiring.
 
 Plan and executor both import `DeviceManager` directly, executor for both reads
 and writes. This is a long-standing inversion: plan layer code at
@@ -133,7 +133,7 @@ Pure Homey SDK seam plus all per-control-model wiring:
   native vs flow — already a transport-level abstraction)
 - The native-vs-flow branching in `managerControl.ts`
 - **The parse/overlay pipeline**: `managerParseDevice.ts` (497 LOC),
-  `managerParseSnapshot.ts`, `flowReportedCapabilities.ts` (460 LOC),
+  `managerParseSnapshot.ts`,
   `managerFetch.ts`, the read half of `managerHomeyApi.ts`. Transport produces
   already-merged, already-admitted snapshots — observer never re-parses raw
   events.
@@ -238,7 +238,7 @@ an on/off write that reached the switch capability itself and reads back as
 written teaches the window, because only then is the confirmation Homey's echo
 of the write, which arrives with the answer. A switch the integration turns
 into another write (a charger paused by 0 A), a switch read back from another
-capability, a Flow-backed switch, a device not learned yet and every device
+capability, a device not learned yet and every device
 while the live feed is down keep the fixed window
 (`CONTROL_COMMAND_CONFIRMATION_MS`, 90 s, `lib/ports/controlCommandConfirmation.ts`),
 and so does every setpoint and step command, whose confirmation can be a device
@@ -371,7 +371,7 @@ PR #1b after the read-side narrowing is proven; total train is 6 PRs.
    `managerFetch.ts`, the full `managerHomeyApi.ts`, plus the parse-adjacent
    helpers `managerParse.ts`, `managerParseIdentity.ts`,
    `managerParsedControlState.ts`, `managerRealtimeSupport.ts`,
-   `flowReportedCapabilities.ts`, `managerManagedFilter.ts`,
+   `managerManagedFilter.ts`,
    `managerHelpers.ts`) into `lib/device/transport/`. `manager.ts` stays put
    (becomes a facade in PR #3). (PR #2 — shipped)
 5. **Extract write side as `DeviceTransport`.** DeviceManager goes away.
@@ -487,8 +487,8 @@ These are not strictly part of the split but block it in subtle ways:
   All current consumers are transport-side or in the renamed
   `deviceTransport.ts` / `managerRuntime.ts`, so the move converts the
   previous back-edge into a clean intra-transport import. Extracting the
-  structural `DeviceCapabilityMap` and `FlowReportedCapabilities*` type
-  deps to a neutral location is deferred to a follow-up cleanup (no PR #
+  structural `DeviceCapabilityMap` type
+  dep to a neutral location is deferred to a follow-up cleanup (no PR #
   assigned).
 - `lib/device/devicePowerCalibrationStore.ts` straddles the boundary. Decision:
   it stays in `lib/device/` (calibration enrichment happens at parse time, before

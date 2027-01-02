@@ -112,7 +112,7 @@ Surveying the eight device integration suites against this rule:
 | Suite | Outcome |
 |---|---|
 | `onoff`, `heatpump`, `airtreatment` | **Reshaped** — capacity shedding writes an observable capability (`onoff:false` / lowered `target_temperature`). Effect cases → `test/e2e/*ShedControl.e2e.test.ts`. |
-| `airconditioning`, `flowBacked`, `unsupported` | **Stay integration** — classification/estimation only; no scenario takes a commandable action. |
+| `airconditioning`, `unsupported` | **Stay integration** — classification/estimation only; no scenario takes a commandable action. |
 | `vthermo` | **Stays integration** — its one effect case is price-only mode-setpoint application, not capacity shedding. |
 | `ev` | **Stays integration** — the charger command log is already device-observable, but the suite's purpose is shed→cooldown→restore *hysteresis*, which it tests by manipulating `planEngine.state.restoreBackoff.lastRecoveryMs` / `planEngine.state.sheddingActive` and asserting `plannedState`. That is intrinsically white-box (the `plan.test.ts` category). |
 

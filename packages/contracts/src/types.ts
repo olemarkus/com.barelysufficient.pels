@@ -551,7 +551,6 @@ export type DeviceDescriptor = {
     // `flowName` is present only when a single named Flow is responsible, so
     // the banner can name it; absent otherwise (generic copy).
     flowConflict?: { conflictingCapabilities: readonly string[]; flowName?: string };
-    flowBacked?: boolean;
     capabilities: string[];
     canSetControl?: boolean;
     powerCapable: boolean;

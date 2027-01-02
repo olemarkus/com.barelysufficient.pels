@@ -12,7 +12,7 @@ import type { MeasuredPowerSource, MeteredPowerReading } from '../transportDevic
 import type { HomeyDeviceLike, Logger } from '../../utils/types';
 import type {
     DeviceParseSettings,
-    FlowBackedRead,
+    FlowBatteryRead,
     NativeWiringRead,
     ResolvedTransportPowerState,
 } from './transportTypes';
@@ -40,7 +40,7 @@ export type DeviceTransportParseDeps = {
     nativeWiring: NativeWiringRead;
     chargingCurrent: ChargingCurrentParseRead;
     chargingPhases: Pick<ChargingPhaseTransport, 'profile'>;
-    flowBacked: FlowBackedRead;
+    flowBattery: FlowBatteryRead;
     management: DeviceManagement;
     powerState: ResolvedTransportPowerState;
     measuredPowerResolver: DeviceMeasuredPowerResolver;
@@ -58,12 +58,12 @@ export type DeviceTransportParseDeps = {
 
 /**
  * The owners a parse asks about a device: its configuration, native wiring,
- * Flow reports, and whether it is managed and under Power-limit control. The transport holds
+ * Flow battery reports, and whether it is managed and under Power-limit control. The transport holds
  * them for the reader that builds each parse's dependencies.
  */
 export type DeviceParseSources = Pick<
     DeviceTransportParseDeps,
-    'settings' | 'nativeWiring' | 'flowBacked' | 'management' | 'chargingCurrent' | 'chargingPhases'
+    'settings' | 'nativeWiring' | 'flowBattery' | 'management' | 'chargingCurrent' | 'chargingPhases'
 >;
 
 export type ParseDevicePurpose = 'runtime' | 'ui_picker';

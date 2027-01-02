@@ -100,7 +100,7 @@ export function registerSettingsHandler(
     },
     reloadWeatherAdvisor: () => ctx.reloadWeatherCollector(),
     releaseDeOptedExternalOffHolds: () => { externalOffHold.releaseDeOptedHolds(); },
-    reloadExpectedPowerOverrides: () => ctx.flowBacked.reloadExpectedPowerOverrides(),
+    reloadExpectedPowerOverrides: () => ctx.powerFigures.reloadExpectedPowerOverrides(),
     applyBatteryControlSettings: () => batteryControl.applyControlSettings(),
   });
   const detachSettings = attachSettingsHandler(
@@ -110,8 +110,8 @@ export function registerSettingsHandler(
     () => ctx.notifyOperatingModeChanged(getHomeOperatingMode()),
   );
   const detachPowerHistory = attachDevicePowerHistory(
-    ctx.homey.settings, ctx.flowBacked,
-    () => ctx.refreshTargetDevicesSnapshot({ fast: true, emitFlowBackedRefresh: false }),
+    ctx.homey.settings, ctx.powerFigures,
+    () => ctx.refreshTargetDevicesSnapshot({ fast: true }),
   );
   return () => {
     detachPowerHistory();

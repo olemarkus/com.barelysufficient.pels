@@ -1,5 +1,5 @@
 import type { LiveDevicePowerWatts } from './managerEnergy';
-import type { resolveFlowCapabilityOverlay } from './managerNativeEv';
+import type { resolveCapabilityOverlay } from './managerNativeEv';
 import { updateLastKnownPower } from './managerRuntime';
 import { readDeviceMeasuredPowerObservation, type MeterEnergyReading } from './measuredPowerReader';
 import type { DeviceMeasuredPowerResolution } from './measuredPowerResolver';
@@ -8,7 +8,7 @@ import type { DeviceTransportParseDeps } from './transport/managerParseTypes';
 
 export function resolveMeasuredPowerKw(
   identity: ParsedDeviceIdentity,
-  overlay: ReturnType<typeof resolveFlowCapabilityOverlay>,
+  overlay: ReturnType<typeof resolveCapabilityOverlay>,
   { measuredPowerResolver, powerState }: DeviceTransportParseDeps,
   sourceDeviceId: string,
   livePowerWByDeviceId: LiveDevicePowerWatts,

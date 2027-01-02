@@ -230,7 +230,7 @@ describe('the lanes that MAY drive the planner still do', () => {
 
     // Pins that the dispatch-acceptance timer is untouched by the lane split.
     // Deliberately NOT an argument that this timer covers the escalation — it is
-    // not guaranteed to be armed at all (an unbounded Flow-backed write can expire
+    // not guaranteed to be armed at all (a write still awaiting its SDK call can expire
     // still `dispatching`), and `binaryCommandReachability`'s own comment refuses
     // to rest on it. What makes the sweep lane safe is the sweep-before-device-read
     // ordering, pinned separately below.

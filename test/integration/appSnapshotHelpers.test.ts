@@ -59,8 +59,6 @@ describe('appSnapshotHelpers', () => {
       getNow: () => new Date('2026-03-21T10:00:00Z'),
       logPeriodicStatus: vi.fn(),
       persistFilledModeTargets: vi.fn(),
-      getFlowReportedDeviceIds: vi.fn(() => []),
-      emitFlowBackedRefreshRequests: vi.fn().mockResolvedValue(undefined),
       emitSettingsUiDevicesUpdated: vi.fn(),
       recordPowerSample: vi.fn().mockResolvedValue(undefined),
       resolveMainMeterSelection: mainMeterSelection,
@@ -100,8 +98,6 @@ describe('appSnapshotHelpers', () => {
       getNow: () => new Date('2026-03-21T10:00:00Z'),
       logPeriodicStatus: vi.fn(),
       persistFilledModeTargets: vi.fn(),
-      getFlowReportedDeviceIds: vi.fn(() => []),
-      emitFlowBackedRefreshRequests: vi.fn().mockResolvedValue(undefined),
       emitSettingsUiDevicesUpdated: vi.fn(),
       recordPowerSample: vi.fn().mockResolvedValue(undefined),
       resolveMainMeterSelection: mainMeterSelection,
@@ -153,8 +149,6 @@ describe('appSnapshotHelpers', () => {
       getNow: () => new Date(Date.now()),
       logPeriodicStatus: vi.fn(),
       persistFilledModeTargets: vi.fn(),
-      getFlowReportedDeviceIds: vi.fn(() => []),
-      emitFlowBackedRefreshRequests: vi.fn().mockResolvedValue(undefined),
       emitSettingsUiDevicesUpdated: vi.fn(),
       recordPowerSample: vi.fn().mockResolvedValue(undefined),
       resolveMainMeterSelection: mainMeterSelection,
@@ -210,8 +204,6 @@ describe('appSnapshotHelpers', () => {
       getNow: () => new Date(Date.now()),
       logPeriodicStatus: vi.fn(),
       persistFilledModeTargets: vi.fn(),
-      getFlowReportedDeviceIds: vi.fn(() => []),
-      emitFlowBackedRefreshRequests: vi.fn().mockResolvedValue(undefined),
       emitSettingsUiDevicesUpdated: vi.fn(),
       recordPowerSample: vi.fn().mockResolvedValue(undefined),
       resolveMainMeterSelection: mainMeterSelection,
@@ -246,8 +238,6 @@ describe('appSnapshotHelpers', () => {
       getNow: () => new Date(Date.now()),
       logPeriodicStatus: vi.fn(),
       persistFilledModeTargets: vi.fn(),
-      getFlowReportedDeviceIds: vi.fn(() => []),
-      emitFlowBackedRefreshRequests: vi.fn().mockResolvedValue(undefined),
       emitSettingsUiDevicesUpdated: vi.fn(),
       recordPowerSample: vi.fn().mockResolvedValue(undefined),
       resolveMainMeterSelection: mainMeterSelection,
@@ -283,8 +273,6 @@ describe('appSnapshotHelpers', () => {
       getNow: () => new Date(Date.now()),
       logPeriodicStatus: vi.fn(),
       persistFilledModeTargets: vi.fn(),
-      getFlowReportedDeviceIds: vi.fn(() => []),
-      emitFlowBackedRefreshRequests: vi.fn().mockResolvedValue(undefined),
       emitSettingsUiDevicesUpdated: vi.fn(),
       recordPowerSample: vi.fn().mockResolvedValue(undefined),
       resolveMainMeterSelection: mainMeterSelection,
@@ -340,8 +328,6 @@ describe('appSnapshotHelpers', () => {
       getNow: () => new Date('2026-03-21T10:00:00Z'),
       logPeriodicStatus: vi.fn(),
       persistFilledModeTargets: vi.fn(),
-      getFlowReportedDeviceIds: vi.fn(() => []),
-      emitFlowBackedRefreshRequests: vi.fn().mockResolvedValue(undefined),
       emitSettingsUiDevicesUpdated: vi.fn(),
       recordPowerSample: vi.fn().mockResolvedValue(undefined),
       resolveMainMeterSelection: mainMeterSelection,
@@ -411,8 +397,6 @@ describe('appSnapshotHelpers', () => {
       getNow: () => new Date('2026-03-21T10:00:00Z'),
       logPeriodicStatus: vi.fn(),
       persistFilledModeTargets: vi.fn(),
-      getFlowReportedDeviceIds: vi.fn(() => []),
-      emitFlowBackedRefreshRequests: vi.fn().mockResolvedValue(undefined),
       emitSettingsUiDevicesUpdated,
       recordPowerSample: vi.fn().mockResolvedValue(undefined),
       resolveMainMeterSelection: mainMeterSelection,
@@ -474,8 +458,6 @@ describe('appSnapshotHelpers', () => {
       getNow: () => new Date('2026-03-21T10:00:00Z'),
       logPeriodicStatus: vi.fn(),
       persistFilledModeTargets: vi.fn(),
-      getFlowReportedDeviceIds: vi.fn(() => []),
-      emitFlowBackedRefreshRequests: vi.fn().mockResolvedValue(undefined),
       emitSettingsUiDevicesUpdated: vi.fn(),
       recordPowerSample: vi.fn().mockResolvedValue(undefined),
       resolveMainMeterSelection: mainMeterSelection,
@@ -534,8 +516,6 @@ describe('appSnapshotHelpers', () => {
       getNow: () => new Date('2026-03-21T10:00:00Z'),
       logPeriodicStatus: vi.fn(),
       persistFilledModeTargets: vi.fn(),
-      getFlowReportedDeviceIds: vi.fn(() => []),
-      emitFlowBackedRefreshRequests: vi.fn().mockResolvedValue(undefined),
       emitSettingsUiDevicesUpdated: vi.fn(),
       recordPowerSample: vi.fn().mockResolvedValue(undefined),
       resolveMainMeterSelection: mainMeterSelection,
@@ -548,47 +528,6 @@ describe('appSnapshotHelpers', () => {
     // so no recursive snapshot refresh is queued.
     expect(mockHomeyInstance.settings.getKeys()).not.toContain(MANAGED_DEVICES);
     expect(mockHomeyInstance.settings.getKeys()).not.toContain(CONTROLLABLE_DEVICES);
-  });
-
-  it('emits flow-backed refresh requests only once across queued snapshot cycles', async () => {
-    const refreshSnapshot = vi.fn().mockResolvedValue(undefined);
-    const helperRef: { current?: AppSnapshotHelpers } = {};
-    const emitFlowBackedRefreshRequests = vi.fn(async () => {
-      await helperRef.current?.refreshTargetDevicesSnapshot({ emitFlowBackedRefresh: false });
-    });
-
-    const helper = new AppSnapshotHelpers({
-      getPowerSource: mockPowerSource,
-      timers: new TimerRegistry(),
-      getDeviceManager: () => partialDouble<DeviceTransport>({ refreshSnapshot }),
-      getPlanEngine: () => undefined,
-      getPlanService: () => partialDouble<PlanService>({
-        syncLivePlanState: vi.fn(async () => false),
-        syncHeadroomCardState: vi.fn(),
-        getLatestPlanSnapshot: vi.fn(),
-      }),
-      getRuntimeControlSnapshot: () => [],
-      getDeviceSurfaces: () => [],
-      resolveManagedState: () => false,
-      isCapacityControlEnabled: () => false,
-      getStructuredLogger: () => testLogger,
-      getNow: () => new Date('2026-03-21T10:00:00Z'),
-      logPeriodicStatus: vi.fn(),
-      persistFilledModeTargets: vi.fn(),
-      getFlowReportedDeviceIds: vi.fn(() => ['dev-1']),
-      emitFlowBackedRefreshRequests,
-      emitSettingsUiDevicesUpdated: vi.fn(),
-      recordPowerSample: vi.fn().mockResolvedValue(undefined),
-      resolveMainMeterSelection: mainMeterSelection,
-      readMainMeter: resolveMainMeterRead,
-    });
-    helperRef.current = helper;
-    helper['refreshScheduler']['stopped'] = false;
-
-    await helper.refreshTargetDevicesSnapshot();
-
-    expect(emitFlowBackedRefreshRequests).toHaveBeenCalledTimes(1);
-    expect(refreshSnapshot).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -624,8 +563,6 @@ describe('appSnapshotHelpers', () => {
       getNow: () => new Date('2026-03-21T10:00:00Z'),
       logPeriodicStatus: vi.fn(),
       persistFilledModeTargets: vi.fn(),
-      getFlowReportedDeviceIds: vi.fn(() => []),
-      emitFlowBackedRefreshRequests: vi.fn().mockResolvedValue(undefined),
       emitSettingsUiDevicesUpdated: vi.fn(),
       recordPowerSample: vi.fn().mockResolvedValue(undefined),
       resolveMainMeterSelection: mainMeterSelection,
@@ -678,8 +615,6 @@ describe('appSnapshotHelpers', () => {
       getNow: () => new Date('2026-03-21T10:00:00Z'),
       logPeriodicStatus: vi.fn(),
       persistFilledModeTargets: vi.fn(),
-      getFlowReportedDeviceIds: vi.fn(() => []),
-      emitFlowBackedRefreshRequests: vi.fn().mockResolvedValue(undefined),
       emitSettingsUiDevicesUpdated: vi.fn(),
       recordPowerSample: vi.fn().mockResolvedValue(undefined),
       resolveMainMeterSelection: mainMeterSelection,
@@ -731,8 +666,6 @@ describe('appSnapshotHelpers', () => {
       getNow: () => new Date('2026-03-21T10:00:00Z'),
       logPeriodicStatus: vi.fn(),
       persistFilledModeTargets: vi.fn(),
-      getFlowReportedDeviceIds: vi.fn(() => []),
-      emitFlowBackedRefreshRequests: vi.fn().mockResolvedValue(undefined),
       emitSettingsUiDevicesUpdated: vi.fn(),
       recordPowerSample: vi.fn().mockResolvedValue(undefined),
       resolveMainMeterSelection: mainMeterSelection,
@@ -801,8 +734,6 @@ describe('appSnapshotHelpers', () => {
       getNow: () => new Date(),
       logPeriodicStatus: vi.fn(),
       persistFilledModeTargets: vi.fn(),
-      getFlowReportedDeviceIds: vi.fn(() => []),
-      emitFlowBackedRefreshRequests: vi.fn().mockResolvedValue(undefined),
       emitSettingsUiDevicesUpdated: vi.fn(),
       recordPowerSample: recordPowerSample as (sample: { powerW: number }) => Promise<PowerSampleAdmission>,
       resolveMainMeterSelection,

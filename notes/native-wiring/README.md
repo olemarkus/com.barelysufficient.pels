@@ -509,8 +509,7 @@ free of any cross-peer dependency on the device transport. Wiring supplies a
    (`lib/device/builtInControlFlowConflicts.ts`) holds the auto-decisions and
    the native conflicts, hands the Flow list to `ChargingCurrentControl`, and on
    a change re-reads and re-parses only the affected device views and rebuilds the
-   plan. This read does not poll the whole-home meter or ask Flow-backed devices
-   for a report. A failed read or rebuild puts back the previous decisions and
+   plan. This read does not poll the whole-home meter. A failed read or rebuild puts back the previous decisions and
    Flow-write list so the next scan retries. Restoring the list marks its
    readiness unknown; affected current routes are refreshed, along with any
    other views the failed apply may already have committed. If that recovery

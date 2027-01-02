@@ -165,7 +165,7 @@ test('the primary keeps its observed watt level after an acknowledged write with
 
 test.each([MAIN, SECONDARY])('a binary command sent to %s reaches its own switch', async (id) => {
   const { transport, put } = await seeded();
-  await transport.requestBinaryControl(id, false, vi.fn());
+  await transport.requestBinaryControl(id, false);
   expect(put).toHaveBeenCalledExactlyOnceWith(
     `manager/devices/device/${id}/capability/evcharger_charging`, pelsCapabilityWrite(false),
   );
@@ -331,7 +331,7 @@ test('a member moving to another meter area withdraws the ladder and fences an o
   await expect(transport.setCapability(MAIN, 'target_power', step.planningPowerW))
     .rejects.toThrow('PELS cannot set the shared current');
   expect(put).not.toHaveBeenCalled();
-  await transport.requestBinaryControl(MAIN, false, vi.fn());
+  await transport.requestBinaryControl(MAIN, false);
   expect(put).toHaveBeenCalledExactlyOnceWith(
     `manager/devices/device/${MAIN}/capability/evcharger_charging`, pelsCapabilityWrite(false),
   );

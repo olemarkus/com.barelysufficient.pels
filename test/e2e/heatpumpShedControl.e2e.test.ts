@@ -268,9 +268,6 @@ describe('Heatpump capacity control (SDK-boundary e2e)', () => {
             ? 'homey:app:com.nibe.local:nibe_s' : 'homey:app:no.adax.smart-heater.homey-app:heater-wt',
         });
       }
-      mockHomeyInstance.settings.set('flow_reported_device_capabilities', {
-        'nibe-main': { onoff: { value: true, source: 'flow', reportedAt: Date.now() } },
-      });
       mockHomeyInstance.settings.set('operating_mode', 'Home');
       mockHomeyInstance.settings.set('mode_device_targets', { Home: { 'heatpump-a': 22 } });
       mockHomeyInstance.settings.set('overshoot_behaviors', {

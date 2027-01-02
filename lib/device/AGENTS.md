@@ -19,7 +19,7 @@ A newer realtime observation can outrank an older snapshot. Snapshot refresh mus
 - A rejected binary control has no binary facet or trusted binary observation. Do not synthesize `currentOn` or a binary transition from a binary-less update.
 - Admit a non-off flow step report even while the binary axis reports off; it is observed step evidence and may be needed to confirm preparation. The binary axis still controls effective on/off, and restore sizing uses the target step.
 - EV state of charge is valid by physical charging session, not by elapsed silence. Only a plug-out ends that session. An associated car becoming unavailable suspends its live association and car-sourced level while retaining the session for recovery. A connected sub-state change does not create a new session anchor; a full refresh uses the retained session. Do not add an age cutoff.
-- Retained trusted device power survives restart in `retainedPowerStore.ts`; an absent device in one save does not delete its row. The flow-backed state records shared with transport are updated in place so transport keeps the same references.
+- Retained trusted device power survives restart in `retainedPowerStore.ts`; an absent device in one save does not delete its row. The power-figure records shared with transport are updated in place so transport keeps the same references.
 
 ### Merge and convergence
 

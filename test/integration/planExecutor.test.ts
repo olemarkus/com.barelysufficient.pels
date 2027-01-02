@@ -24,7 +24,6 @@ import {
   syncPendingBinaryCommands,
 } from '../../lib/observer/pendingBinaryCommands';
 import { createDeviceActuator, type Actuator } from '../../lib/actuator/deviceActuator';
-import { makeFlowBackedBinaryTrigger } from '../../setup/appInit/buildDeviceActuator';
 import { createTemperatureControlFencedActuator } from '../../lib/actuator/temperatureControlFence';
 import { NativeSteppedLoadCommandAdapters } from '../../lib/device/managerNativeSteppedCommand';
 import type { ActuatorTransport } from '../../lib/actuator/deviceCommand';
@@ -244,7 +243,7 @@ const buildExecutor = (
   state = createPlanEngineState(),
   // Accept the loose snapshot literals call sites declare (where
   // `binaryCapabilityId` widens to `string` and richer fields like
-  // `deviceClass`/`targets`/`flowBacked` may be present) and normalise to the
+  // `deviceClass`/`targets` may be present) and normalise to the
   // strict snapshot array the transport mock expects.
   snapshotInput: readonly (
     Partial<
@@ -268,10 +267,6 @@ const buildExecutor = (
   const snapshot = snapshotInput as (TransportDeviceSnapshot & EvObservedProbe)[];
   const triggerCards = {
     desired_stepped_load_changed: { trigger: vi.fn().mockResolvedValue(true) },
-    flow_backed_device_turn_on_requested: { trigger: vi.fn().mockResolvedValue(true) },
-    flow_backed_device_turn_off_requested: { trigger: vi.fn().mockResolvedValue(true) },
-    flow_backed_device_start_charging_requested: { trigger: vi.fn().mockResolvedValue(true) },
-    flow_backed_device_stop_charging_requested: { trigger: vi.fn().mockResolvedValue(true) },
   } as const;
   const nativeSteppedAdapters = new NativeSteppedLoadCommandAdapters();
   const deviceManager = withGetSnapshotByDeviceId({
@@ -343,10 +338,6 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
         const live = deviceManager.getSnapshotByDeviceId(deviceId);
         const capabilityId = live?.binaryCapabilityId;
         if (!capabilityId) throw new Error('No binary control binding');
-        if (live.flowBackedCapabilityIds?.includes(capabilityId)) {
-          await makeFlowBackedBinaryTrigger(flowMock)(deviceId, capabilityId, desired);
-          return;
-        }
         await deviceManager.setCapability(deviceId, capabilityId, desired);
       },
       requestTemperatureTarget: async (deviceId, desired) => {
@@ -385,10 +376,6 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
     nativeSteppedAdapters,
     state,
     desiredSteppedTrigger: triggerCards.desired_stepped_load_changed,
-    flowBackedTurnOnTrigger: triggerCards.flow_backed_device_turn_on_requested,
-    flowBackedTurnOffTrigger: triggerCards.flow_backed_device_turn_off_requested,
-    flowBackedStartChargingTrigger: triggerCards.flow_backed_device_start_charging_requested,
-    flowBackedStopChargingTrigger: triggerCards.flow_backed_device_stop_charging_requested,
   };
 };
 
@@ -981,15 +968,13 @@ describe('PlanExecutor restore logging', () => {
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'onoff', true);
   });
 
-  it('requests flow-backed on/off control through the Homey trigger instead of writing the device capability', async () => {
-    const { executor, deviceManager, flowBackedTurnOffTrigger, state } = buildExecutor(
+  it('holds shed accounting for an accepted switch-off until Homey confirms it', async () => {
+    const { executor, deviceManager, state } = buildExecutor(
       createPlanEngineState(),
       [{
         id: 'dev-1',
         name: 'Heater',
         binaryCapabilityId: 'onoff',
-        flowBacked: true,
-        flowBackedCapabilityIds: ['onoff'],
         canSetControl: true,
         available: true,
         binaryControl: { on: true },
@@ -1017,11 +1002,7 @@ describe('PlanExecutor restore logging', () => {
       }),
     ));
 
-    expect(flowBackedTurnOffTrigger.trigger).toHaveBeenCalledWith(
-      {},
-      { deviceId: 'dev-1' },
-    );
-    expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'onoff', false);
+    expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', false);
     expect(logCapture.events).toContainEqual(expect.objectContaining({
       event: 'binary_command_succeeded',
       deviceId: 'dev-1',
@@ -1040,26 +1021,24 @@ describe('PlanExecutor restore logging', () => {
     });
   });
 
-  it('records a fast flow-backed restore confirmation exactly once', async () => {
+  it('records a restore confirmed before its write returns exactly once', async () => {
     const state = createPlanEngineState();
     // PELS had switched the heater off; this resume undoes that shed.
     state.shedDecisions.standingShedIds = new Set(['dev-1']);
     seedSwapReservation(state, { targetId: 'dev-1', openedAtMs: Date.now() - 1_000 });
-    const { executor, deviceManager, flowBackedTurnOnTrigger } = buildExecutor(
+    const { executor, deviceManager } = buildExecutor(
       state,
       [{
         id: 'dev-1',
         name: 'Heater',
         binaryCapabilityId: 'onoff',
-        flowBacked: true,
-        flowBackedCapabilityIds: ['onoff'],
         canSetControl: true,
         available: true,
         binaryControl: { on: false },
       }],
     );
 
-    flowBackedTurnOnTrigger.trigger.mockImplementation(async () => {
+    deviceManager.setCapability.mockImplementation(async () => {
       const pending = state.pendingBinaryCommands['dev-1'];
       expect(pending).toMatchObject({ desired: true });
       syncPendingBinaryCommands(
@@ -1080,11 +1059,7 @@ describe('PlanExecutor restore logging', () => {
 
     await applyPlan(executor, buildPlan());
 
-    expect(flowBackedTurnOnTrigger.trigger).toHaveBeenCalledWith(
-      {},
-      { deviceId: 'dev-1' },
-    );
-    expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'onoff', true);
+    expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
     const acceptedPending = state.pendingBinaryCommands['dev-1'];
     syncPendingBinaryCommands(
       createPendingBinaryCommandStore(state.pendingBinaryCommands, fixedConfirmationWindows),
@@ -1124,7 +1099,7 @@ describe('PlanExecutor restore logging', () => {
     ))).toHaveLength(1);
   });
 
-  it('records flow-backed shed accounting only after observed confirmation', async () => {
+  it('records shed accounting when Homey confirms the switch-off', async () => {
     const state = createPlanEngineState();
     const { executor } = buildExecutor(
       state,
@@ -1132,8 +1107,6 @@ describe('PlanExecutor restore logging', () => {
         id: 'dev-1',
         name: 'Heater',
         binaryCapabilityId: 'onoff',
-        flowBacked: true,
-        flowBackedCapabilityIds: ['onoff'],
         canSetControl: true,
         available: true,
         binaryControl: { on: true },
@@ -3186,7 +3159,7 @@ describe('PlanExecutor stepped loads', () => {
     })))).toBe(false);
   });
 
-  // Prod incident 2026-07-25: a flow-backed EV charger sat off for 6+ minutes with
+  // Prod incident 2026-07-25: a Flow-driven EV charger sat off for 6+ minutes with
   // its target step already confirmed at the lowest active step. Phase 1 of
   // restore-from-off (prepare the step) ran on the cycle the plan action signature
   // changed; phase 2 (write the binary on) needed a LATER cycle, but by then the

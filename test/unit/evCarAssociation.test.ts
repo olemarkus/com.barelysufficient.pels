@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AssociatedCarSnapshot } from '../../packages/contracts/src/types';
-import { updateStateOfChargeObservationFreshness } from '../../lib/device/transport/stateOfCharge';
+import { updateStateOfChargeSessionBoundary } from '../../lib/device/transport/stateOfCharge';
 import {
   applyAssociatedCarStateOfCharge,
   resolveAssociatedCar,
@@ -116,7 +116,7 @@ describe('applyAssociatedCarStateOfCharge', () => {
     )).toBe(true);
     expect(snapshot.stateOfCharge?.level).toMatchObject({ kind: 'known', percent: 63, carChargeLimitPercent: 70 });
 
-    expect(updateStateOfChargeObservationFreshness(snapshot, 9_000)).toBe(true);
+    updateStateOfChargeSessionBoundary(snapshot, 'plugged_in_charging', 9_000);
     expect(snapshot.stateOfCharge?.level).toMatchObject({ kind: 'known', percent: 63, carChargeLimitPercent: 70 });
 
     // A limit that is disproved goes with the next reading, and that is a change.

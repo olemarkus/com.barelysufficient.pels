@@ -15,7 +15,6 @@ setup/appInit/wireDeviceTransport.ts
 setup/appManagedDeviceMigration.ts
 setup/appPowerTracker.ts
 setup/appServiceWiring.ts
-setup/flowBackedCardAccess.ts
 setup/homeMeterOwnership.ts
 setup/settingsRepository.ts
 setup/settingsUiApi.ts

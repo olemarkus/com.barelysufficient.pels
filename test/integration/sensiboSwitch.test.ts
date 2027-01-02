@@ -34,7 +34,6 @@ test('reads a Sensibo AC switch as on/off and writes it back to se_onoff', async
   const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger);
   const device = sensiboAc();
   const put = vi.spyOn(mockHomeyInstance.api, 'put').mockResolvedValue(undefined);
-  const triggerFlow = vi.fn();
   try {
     await initWithLiveFeed(transport);
     const [snapshot] = await seedTransportDevices(transport, [device]);
@@ -42,12 +41,11 @@ test('reads a Sensibo AC switch as on/off and writes it back to se_onoff', async
       binaryControllable: true, binaryCapabilityId: 'onoff', binaryControl: { on: true },
     });
 
-    await transport.requestBinaryControl(device.id, false, triggerFlow);
+    await transport.requestBinaryControl(device.id, false);
     expect(put).toHaveBeenCalledWith(
       'manager/devices/device/sensibo-ac/capability/se_onoff', pelsCapabilityWrite(false),
     );
     expect(put).not.toHaveBeenCalledWith('manager/devices/device/sensibo-ac/capability/onoff', expect.anything());
-    expect(triggerFlow).not.toHaveBeenCalled();
 
     await emitCapability(device.id, 'se_onoff', false);
     expect(transport.getSnapshotByDeviceId(device.id)?.binaryControl).toEqual({ on: false });

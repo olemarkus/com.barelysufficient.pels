@@ -101,9 +101,7 @@ const claimOwner = (transport: DeviceTransport) => {
     requestProductionControl: (command) => transport.requestProductionControl(command),
 requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
     canTurnOnDevice: (id) => transport.canTurnOnDevice(id),
-    requestBinaryControl: (id, desired) => transport.requestBinaryControl(id, desired, async () => {
-      throw new Error('Unexpected binary Flow in battery test');
-    }),
+    requestBinaryControl: (id, desired) => transport.requestBinaryControl(id, desired),
     requestTemperatureTarget: (id, desired) => transport.requestTemperatureTarget(id, desired),
     resolveTemperatureTarget: (id, desired) => transport.resolveTemperatureTarget(id, desired),
     requestSteppedLoadStep: (command) => transport.requestSteppedLoadStep(command),

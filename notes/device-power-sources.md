@@ -32,7 +32,7 @@ device's running power" for a metered device without a learned peak.
 
 ## Conversion of typed figures
 
-`FlowBackedDeviceState.convertTypedPowerFigures` runs once per boot, on the
+`DevicePowerFigures.convertTypedPowerFigures` runs once per boot, on the
 first accepted device read the plan pre-pass already does
 (`setup/homeRuntime/planDevicePrePass.ts`). It is cheap by design:
 

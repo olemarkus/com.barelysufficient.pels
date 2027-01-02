@@ -4,10 +4,6 @@ import type { HomeyDeviceLike } from '../utils/types';
 import type { DeviceCapabilityMap } from './managerControl';
 import type { DeviceControlAdapterSnapshot } from '../../packages/contracts/src/types';
 
-export const hasOfficialEvChargerCapabilities = (capabilities: readonly string[]): boolean => (
-  capabilities.includes('evcharger_charging') && capabilities.includes('evcharger_charging_state')
-);
-
 export function applyNativeEvWiringOverlay(
   device: HomeyDeviceLike, capabilities: string[], capabilityObj: DeviceCapabilityMap,
 ): { capabilities: string[]; capabilityObj: DeviceCapabilityMap; controlAdapter?: DeviceControlAdapterSnapshot;

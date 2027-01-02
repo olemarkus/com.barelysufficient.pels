@@ -133,7 +133,7 @@ helpers. The observer was created but never handed the observation contract.
    stepped-descriptor slice of the discriminated-types refactor),
    `suggestedSteppedLoadProfile` (STAYS on the base — a CONFIGURE hint for non-stepped
    devices, not part of the stepped cluster), `nativeWriteCapabilities`, `flowConflict`,
-   `capabilities`, `flowBacked*`, `canSetControl`,
+   `capabilities`, `canSetControl`,
    `powerCapable`, `controllable`/`managed`/`budgetExempt`/`priority`, the nameplate
    power hints (`expectedPowerKw`/`loadKw`/`expectedPowerSource` — `powerKw` was
    deleted as a duplicate of `expectedPowerKw`, and the surviving two are now
@@ -433,7 +433,7 @@ store, because:
    `measure_power` reading returned `changed: false`, the realtime handler returned
    before dispatching, and `resolveConfirmedNotDrawing` — which reads a 60-second
    window and exists to CANCEL a boost — would have answered "still drawing" for
-   four minutes in five. The flow-backed state-of-charge heartbeat had the mirror
+   four minutes in five. The Flow-reported state-of-charge heartbeat had the mirror
    problem, skipping its dispatch on a comment that said no projection reader
    consumed `stateOfCharge` yet; stage 6 made `toPlanDevice` exactly that reader,
    and the heartbeat re-resolves `level`, so a charger could stay `unavailable` to

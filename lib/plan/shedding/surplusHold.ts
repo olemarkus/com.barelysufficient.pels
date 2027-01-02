@@ -32,7 +32,7 @@ import {
  * `eligible === true` through the release settle/dwell AFTER surplus is gone
  * (`admission/surplusAbsorb.advanceFlip`). If a device was marked eligible during
  * an export window but its ON never materialized (restore cooldown, missing
- * snapshot, pending flow-backed restore) and surplus then vanished, a bare
+ * snapshot, pending restore) and surplus then vanished, a bare
  * `eligible === true` check would suppress the hold while the device is still OFF
  * — letting the generic binary-restore lane turn it on from grid HEADROOM, not
  * solar, defeating the feature. So a still-OFF device is only released while

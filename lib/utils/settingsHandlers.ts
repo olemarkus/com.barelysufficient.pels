@@ -513,7 +513,7 @@ function buildCapacitySettingsHandlers(deps: SettingsHandlerDeps): SettingsHandl
       await rebuildPlanFromSettings(deps, OVERSHOOT_BEHAVIORS);
       // The global behavior map is also read by every sub-home plan. This is
       // especially important when a deferred temperature-only-device seed
-      // finally succeeds: a silent/Flow-backed area may have no later meter
+      // finally succeeds: a silent area may have no later meter
       // event to replace its previously committed turn_off default.
       deps.rebuildHomeRuntimePlansForModeChange();
     },

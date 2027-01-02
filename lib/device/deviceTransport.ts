@@ -174,6 +174,7 @@ export class DeviceTransport {
     // structured events only — no planning, admission, or actuation consumer.
     // See `evCarLinkProducer.ts`.
     private readonly notifications: TransportNotifications;
+    private readonly flowBattery: DeviceTransportOptions['flowBattery'];
     private readonly reader: DeviceSnapshotReader;
     private readonly refreshService: SnapshotRefreshService;
     private readonly realtimeIngest: RealtimeIngestService;
@@ -247,6 +248,7 @@ export class DeviceTransport {
         this.logger = logger;
         this.snapshotStore = new TransportSnapshotStore(options.externalPower, options.settings);
         this.getFlowTriggerCard = options.getFlowTriggerCard;
+        this.flowBattery = options.flowBattery;
         // Late-bound: the refresh service is built below, and a zone change can
         // only arrive once the transport is running.
         this.notifications = new TransportNotifications(
@@ -314,7 +316,7 @@ export class DeviceTransport {
             ...powerState,
             lastEstimateDecisionLogByDevice: createEstimateDecisionLogState(),
             ...createPeakLearningState(),
-            onLearnedPeakChanged: () => options.flowBacked.persistLearnedPeaks(),
+            onLearnedPeakChanged: () => options.powerFigures.persistLearnedPeaks(),
         };
         // The measured-power resolver, built with what it retains restored from the
         // store before the first read (`retainedPowerPersistence.ts`).
@@ -382,11 +384,7 @@ export class DeviceTransport {
 
     private createChargingPhaseTransport(actionOwners: HomeyActionOwners): ChargingPhaseTransport {
         return actionOwners.createChargingPhaseTransport(
-            async (deviceId) => {
-                await this.requestBinaryControl(deviceId, false, async () => {
-                    throw new Error('Charging phase hand-back requires native pause control.');
-                });
-            },
+            async (deviceId) => { await this.requestBinaryControl(deviceId, false); },
             (deviceId) => this.runtimeConfiguration.currentLimits.resolve(deviceId),
             async (deviceId, write) => {
                 await this.writeService.setCapability(deviceId, write.capabilityId, write.value);
@@ -599,11 +597,11 @@ export class DeviceTransport {
     get meterInventory() { return this.deviceSdk.meterInventory; }
     readDeviceInventory<T>(read: DeviceCollector<T>) { return this.deviceSdk.readDeviceInventory(read); }
 
-    readFlowInventoryDevice(id: string) {
-        return this.realtimeIngest.readFlowInventoryDevice(id, () => this.deviceSdk.fetchDevicesByIds([id], false));
+    /** A Flow's battery level for a charger that publishes none. */
+    reportEvBatteryLevel(chargerId: string, percent: number, now: number): void {
+        const { reportedAt } = this.flowBattery.report(chargerId, percent, now);
+        this.realtimeIngest.applyFlowBatteryReport(chargerId, reportedAt);
     }
-    reprojectFlowReport = (...args: Parameters<RealtimeIngestService['reprojectFlowReport']>): void =>
-        this.realtimeIngest.reprojectFlowReport(...args);
 
     getDebugObservedSources(deviceId: string): DeviceDebugObservedSources | null {
         return getDebugObservedSources(this.observationBridge.state.getObservationState(), deviceId);
@@ -659,18 +657,17 @@ export class DeviceTransport {
     }
 
     /**
-     * Semantic binary write. Raw capability and native-vs-Flow routing stay
-     * inside the transport owner seam and never enter planner/executor intent.
+     * Semantic binary write. The raw capability stays inside the transport owner
+     * seam and never enters planner/executor intent.
      */
     async requestBinaryControl(
         deviceId: string,
         desired: boolean,
-        triggerFlow: (deviceId: string, capabilityId: string, desired: boolean) => Promise<void>,
         binarySwitchGeneration?: number,
         lastResortMaximumW?: number,
     ): Promise<NativeRelayOffResult | void | false> {
         return requestBinaryControl(this.snapshotStore, this.writeService, this.observationProducers,
-            deviceId, desired, triggerFlow, binarySwitchGeneration, lastResortMaximumW);
+            deviceId, desired, binarySwitchGeneration, lastResortMaximumW);
     }
 
     /** Resolve the exact semantic setpoint before executor pending/retry preflight. */
@@ -686,11 +683,6 @@ export class DeviceTransport {
         const requested = await this.writeService.setCapability(deviceId, target.id, desired);
         if (typeof requested !== 'number') throw new Error(`Invalid temperature request for device ${deviceId}`);
         return requested;
-    }
-
-    isFlowBackedCapability(deviceId: string, capabilityId: string): boolean {
-        const snapshot = this.snapshotStore.getSnapshotByDeviceId(deviceId);
-        return snapshot?.flowBackedCapabilityIds?.includes(capabilityId) === true;
     }
 
     requestSteppedLoadStep(request: SteppedLoadWrite) { return this.writeService.requestSteppedLoadStep(request); }
@@ -723,17 +715,7 @@ export class DeviceTransport {
         this.snapshotStore.clearTrackedRawDevices();
     }
 
-    /**
-     * Dispatch the current observed state of a single device through the same
-     * funnel + per-device cursor the realtime handlers use. For wiring-layer
-     * paths that mutate a snapshot device's observed surface in place outside
-     * transport's own handlers (e.g. app-side flow-backed freshness sync) — the
-     * caller mutates the snapshot object (shared by reference with
-     * `latestSnapshotById`), then calls this so the observer projection records
-     * the change instead of lagging until the next full refresh. No-op when the
-     * device isn't in the current snapshot.
-     */
-    dispatchObservedStateForDevice(deviceId: string, capabilityId?: string): void {
+    private dispatchObservedStateForDevice(deviceId: string, capabilityId?: string): void {
         this.observationBridge.dispatchStateForDevice(deviceId, capabilityId);
     }
 

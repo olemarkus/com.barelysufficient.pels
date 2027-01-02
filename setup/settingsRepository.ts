@@ -1,6 +1,4 @@
 import type Homey from 'homey';
-import type { FlowReportedCapabilitiesByDevice } from '../lib/device/transport/flowReportedCapabilities';
-import { readFlowReportedCapabilitiesSetting } from '../lib/device/flowReportedCapabilitiesSetting';
 import {
   classifyExpectedPowerOverridesSetting,
   type ExpectedPowerOverridesRead,
@@ -11,7 +9,6 @@ import type { DeviceExpectedPowerOverrides } from '../packages/contracts/src/typ
 import { readMainMeterSelection } from './mainMeterSettings';
 import {
   DEVICE_EXPECTED_POWER_OVERRIDES,
-  FLOW_REPORTED_DEVICE_CAPABILITIES,
 } from '../lib/utils/settingsKeys';
 
 /**
@@ -26,20 +23,6 @@ import {
  */
 export class SettingsRepository {
   constructor(private readonly homey: Homey.App['homey']) {}
-
-  loadFlowReportedCapabilities(): ReturnType<typeof readFlowReportedCapabilitiesSetting> {
-    return readFlowReportedCapabilitiesSetting(this.homey.settings);
-  }
-
-  /**
-   * Writes the flow-reported capabilities map back to settings. Two callers:
-   * the boot-time filter's result, once entries for capabilities whose backing
-   * flow cards aren't installed in this Homey have been stripped; and the live
-   * map after a flow report changes a device's state.
-   */
-  saveFlowReportedCapabilities(state: FlowReportedCapabilitiesByDevice): void {
-    this.homey.settings.set(FLOW_REPORTED_DEVICE_CAPABILITIES, state);
-  }
 
   /**
    * Collect what one settings read saw, absorbing every SDK provenance here: a

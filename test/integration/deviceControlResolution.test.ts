@@ -413,7 +413,7 @@ describe('device owner control resolution', () => {
     expect(next.available).toBe(true);
     expect(transport.canTurnOnDevice('heater')).toBe(false);
     for (const desired of [true, false]) {
-      await expect(transport.requestBinaryControl('heater', desired, vi.fn()))
+      await expect(transport.requestBinaryControl('heater', desired))
         .rejects.toThrow('No binary control binding');
     }
     expect(projectObservedState(next)).not.toEqual(previous);

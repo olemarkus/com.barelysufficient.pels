@@ -221,7 +221,7 @@ describe('DeviceTransport', () => {
             'manager/devices/device/appliance/capability/target_temperature',
             expect.objectContaining({ value: 16 }),
         );
-        await expect(deviceManager.requestBinaryControl('socket', false, async () => {})).rejects.toThrow(
+        await expect(deviceManager.requestBinaryControl('socket', false)).rejects.toThrow(
             'Device control is unavailable for the configured power source',
         );
     });
@@ -5517,72 +5517,6 @@ describe('DeviceTransport', () => {
                     report: expect.objectContaining({ percent: 50 }),
                     capabilityId: 'measure_battery',
                 }));
-
-                evDeviceManager.destroy();
-            } finally {
-                vi.useRealTimers();
-            }
-        });
-
-        it('does not preserve synthesized ev state from device.update across snapshot refreshes', async () => {
-            vi.useFakeTimers();
-            try {
-                const disconnectedReportedAt = new Date('2026-03-20T05:59:00.000Z').getTime();
-                const connectedReportedAt = new Date('2026-03-20T06:00:02.000Z').getTime();
-                const flowReportedCapabilities = {
-                    evcharger_charging: { value: false, reportedAt: disconnectedReportedAt, source: 'flow' as const },
-                    'alarm_generic.car_connected': {
-                        value: false,
-                        reportedAt: disconnectedReportedAt,
-                        source: 'flow' as const,
-                    },
-                    pels_evcharger_resumable: {
-                        value: false,
-                        reportedAt: disconnectedReportedAt,
-                        source: 'flow' as const,
-                    },
-                };
-                const evDeviceManager = createTestDeviceTransport(homeyMock, loggerMock, {
-                  flowBacked: { getFlowReportedCapabilitiesForDevice: () => flowReportedCapabilities },
-                });
-                await evDeviceManager.init();
-
-                vi.setSystemTime(new Date('2026-03-20T06:00:00.000Z'));
-                mockApiGet.mockResolvedValue({
-                    ev1: homeyDevice({ id: 'ev1', name: 'Zaptec', class: 'evcharger' }, {
-                        measure_power: 0,
-                    }, stampedNow()),
-                });
-
-                await evDeviceManager.refreshSnapshot({ meterDeviceIds: [] });
-                expect(evDeviceManager.getSnapshot()[0]).toEqual(expect.objectContaining({
-                    evChargingState: 'plugged_out',
-                }));
-
-                vi.setSystemTime(new Date('2026-03-20T06:00:01.000Z'));
-                emitDeviceUpdate(homeyDevice({ id: 'ev1', name: 'Zaptec', class: 'evcharger' }, {
-                    measure_power: 0,
-                }, stampedNow()));
-
-                flowReportedCapabilities['alarm_generic.car_connected'] = {
-                    value: true,
-                    reportedAt: connectedReportedAt,
-                    source: 'flow',
-                };
-                flowReportedCapabilities.pels_evcharger_resumable = {
-                    value: true,
-                    reportedAt: connectedReportedAt,
-                    source: 'flow',
-                };
-
-                await evDeviceManager.refreshSnapshot({ meterDeviceIds: [] });
-
-                expect(evDeviceManager.getSnapshot()[0]).toEqual(expect.objectContaining({
-                    evChargingState: 'plugged_in_paused',
-                }));
-                expect(logCapture.findEvents('snapshot_refresh_preserved_newer')).not.toContainEqual(
-                    expect.objectContaining({ capabilityId: 'evcharger_charging_state', deviceId: 'ev1' }),
-                );
 
                 evDeviceManager.destroy();
             } finally {

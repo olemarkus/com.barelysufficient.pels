@@ -49,7 +49,7 @@ export const reportEvChargingCurrent = (current: EvChargingCurrentDiagnostics): 
 /** Semantic snapshot facets read by the report, without transport routing or write metadata. */
 export type SupportReportDeviceSnapshot = Pick<DeviceDescriptor,
   'id' | 'name' | 'deviceClass' | 'deviceType' | 'managed' | 'binaryControllable' | 'isEvCharger'
-  | 'expectedPowerKw' | 'expectedPowerSource' | 'controlModel' | 'flowBacked' | 'budgetExempt'
+  | 'expectedPowerKw' | 'expectedPowerSource' | 'controlModel' | 'budgetExempt'
   | 'controlAdapter'>
   & Pick<ObservedDeviceState, 'available' | 'lastUpdated' | 'binaryControl' | 'targets'>
   & EvObservedProbe & ChargerPhaseCurrentsObservedProbe
@@ -78,7 +78,6 @@ export const reportDeviceSnapshot = (device: SupportReportDeviceSnapshot): Suppo
     managed: device.managed, available: device.available, binaryControllable: device.binaryControllable,
     expectedPowerKw: device.expectedPowerKw, expectedPowerSource: device.expectedPowerSource,
     ...present('controlModel', device.controlModel),
-    ...present('flowBacked', device.flowBacked),
     ...present('budgetExempt', device.budgetExempt),
     ...present('lastUpdatedMs', device.lastUpdated),
     ...(device.binaryControl ? { binaryOn: device.binaryControl.on } : {}),

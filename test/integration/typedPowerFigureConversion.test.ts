@@ -1,8 +1,7 @@
 import type Homey from 'homey';
 import { mockHomeyInstance, resetMockHomey } from '../mocks/homey';
-import type { FlowBackedDeviceState } from '../../lib/device/flowBackedDeviceState';
+import { DevicePowerFigures } from '../../lib/device/devicePowerFigures';
 import type { DeviceTransport } from '../../lib/device/deviceTransport';
-import { createFlowBackedDeviceState } from '../../setup/flowBackedCardAccess';
 import { SettingsRepository } from '../../setup/settingsRepository';
 import { DEVICE_EXPECTED_POWER_OVERRIDES, LAST_RESORT_DEVICES } from '../../lib/utils/settingsKeys';
 import { createLearnedPowerPeakRepository } from '../../lib/device/learnedPowerPeakStore';
@@ -33,28 +32,26 @@ describe('typed power figure conversion', () => {
   let failGrant: boolean;
   let grantWrites: number;
 
-  const buildFlowBacked = (): FlowBackedDeviceState => {
+  const buildPowerFigures = (): DevicePowerFigures => {
     const homey = mockHomeyInstance as unknown as Homey.App['homey'];
-    return createFlowBackedDeviceState(homey, {
-      savedDevicePowerSources: {},
-      hasSavedPowerSource: () => false,
-      get managedDevices() { return managed; },
-      get controllableDevices() { return controllable; },
-      get lastResortDevices() { return readLastResortDevices(homey.settings.get(LAST_RESORT_DEVICES)) ?? {}; },
-      grantLastResortDevices: (grants) => {
-        grantWrites += 1;
-        if (failGrant) return false;
-        const current = readLastResortDevices(homey.settings.get(LAST_RESORT_DEVICES)) ?? {};
-        homey.settings.set(LAST_RESORT_DEVICES, { ...current, ...grants });
-        return true;
+    return new DevicePowerFigures({
+      deviceControl: {
+        savedDevicePowerSources: {},
+        hasSavedPowerSource: () => false,
+        get managedDevices() { return managed; },
+        get controllableDevices() { return controllable; },
+        get lastResortDevices() { return readLastResortDevices(homey.settings.get(LAST_RESORT_DEVICES)) ?? {}; },
+        grantLastResortDevices: (grants) => {
+          grantWrites += 1;
+          if (failGrant) return false;
+          const current = readLastResortDevices(homey.settings.get(LAST_RESORT_DEVICES)) ?? {};
+          homey.settings.set(LAST_RESORT_DEVICES, { ...current, ...grants });
+          return true;
+        },
       },
-    }, {
       persistence: new SettingsRepository(homey),
       getStructuredLogger: () => testLogger,
-      getFlowReportedCapabilities: () => ({}),
-      setFlowReportedCapabilities: () => {},
       getDeviceManager: () => ({ readDevicePowerSetup: () => ({ devices: setupEntries }) }) as unknown as DeviceTransport,
-      getDeviceConfiguration: () => [],
       getSteppedLoadProfile: () => undefined,
       getExpectedPowerKwOverrides: () => overrides,
       getLearnedPowerPeaks: () => ({}),
@@ -66,11 +63,11 @@ describe('typed power figure conversion', () => {
     });
   };
 
-  const boot = (stored: DeviceExpectedPowerOverrides): FlowBackedDeviceState => {
+  const boot = (stored: DeviceExpectedPowerOverrides): DevicePowerFigures => {
     mockHomeyInstance.settings.set(DEVICE_EXPECTED_POWER_OVERRIDES, stored);
-    const flowBacked = buildFlowBacked();
-    flowBacked.loadPersistedState();
-    return flowBacked;
+    const powerFigures = buildPowerFigures();
+    powerFigures.loadPersistedState();
+    return powerFigures;
   };
 
   beforeEach(() => {
@@ -85,9 +82,9 @@ describe('typed power figure conversion', () => {
   });
 
   it('turns a typed figure on an unmetered relay PELS limits into its last-resort maximum', () => {
-    const flowBacked = boot({ heater: { kw: 6, ts: NOW, origin: 'settings' } });
+    const powerFigures = boot({ heater: { kw: 6, ts: NOW, origin: 'settings' } });
 
-    flowBacked.convertTypedPowerFigures();
+    powerFigures.convertTypedPowerFigures();
 
     expect(mockHomeyInstance.settings.get(LAST_RESORT_DEVICES)).toEqual({ heater: 6000 });
     expect(mockHomeyInstance.settings.get(DEVICE_EXPECTED_POWER_OVERRIDES)).toEqual({});
@@ -106,9 +103,9 @@ describe('typed power figure conversion', () => {
       meter: { kw: 1.5, ts: NOW, origin: 'settings' },
       flowed: { kw: 3, ts: NOW, origin: 'flow' },
     };
-    const flowBacked = boot(stored);
+    const powerFigures = boot(stored);
 
-    flowBacked.convertTypedPowerFigures();
+    powerFigures.convertTypedPowerFigures();
 
     expect(grantWrites).toBe(0);
     expect(mockHomeyInstance.settings.get(LAST_RESORT_DEVICES)).toBeNull();
@@ -116,22 +113,22 @@ describe('typed power figure conversion', () => {
   });
 
   it('writes nothing when no figure was typed', () => {
-    const flowBacked = boot({});
+    const powerFigures = boot({});
     const setSpy = vi.spyOn(mockHomeyInstance.settings, 'set');
 
-    flowBacked.convertTypedPowerFigures();
+    powerFigures.convertTypedPowerFigures();
 
     expect(setSpy).not.toHaveBeenCalled();
     expect(grantWrites).toBe(0);
   });
 
   it('looks once per boot', () => {
-    const flowBacked = boot({ heater: { kw: 6, ts: NOW, origin: 'settings' } });
+    const powerFigures = boot({ heater: { kw: 6, ts: NOW, origin: 'settings' } });
     controllable = { heater: false };
 
-    flowBacked.convertTypedPowerFigures();
+    powerFigures.convertTypedPowerFigures();
     controllable = { heater: true };
-    flowBacked.convertTypedPowerFigures();
+    powerFigures.convertTypedPowerFigures();
 
     expect(grantWrites).toBe(0);
     expect(mockHomeyInstance.settings.get(LAST_RESORT_DEVICES)).toBeNull();
@@ -154,9 +151,9 @@ describe('typed power figure conversion', () => {
 
   it('keeps an existing last-resort maximum and only removes the typed figure', () => {
     mockHomeyInstance.settings.set(LAST_RESORT_DEVICES, { heater: 4000 });
-    const flowBacked = boot({ heater: { kw: 6, ts: NOW, origin: 'settings' } });
+    const powerFigures = boot({ heater: { kw: 6, ts: NOW, origin: 'settings' } });
 
-    flowBacked.convertTypedPowerFigures();
+    powerFigures.convertTypedPowerFigures();
 
     expect(mockHomeyInstance.settings.get(LAST_RESORT_DEVICES)).toEqual({ heater: 4000 });
     expect(mockHomeyInstance.settings.get(DEVICE_EXPECTED_POWER_OVERRIDES)).toEqual({});

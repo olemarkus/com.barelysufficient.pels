@@ -42,7 +42,6 @@ export function registerAppFlowCards(
     handleOperatingModeChange: (rawMode) => ctx.handleOperatingModeChange(rawMode),
     getCurrentPriceLevel: () => requirePriceCoordinator(ctx).getCurrentHourPriceLevel(),
     getPriceLevelChangesWithin: (window) => requirePriceCoordinator(ctx).getPriceLevelChangesWithin(window),
-    areFlowBackedCardsAvailable: () => ctx.flowBacked.areFlowBackedCardsAvailable(),
     recordPowerSample: createFlowPowerSampleReceiver({
       readPowerSource: () => readConfiguredPowerSource(ctx.homey.settings),
       nowMs: () => ctx.getNow().getTime(),
@@ -76,16 +75,14 @@ export function registerAppFlowCards(
       requireDeviceManager(ctx).resolveTemperatureTarget(deviceId, temperatureC)
     ),
     refreshSnapshot: (options) => ctx.refreshTargetDevicesSnapshot(options),
-    getHomeyDevicesForFlow: () => ctx.flowBacked.getHomeyDevicesForFlow(),
-    getHomeyDeviceForFlow: (deviceId) => ctx.flowBacked.getHomeyDeviceForFlow(deviceId),
-    reportFlowBackedCapability: (deviceId, capabilityId, value) => (
-      ctx.flowBacked.reportFlowBackedCapability(deviceId, capabilityId, value)
+    reportEvBatteryLevel: (chargerId, percent, now) => (
+      requireDeviceManager(ctx).reportEvBatteryLevel(chargerId, percent, now)
     ),
     reportEvCarChargeLimit: (chargerId, percent) => requireDeviceManager(ctx).reportCarChargeLimit(chargerId, percent),
     reportSteppedLoadActualStep: (deviceId, stepId, planningPowerW) => (
       ctx.deviceControlHelpers.reportSteppedLoadActualStep(deviceId, stepId, planningPowerW)
     ),
-    setExpectedOverride: (deviceId, kw) => ctx.flowBacked.setExpectedOverride(deviceId, kw),
+    setExpectedOverride: (deviceId, kw) => ctx.powerFigures.setExpectedOverride(deviceId, kw),
     storeFlowPriceData: (kind, raw) => requirePriceCoordinator(ctx).storeFlowPriceData(kind, raw),
     // Flow and scheduled commands share the hardened per-device write and its recorder notifications.
     ...createSmartTaskCommandPort(ctx),

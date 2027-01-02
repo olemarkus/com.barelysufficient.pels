@@ -1853,8 +1853,8 @@ md-filled-tonal-button.is-busy {
 
 /* `data-tooltip` chips opt into the help cursor so the tooltip affordance
    is discoverable on hover. Ported from the retired `.chip[data-tooltip]`
-   selector so the device-list state chips (Unavailable / Budget exempt /
-   Flow-backed) keep their help cursor after consolidating onto `.plan-chip`. */
+   selector so the device-list state chips (Unavailable / Budget exempt)
+   keep their help cursor after consolidating onto `.plan-chip`. */
 .plan-chip[data-tooltip] {
   cursor: help;
 }
@@ -4383,7 +4383,7 @@ label.pels-text-settings-label {
 }
 
 /* Compact variant of the canonical `.plan-chip` primitive used by the
-   device-list state chips (Unavailable / Budget exempt / Flow-backed).
+   device-list state chips (Unavailable / Budget exempt).
    Only padding + line-height tighten — the chip primitive already lands
    `--chip-font-size` (xs) / `--chip-font-weight` (semibold). */
 .device-row__state-chip {

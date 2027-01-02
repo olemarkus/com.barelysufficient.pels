@@ -130,7 +130,7 @@ describe('planExecutableSteppedLoad', () => {
   });
 
   it('materializes a flow-confirmed prepared step while the device is off', () => {
-    // Restore-from-off for a flow-backed stepper: no observed report can exist
+    // Restore-from-off for a Flow-driven stepper: no observed report can exist
     // while off, but the prepare command was confirmed by the flow
     // (stepCommandStatus success for lastDesiredStepId). That confirmation is
     // the materialization evidence that lets the binary turn-on proceed.

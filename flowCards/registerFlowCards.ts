@@ -18,8 +18,6 @@ import { registerEvCarAssociationCards } from './evCarAssociationCards';
 import type { SettingsUiRecommendationCarsRead } from '../packages/contracts/src/settingsUi/carLink';
 import type { HeadroomCardQuery, HeadroomForDeviceDecision } from '../lib/plan/planHeadroomDevice';
 import type { ObservedHeadroom } from '../lib/power/lastTotalPower';
-import type { FlowInventoryDevice, FlowReportedCapabilityId } from '../lib/device/transport/flowReportedCapabilities';
-import type { FlowBackedCapabilityReportOutcome } from '../lib/device/flowBackedCapabilityReport';
 import { startRuntimeSpan } from '../lib/utils/runtimeTrace';
 import type { CombinedHourlyPrice } from '../lib/price/priceTypes';
 import type { Logger as PinoLogger } from '../lib/logging/logger';
@@ -31,7 +29,6 @@ import {
   registerManagedDeviceCondition,
 } from './deviceSettingsCards';
 import { registerCapacityShortfallSustainedTrigger } from './capacityShortfallCards';
-import { registerFlowBackedDeviceCards } from './flowBackedDeviceCards';
 import { registerDeadlineObjectiveCards } from './deadlineObjectiveCards';
 import { registerAllowSmartTaskRescueCard } from './smartTaskRescueCard';
 import { registerCapacityAndModeCards, registerOperatingModeChangedTrigger } from './modeCards';
@@ -69,7 +66,6 @@ export type ClearDeferredObjectiveForDevice = (params: {
 
 export type FlowCardDeps = SmartTaskCommandPort & {
   homey: FlowHomeyLike;
-  areFlowBackedCardsAvailable: () => boolean;
   structuredLog: {
     info: (payload: Record<string, unknown>) => void;
   };
@@ -123,13 +119,7 @@ export type FlowCardDeps = SmartTaskCommandPort & {
    */
   normalizeTemperatureTarget: (deviceId: string, temperatureC: number) => number;
   refreshSnapshot: (options?: SnapshotRefreshOptions) => Promise<void>;
-  getHomeyDevicesForFlow: () => Promise<FlowInventoryDevice[]>;
-  getHomeyDeviceForFlow: (deviceId: string) => Promise<FlowInventoryDevice | undefined>;
-  reportFlowBackedCapability: (
-    deviceId: string,
-    capabilityId: FlowReportedCapabilityId,
-    value: boolean | number | string,
-  ) => FlowBackedCapabilityReportOutcome;
+  reportEvBatteryLevel: (chargerId: string, percent: number, now: number) => void;
   reportEvCarChargeLimit: (chargerId: string, percent: number) => void;
   reportSteppedLoadActualStep: (
     deviceId: string,
@@ -178,9 +168,6 @@ export function registerFlowCards(deps: FlowCardDeps): void {
     registerCapacityAndModeCards(deps);
     registerEvSocCard(deps);
     registerEvCarChargeLimitCard(deps);
-    if (deps.areFlowBackedCardsAvailable()) {
-      registerFlowBackedDeviceCards(deps);
-    }
     registerSteppedLoadCards(deps);
     registerEvChargingPhaseCard(deps);
     registerDeviceCapacityControlCards(deps);

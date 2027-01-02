@@ -49,7 +49,7 @@ export type SettingsUiDeviceListItem = ObservedDeviceState
   & ObservedStateOfChargeProbe
   & MeasuredPowerObservedProbe
   & Pick<DeviceDescriptor,
-    | 'deviceClass' | 'deviceType' | 'budgetExempt' | 'flowBacked'
+    | 'deviceClass' | 'deviceType' | 'budgetExempt'
     | 'powerCapable' | 'controllable' | 'expectedPowerKw' | 'expectedPowerSource'
     | 'capabilities'
     | 'controlAdapter' | 'binaryControllable' | 'isEvCharger' | 'isBatteryOrSolar' | 'managed'

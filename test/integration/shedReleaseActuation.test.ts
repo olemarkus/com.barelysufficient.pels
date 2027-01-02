@@ -121,8 +121,8 @@ describe('applyShedReleaseIntent', () => {
   });
 
   it('dispatches the binary turn-off as a lifecycle release: off the capacity path, diagnostic-only', async () => {
-    // The binary disable must carry lifecycleRelease so both the direct write and any
-    // deferred flow-backed confirmation record via the diagnostic-only recorder (no
+    // The binary disable must carry lifecycleRelease so both the direct write and the
+    // later confirmation record via the diagnostic-only recorder (no
     // capacity cooldown markers), and skip the capacity throttle / pendingSheds path.
     const ctx = buildCtx();
     await applyShedReleaseIntent(

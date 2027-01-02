@@ -861,7 +861,6 @@ describe('Easee native charger current', () => {
   describe('charging switch writes', () => {
     const CHARGER_CURRENT_PATH = `manager/devices/device/${EASEE_ID}/capability/target_charger_current`;
     const CHARGING_SWITCH_PATH = `manager/devices/device/${EASEE_ID}/capability/evcharger_charging`;
-    const triggerFlow = vi.fn();
 
     // The charger as the Easee app publishes it after PELS set 0 A: paused, the
     // session still open, and `evcharger_charging` false because it is not charging.
@@ -886,7 +885,7 @@ describe('Easee native charger current', () => {
       try {
         const deviceManager = createEaseeTransport(nativeWiringEnabled);
         await deviceManager.refreshSnapshot({ includeLivePower: false, meterDeviceIds: [] });
-        await deviceManager.requestBinaryControl(EASEE_ID, desired, triggerFlow);
+        await deviceManager.requestBinaryControl(EASEE_ID, desired);
       } finally {
         restoreMockRestClient();
       }
@@ -971,7 +970,7 @@ describe('Easee native charger current', () => {
           meterDeviceIds: [],
         });
         await refresh();
-        await deviceManager.requestBinaryControl(EASEE_ID, desired, triggerFlow);
+        await deviceManager.requestBinaryControl(EASEE_ID, desired);
         await refresh();
         return deviceManager.getSnapshot()[0]?.binaryControl;
       } finally {
@@ -1020,7 +1019,6 @@ describe('Easee native charger current', () => {
   });
 
   describe('charging switch in the order Easee reports it', () => {
-    const triggerFlow = vi.fn();
 
     // A charger PELS reads over REST and then hears about in realtime. `put` holds
     // what PELS writes, as Homey does, so a later refresh reads it back.
@@ -1066,7 +1064,7 @@ describe('Easee native charger current', () => {
       const { deviceManager, refresh, report, switchOn } = await createLiveEasee();
       await refresh();
 
-      await deviceManager.requestBinaryControl(EASEE_ID, false, triggerFlow);
+      await deviceManager.requestBinaryControl(EASEE_ID, false);
       await emitCapability(EASEE_ID, 'target_charger_current', 0);
       await report('evcharger_charging_state', 'plugged_in_paused');
       expect(switchOn()).toEqual({ on: false });
@@ -1085,7 +1083,7 @@ describe('Easee native charger current', () => {
       });
       await refresh();
 
-      await deviceManager.requestBinaryControl(EASEE_ID, true, triggerFlow);
+      await deviceManager.requestBinaryControl(EASEE_ID, true);
       await emitCapability(EASEE_ID, 'target_charger_current', 6);
       await report('evcharger_charging_state', 'plugged_in_charging');
       await report('evcharger_charging_state', 'plugged_in_paused');
@@ -1104,7 +1102,7 @@ describe('Easee native charger current', () => {
       });
       await refresh();
 
-      await deviceManager.requestBinaryControl(EASEE_ID, true, triggerFlow);
+      await deviceManager.requestBinaryControl(EASEE_ID, true);
       await deviceManager.requestSteppedLoadStep({
         deviceId: EASEE_ID,
         profile: presetProfile,
@@ -1139,7 +1137,7 @@ describe('Easee native charger current', () => {
       await refresh();
       expect(deviceManager.getSnapshotByDeviceId(EASEE_ID)?.evChargingState).toBe('plugged_in_finished');
 
-      await deviceManager.requestBinaryControl(EASEE_ID, true, triggerFlow);
+      await deviceManager.requestBinaryControl(EASEE_ID, true);
 
       expect(put.mock.calls).toEqual([[CHARGER_CURRENT_PATH, pelsCapabilityWrite(6)]]);
     });
@@ -1154,7 +1152,7 @@ describe('Easee native charger current', () => {
       await report('evcharger_charging_state', 'plugged_out');
       expect(deviceManager.getSnapshotByDeviceId(EASEE_ID)?.evChargingState).toBe('plugged_in_finished');
 
-      await deviceManager.requestBinaryControl(EASEE_ID, true, triggerFlow);
+      await deviceManager.requestBinaryControl(EASEE_ID, true);
 
       expect(put.mock.calls).toEqual([[CHARGER_CURRENT_PATH, pelsCapabilityWrite(6)]]);
     });
@@ -1170,7 +1168,7 @@ describe('Easee native charger current', () => {
       await refresh();
       expect(switchOn()).toEqual({ on: false });
 
-      await deviceManager.requestBinaryControl(EASEE_ID, true, triggerFlow);
+      await deviceManager.requestBinaryControl(EASEE_ID, true);
       expect(put.mock.calls).toEqual([[CHARGER_CURRENT_PATH, pelsCapabilityWrite(6)]]);
       await emitCapability(EASEE_ID, 'target_charger_current', 6);
       expect(switchOn()).toEqual({ on: true });
@@ -1203,7 +1201,7 @@ describe('Easee native charger current', () => {
       }, WITH_STATUS);
       await refresh();
 
-      await deviceManager.requestBinaryControl(EASEE_ID, false, triggerFlow);
+      await deviceManager.requestBinaryControl(EASEE_ID, false);
       await emitCapability(EASEE_ID, 'target_charger_current', 0);
       await report('charger_status', 'Completed');
       expect(switchOn()).toEqual({ on: false });
@@ -1218,7 +1216,7 @@ describe('Easee native charger current', () => {
         const { deviceManager, put, refresh } = await createLiveEasee(notCharging(status), WITH_STATUS);
         await refresh();
 
-        await deviceManager.requestBinaryControl(EASEE_ID, true, triggerFlow);
+        await deviceManager.requestBinaryControl(EASEE_ID, true);
 
         expect(put.mock.calls).toEqual([[CHARGING_SWITCH_PATH, pelsCapabilityWrite(true)]]);
       },
@@ -1232,7 +1230,7 @@ describe('Easee native charger current', () => {
       await report('charger_status', 'Car connected');
       await report('evcharger_charging_state', 'plugged_in');
 
-      await deviceManager.requestBinaryControl(EASEE_ID, true, triggerFlow);
+      await deviceManager.requestBinaryControl(EASEE_ID, true);
 
       expect(put.mock.calls).toEqual([[CHARGING_SWITCH_PATH, pelsCapabilityWrite(true)]]);
     });
@@ -1243,10 +1241,10 @@ describe('Easee native charger current', () => {
       const { deviceManager, put, refresh } = await createLiveEasee(notCharging('Completed'), WITH_STATUS, false);
       await refresh();
 
-      await deviceManager.requestBinaryControl(EASEE_ID, true, triggerFlow);
+      await deviceManager.requestBinaryControl(EASEE_ID, true);
       expect(put).not.toHaveBeenCalled();
 
-      await deviceManager.requestBinaryControl(EASEE_ID, false, triggerFlow);
+      await deviceManager.requestBinaryControl(EASEE_ID, false);
       expect(put.mock.calls).toEqual([[CHARGING_SWITCH_PATH, pelsCapabilityWrite(false)]]);
     });
 
@@ -1256,7 +1254,7 @@ describe('Easee native charger current', () => {
         const { deviceManager, put, refresh } = await createLiveEasee(notCharging(status), WITH_STATUS, false);
         await refresh();
 
-        await deviceManager.requestBinaryControl(EASEE_ID, true, triggerFlow);
+        await deviceManager.requestBinaryControl(EASEE_ID, true);
 
         expect(put.mock.calls).toEqual([[CHARGING_SWITCH_PATH, pelsCapabilityWrite(true)]]);
       },
@@ -1274,11 +1272,11 @@ describe('Easee native charger current', () => {
       await emitCapability(EASEE_ID, 'evcharger_charging_state', 'unplugged');
 
       expect(deviceManager.getSnapshotByDeviceId(EASEE_ID)).toBeDefined();
-      await expect(deviceManager.requestBinaryControl(EASEE_ID, true, triggerFlow)).rejects.toThrow('not ready');
+      await expect(deviceManager.requestBinaryControl(EASEE_ID, true)).rejects.toThrow('not ready');
       expect(put).not.toHaveBeenCalled();
 
       await emitCapability(EASEE_ID, 'evcharger_charging_state', 'plugged_in_paused');
-      await deviceManager.requestBinaryControl(EASEE_ID, true, triggerFlow);
+      await deviceManager.requestBinaryControl(EASEE_ID, true);
       expect(put.mock.calls).toEqual([[
         `manager/devices/device/${EASEE_ID}/capability/target_charger_current`,
         pelsCapabilityWrite(6),

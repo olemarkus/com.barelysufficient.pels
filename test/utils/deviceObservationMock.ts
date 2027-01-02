@@ -12,14 +12,8 @@ import { transportSnapshotFixtures } from './deviceSnapshotFixture';
 
 /**
  * Adds `getSnapshotByDeviceId` derived from the same backing snapshot source
- * as `getSnapshot`, plus a no-op `dispatchObservedStateForDevice`, so test mocks
- * for `DeviceTransport` stay in sync with the production
- * interface without each call site having to wire the accessors manually.
- *
- * `dispatchObservedStateForDevice` exists on the live transport so wiring paths
- * that mutate a snapshot in place (e.g. flow-backed freshness sync) can push the
- * change into the observer projection; a default no-op keeps ad-hoc stubs from
- * throwing on that call. A caller that wants to assert on it can pass its own.
+ * as `getSnapshot`, so test mocks for `DeviceTransport` stay in sync with the
+ * production interface without each call site having to wire the accessors manually.
  *
  * Use this whenever a test builds an ad-hoc deviceManager stub. Snapshot
  * mutations made through the same backing array are visible to both
@@ -40,8 +34,6 @@ export const withGetSnapshotByDeviceId = <T extends { getSnapshot: () => TargetD
   isTargetPowerControlRefused: (deviceId: string) => boolean;
   isLastResortAvailable: (deviceId: string) => boolean;
   chargingCurrentControl: DeviceTransport['chargingCurrentControl'];
-  dispatchObservedStateForDevice: (deviceId: string, capabilityId?: string) => void;
-  isFlowBackedCapability: (deviceId: string, capabilityId: string) => boolean;
 } => {
   const deviceConfigurationStore = new DeviceConfigurationStore();
   // Resolved through the fixture identity helper: an ad-hoc stub's snapshots
@@ -50,7 +42,6 @@ export const withGetSnapshotByDeviceId = <T extends { getSnapshot: () => TargetD
     transportSnapshotFixtures(mock.getSnapshot() as unknown as TransportDeviceSnapshot[]),
   );
   return {
-    dispatchObservedStateForDevice: () => {},
     deviceConfigurationStore,
     getAssociatedCar: () => undefined,
     getNativeRelayBinding: () => undefined,
@@ -64,24 +55,9 @@ export const withGetSnapshotByDeviceId = <T extends { getSnapshot: () => TargetD
     chargingCurrentControl: partialDouble<DeviceTransport['chargingCurrentControl']>({
       unusedBuiltInControl: () => 'none',
     }),
-    isFlowBackedCapability: (deviceId, capabilityId) => {
-    const snapshot = mock.getSnapshot().find((entry) => entry.id === deviceId) as
-      | (TargetDeviceSnapshot & TransportControlBindingProbe)
-      | undefined;
-    return snapshot?.flowBackedCapabilityIds?.includes(capabilityId) === true;
-    },
     ...mock,
     getSnapshotByDeviceId: (deviceId: string) => mock.getSnapshot().find((entry) => entry.id === deviceId) as
       | (TargetDeviceSnapshot & TransportControlBindingProbe)
       | undefined,
   };
 };
-
-/**
- * The same enriched stub, widened to `DeviceTransport` for direct assignment to
- * `app.deviceManager`. The members provided are typechecked against the real
- * transport; the rest are absent — see `partialDouble`.
- */
-export const deviceTransportDouble = <T extends { getSnapshot: () => TargetDeviceSnapshot[] }>(
-  mock: T,
-): DeviceTransport => partialDouble<DeviceTransport>(withGetSnapshotByDeviceId(mock));

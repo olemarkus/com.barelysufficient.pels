@@ -13,7 +13,7 @@
  * A HOLD NEEDS A TRANSITION, NOT A LEVEL. The single most dangerous mistake here
  * is reading "device is off while the plan says keep" as a user action: that is
  * ALSO what PELS failing to turn a device ON looks like. A slow device (cloud,
- * Zigbee, flow-backed) that takes longer than its command-confirmation window to confirm a
+ * Zigbee) that takes longer than its command-confirmation window to confirm a
  * restore emits exactly that shape, so a level-based test fabricates a hold on
  * the first shed/restore cycle and strands the device. `startHold` therefore
  * requires an observed ON→OFF transition on the control capability, which PELS's
@@ -24,8 +24,8 @@
  * the provenance at the OFF edge and pair it only with the same observation.
  *
  * PROVENANCE. A transaction-matched PELS OFF never starts a hold. For reads
- * and Flow reports without that attribution, the observer-owned store answers "was this OFF
- * ours?" for native and Flow-backed control alike. It is consulted for a
+ * without that attribution, the observer-owned store answers "was this OFF
+ * ours?". It is consulted for a
  * pending command in EITHER direction: mid-command is mid-command, and a
  * pending ON is precisely the slow-restore case above. A recently confirmed
  * OFF remains attributable briefly so duplicate/reordered observations cannot

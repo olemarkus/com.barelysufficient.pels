@@ -74,7 +74,6 @@ describe('projectDeviceSurfaces', () => {
       ...descriptor('p'),
       ...observed('p'),
       binaryCapabilityId: 'onoff',
-      flowBackedCapabilityIds: ['onoff'],
     } as unknown as TransportDeviceSnapshot;
     const [surfaces] = projectDeviceSurfaces([parsed]);
     expect(Object.keys(surfaces!).sort()).toEqual([

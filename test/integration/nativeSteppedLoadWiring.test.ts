@@ -242,7 +242,7 @@ const buildFlowSteppedLoad = (): HomeyDeviceLike => {
   const readAt = new Date().toISOString();
   return { ...HOMEY_DEVICE_FIELDS,
     id: 'flow-step-1',
-    name: 'Flow backed charger',
+    name: 'Flow driven charger',
     class: 'socket',
     capabilities: ['onoff', 'measure_power'],
     capabilitiesObj: {
@@ -2160,7 +2160,7 @@ describe('native stepped-load wiring', () => {
       event: 'stepped_load_command_failed',
       reasonCode: 'flow_trigger_failed',
       deviceId: 'flow-step-1',
-      deviceName: 'Flow backed charger',
+      deviceName: 'Flow driven charger',
       desiredStepId: 'medium',
       planningPowerW: 1750,
       commandTransport: 'flow',
@@ -2209,7 +2209,7 @@ describe('native stepped-load wiring', () => {
         event: 'stepped_load_flow_trigger_unacknowledged',
         reasonCode: 'flow_trigger_timeout',
         deviceId: 'flow-step-1',
-        deviceName: 'Flow backed charger',
+        deviceName: 'Flow driven charger',
         desiredStepId: 'medium',
         planningPowerW: 1750,
         commandTransport: 'flow',

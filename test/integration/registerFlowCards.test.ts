@@ -1,4 +1,3 @@
-import { projectFlowInventoryDevice } from '../../lib/device/transport/flowReportedCapabilities';
 import { captureDebugTopic } from '../utils/loggerCapture';
 import { registerFlowCards, type FlowCardDeps } from '../../flowCards/registerFlowCards';
 import { readAllObjectives } from '../../lib/objectives/deferredObjectives/objectiveStore';
@@ -8,7 +7,6 @@ import {
   createDeferredObjectiveHoursRemainingBus,
   createDeferredObjectivePlanRevisionBus,
 } from '../../lib/objectives/deferredObjectives';
-import type { FlowBackedCapabilityReportOutcome } from '../../lib/device/flowBackedCapabilityReport';
 import { PELS_MEASURE_STEP_CAPABILITY_ID } from '../../packages/shared-domain/src/steppedLoadSyntheticCapabilities';
 import { createEvTargetPowerConfig } from '../../packages/shared-domain/src/evTargetPowerConfig';
 import { buildTargetPowerReachabilityState } from '../../lib/device/targetPowerReachability';
@@ -27,7 +25,6 @@ import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
 import { transportSnapshotFixture } from '../utils/deviceSnapshotFixture';
 import type { HeadroomForDeviceDecision } from '../../lib/plan/planHeadroomDevice';
 import type { ObservedHeadroom } from '../../lib/power/lastTotalPower';
-import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 
 const steppedProfile: SteppedLoadProfile = {
   steps: [
@@ -59,15 +56,6 @@ const nativeSteppedSnapshot = (
     activationEnabled: true,
   },
   suggestedSteppedLoadProfile: steppedProfile,
-  ...overrides,
-});
-
-const stateChangedOutcome = (
-  overrides: Partial<FlowBackedCapabilityReportOutcome> = {},
-): FlowBackedCapabilityReportOutcome => ({
-  kind: 'state_changed',
-  valueChanged: true,
-  freshnessAdvanced: true,
   ...overrides,
 });
 
@@ -106,7 +94,6 @@ const buildDeps = (overrides: Partial<FlowCardDeps> = {}) => {
       settings: { get: vi.fn(), set: vi.fn(), unset: vi.fn(), getKeys: vi.fn(() => []) },
     },
     // What production always wires; a case that needs another answer overrides it.
-    areFlowBackedCardsAvailable: () => true,
     isDeviceInMainHome: () => true,
     hasMainHomeSmartTaskAuthority: () => true,
     getDeferredObjectiveActivePlans: () => null,
@@ -135,9 +122,7 @@ const buildDeps = (overrides: Partial<FlowCardDeps> = {}) => {
     readSmartTaskInProgress: vi.fn(() => 'unavailable' as const),
     normalizeTemperatureTarget: vi.fn((_deviceId: string, temperatureC: number) => temperatureC),
     refreshSnapshot: vi.fn().mockResolvedValue(undefined),
-    getHomeyDevicesForFlow: vi.fn().mockResolvedValue([]),
-    getHomeyDeviceForFlow: vi.fn().mockResolvedValue(undefined),
-    reportFlowBackedCapability: vi.fn(() => stateChangedOutcome()),
+    reportEvBatteryLevel: vi.fn(),
     reportEvCarChargeLimit: vi.fn(),
     reportSteppedLoadActualStep: vi.fn((): ReportSteppedLoadActualStepResult => 'changed'),
     setExpectedOverride: vi.fn(() => false),
@@ -591,22 +576,6 @@ describe('registerFlowCards', () => {
     });
   });
 
-  it('keeps EV SoC card registration when generic flow-backed cards are unavailable', () => {
-    const { deps, actionListeners, triggerListeners } = buildDeps({
-      areFlowBackedCardsAvailable: () => false,
-    });
-
-    registerFlowCards(deps);
-
-    expect(actionListeners.report_flow_backed_device_onoff).toBeUndefined();
-    expect(actionListeners.report_flow_backed_device_evcharger_charging).toBeUndefined();
-    expect(actionListeners.report_evcharger_battery_level).toEqual(expect.any(Function));
-    expect(actionListeners.report_evcharger_car_charge_limit).toEqual(expect.any(Function));
-    expect(triggerListeners.flow_backed_device_turn_on_requested).toBeUndefined();
-    expect(triggerListeners.flow_backed_device_refresh_requested).toBeUndefined();
-    expect(actionListeners.report_stepped_load_actual_step).toEqual(expect.any(Function));
-  });
-
   it('lists EV target-power devices in desired stepped-load autocomplete', async () => {
     const { deps, triggerAutocompleteListeners } = buildDeps({
       getSnapshot: vi.fn().mockResolvedValue([
@@ -982,7 +951,7 @@ describe('registerFlowCards', () => {
       battery_percent: 42,
     })).resolves.toBe(true);
 
-    expect(deps.reportFlowBackedCapability).toHaveBeenCalledWith('ev-1', 'measure_battery', 42);
+    expect(deps.reportEvBatteryLevel).toHaveBeenCalledWith('ev-1', 42, expect.any(Number));
     expect(deps.refreshSnapshot).not.toHaveBeenCalled();
     expect(structuredInfo).toHaveBeenCalledWith(expect.objectContaining({
       event: 'ev_soc_reported',
@@ -991,37 +960,6 @@ describe('registerFlowCards', () => {
       percent: 42,
       batteryLevel: { kind: 'known', percent: 42, observedAtMs: Date.parse('2026-03-11T10:00:00Z'), carId: null },
     }));
-  });
-
-  it('keeps EV SoC reports available when generic flow-backed cards are unavailable', async () => {
-    const { deps, actionListeners } = buildDeps({
-      areFlowBackedCardsAvailable: () => false,
-      getSnapshot: vi.fn()
-        .mockResolvedValueOnce([
-          { id: 'ev-1', name: 'Zaptec Go', deviceClass: 'evcharger', isEvCharger: true, binaryControl: { on: false }, targets: [], expectedPowerKw: 1 },
-        ])
-        .mockResolvedValueOnce([
-          {
-            id: 'ev-1',
-            expectedPowerKw: 1,
-            name: 'Zaptec Go',
-            deviceClass: 'evcharger',
-            isEvCharger: true,
-            binaryControl: { on: false },
-            targets: [],
-            stateOfCharge: stateOfChargeFixture({ percent: 42, observedAtMs: Date.parse('2026-03-11T10:00:00Z') }),
-          },
-        ]),
-    });
-
-    registerFlowCards(deps);
-
-    await expect(actionListeners.report_evcharger_battery_level({
-      device: 'ev-1',
-      battery_percent: 42,
-    })).resolves.toBe(true);
-
-    expect(deps.reportFlowBackedCapability).toHaveBeenCalledWith('ev-1', 'measure_battery', 42);
   });
 
   it('records an EV charger battery report without refreshing the snapshot', async () => {
@@ -1051,7 +989,7 @@ describe('registerFlowCards', () => {
       battery_percent: 39,
     })).resolves.toBe(true);
 
-    expect(deps.reportFlowBackedCapability).toHaveBeenCalledWith('ev-1', 'measure_battery', 39);
+    expect(deps.reportEvBatteryLevel).toHaveBeenCalledWith('ev-1', 39, expect.any(Number));
     expect(deps.refreshSnapshot).not.toHaveBeenCalled();
   });
 
@@ -1909,262 +1847,6 @@ describe('registerFlowCards', () => {
       errorMessage: "No configured stepped-load step matches 1662 W. Closest upward step is 'medium' at 1750 W, "
         + 'with an allowed margin of 87.5 W below the step; this report is 88 W below.',
     }));
-  });
-
-  it('does not refresh snapshot when a flow-backed report is unchanged', async () => {
-    const { deps, actionListeners } = buildDeps({
-      reportFlowBackedCapability: vi.fn(() => stateChangedOutcome({
-        kind: 'noop',
-        valueChanged: false,
-        freshnessAdvanced: false,
-      })),
-      getHomeyDeviceForFlow: vi.fn().mockResolvedValue(projectFlowInventoryDevice(
-        { ...HOMEY_DEVICE_FIELDS, id: 'dev-1', name: 'Relay', class: 'socket', capabilities: ['onoff'] },
-      )),
-    });
-
-    registerFlowCards(deps);
-
-    await expect(actionListeners.report_flow_backed_device_onoff({
-      device: 'dev-1',
-      state: 'on',
-    })).resolves.toBe(true);
-
-    expect(deps.getHomeyDevicesForFlow).not.toHaveBeenCalled();
-    expect(deps.refreshSnapshot).not.toHaveBeenCalled();
-    expect(deps.reportFlowBackedCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
-    expect(deps.structuredLog?.info).toHaveBeenCalledWith(expect.objectContaining({
-      event: 'flow_backed_capability_report_native_overlap',
-      sourceCardId: 'report_flow_backed_device_onoff',
-      deviceId: 'dev-1',
-      deviceName: 'Relay',
-      capabilityId: 'onoff',
-      value: true,
-      reportKind: 'noop',
-      valueChanged: false,
-      freshnessAdvanced: false,
-      nativeCapabilityPresent: true,
-    }));
-  });
-
-  it('parses EV car connection autocomplete values as boolean flow reports', async () => {
-    const { deps, actionListeners } = buildDeps({
-      getHomeyDeviceForFlow: vi.fn().mockResolvedValue(projectFlowInventoryDevice(
-        { ...HOMEY_DEVICE_FIELDS, id: 'dev-1', name: 'Wallbox', class: 'evcharger', capabilities: ['evcharger_charging', 'alarm_generic.car_connected'] },
-      )),
-    });
-
-    registerFlowCards(deps);
-
-    await expect(actionListeners.report_flow_backed_device_evcharger_car_connected({
-      device: 'dev-1',
-      state: { id: 'connected', name: 'Connected' },
-    })).resolves.toBe(true);
-
-    expect(deps.getHomeyDevicesForFlow).not.toHaveBeenCalled();
-    expect(deps.refreshSnapshot).not.toHaveBeenCalled();
-    expect(deps.reportFlowBackedCapability).toHaveBeenCalledWith('dev-1', 'alarm_generic.car_connected', true);
-    expect(deps.structuredLog?.info).toHaveBeenCalledWith(expect.objectContaining({
-      event: 'flow_backed_capability_reported',
-      sourceCardId: 'report_flow_backed_device_evcharger_car_connected',
-      deviceId: 'dev-1',
-      deviceName: 'Wallbox',
-      capabilityId: 'alarm_generic.car_connected',
-      value: true,
-      nativeCapabilityPresent: false,
-    }));
-  });
-
-  it('parses EV resumable autocomplete values as boolean flow reports', async () => {
-    const { deps, actionListeners } = buildDeps({
-      getHomeyDeviceForFlow: vi.fn().mockResolvedValue(projectFlowInventoryDevice(
-        { ...HOMEY_DEVICE_FIELDS, id: 'dev-1', name: 'Wallbox', class: 'evcharger', capabilities: ['evcharger_charging'] },
-      )),
-    });
-
-    registerFlowCards(deps);
-
-    await expect(actionListeners.report_flow_backed_device_evcharger_resumable({
-      device: 'dev-1',
-      state: { id: 'yes', name: 'Yes' },
-    })).resolves.toBe(true);
-
-    expect(deps.getHomeyDevicesForFlow).not.toHaveBeenCalled();
-    expect(deps.refreshSnapshot).not.toHaveBeenCalled();
-    expect(deps.reportFlowBackedCapability).toHaveBeenCalledWith('dev-1', 'pels_evcharger_resumable', true);
-    expect(deps.structuredLog?.info).toHaveBeenCalledWith(expect.objectContaining({
-      event: 'flow_backed_capability_reported',
-      sourceCardId: 'report_flow_backed_device_evcharger_resumable',
-      deviceId: 'dev-1',
-      deviceName: 'Wallbox',
-      capabilityId: 'pels_evcharger_resumable',
-      value: true,
-      nativeCapabilityPresent: false,
-    }));
-  });
-
-  it('uses the Homey inventory for flow-backed device autocomplete', async () => {
-    const { deps, actionAutocompleteListeners } = buildDeps({
-      getHomeyDevicesForFlow: vi.fn().mockResolvedValue([
-        { ...HOMEY_DEVICE_FIELDS, id: 'dev-2', name: 'Garage Charger', zoneName: 'Garage', class: 'evcharger', capabilities: ['evcharger_charging'] },
-        { ...HOMEY_DEVICE_FIELDS, id: 'dev-1', name: 'Attic Relay', class: 'socket', capabilities: ['onoff'] },
-      ].map(projectFlowInventoryDevice)),
-    });
-
-    registerFlowCards(deps);
-
-    const options = await actionAutocompleteListeners.report_flow_backed_device_evcharger_charging.device('garage');
-    expect(options).toEqual([{ id: 'dev-2', name: 'Garage Charger' }]);
-  });
-
-  it('disambiguates duplicate flow-backed device names with zone labels', async () => {
-    const { deps, actionAutocompleteListeners } = buildDeps({
-      getHomeyDevicesForFlow: vi.fn().mockResolvedValue([
-        { ...HOMEY_DEVICE_FIELDS, id: 'dev-1', name: 'Wallbox', zone: 'Garage', class: 'socket', capabilities: ['onoff'] },
-        { ...HOMEY_DEVICE_FIELDS, id: 'dev-2', name: 'Wallbox', zone: 'Driveway', class: 'socket', capabilities: ['onoff'] },
-      ].map(projectFlowInventoryDevice)),
-    });
-
-    registerFlowCards(deps);
-
-    const options = await actionAutocompleteListeners.report_flow_backed_device_onoff.device('wallbox');
-    expect(options).toEqual([
-      { id: 'dev-2', name: 'Wallbox (Driveway)' },
-      { id: 'dev-1', name: 'Wallbox (Garage)' },
-    ]);
-  });
-
-  it('uses human-friendly EV car connection autocomplete labels', async () => {
-    const { deps, actionAutocompleteListeners } = buildDeps();
-
-    registerFlowCards(deps);
-
-    const options = await actionAutocompleteListeners.report_flow_backed_device_evcharger_car_connected.state('dis');
-    expect(options).toEqual([
-      { id: 'disconnected', name: 'Disconnected' },
-    ]);
-  });
-
-  it('uses yes/no EV resumable autocomplete labels', async () => {
-    const { deps, actionAutocompleteListeners } = buildDeps();
-
-    registerFlowCards(deps);
-
-    const options = await actionAutocompleteListeners.report_flow_backed_device_evcharger_resumable.state('n');
-    expect(options).toEqual([
-      { id: 'no', name: 'No' },
-    ]);
-  });
-
-  it('limits EV flow-backed device autocomplete to evcharger devices only', async () => {
-    const { deps, actionAutocompleteListeners } = buildDeps({
-      getHomeyDevicesForFlow: vi.fn().mockResolvedValue([
-        { ...HOMEY_DEVICE_FIELDS, id: 'ev-1', name: 'Wallbox', class: 'evcharger', capabilities: ['evcharger_charging'] },
-        { ...HOMEY_DEVICE_FIELDS, id: 'socket-1', name: 'Wallbox', class: 'socket', capabilities: ['onoff'] },
-      ].map(projectFlowInventoryDevice)),
-    });
-
-    registerFlowCards(deps);
-
-    const options = await actionAutocompleteListeners.report_flow_backed_device_evcharger_car_connected.device('wallbox');
-    expect(options).toEqual([{ id: 'ev-1', name: 'Wallbox' }]);
-  });
-
-  it('limits EV resumable autocomplete to evcharger devices only', async () => {
-    const { deps, actionAutocompleteListeners } = buildDeps({
-      getHomeyDevicesForFlow: vi.fn().mockResolvedValue([
-        { ...HOMEY_DEVICE_FIELDS, id: 'ev-1', name: 'Wallbox', class: 'evcharger', capabilities: ['evcharger_charging'] },
-        { ...HOMEY_DEVICE_FIELDS, id: 'socket-1', name: 'Wallbox', class: 'socket', capabilities: ['onoff'] },
-      ].map(projectFlowInventoryDevice)),
-    });
-
-    registerFlowCards(deps);
-
-    const options = await actionAutocompleteListeners.report_flow_backed_device_evcharger_resumable.device('wallbox');
-    expect(options).toEqual([{ id: 'ev-1', name: 'Wallbox' }]);
-  });
-
-  it('limits flow-backed on/off request autocomplete to devices still missing native onoff', async () => {
-    const { deps, triggerAutocompleteListeners } = buildDeps({
-      getHomeyDevicesForFlow: vi.fn().mockResolvedValue([
-        { ...HOMEY_DEVICE_FIELDS, id: 'dev-1', name: 'Relay', class: 'socket', capabilities: [] },
-        { ...HOMEY_DEVICE_FIELDS, id: 'dev-2', name: 'Native Relay', class: 'socket', capabilities: ['onoff'] },
-      ].map(projectFlowInventoryDevice)),
-    });
-
-    registerFlowCards(deps);
-
-    const options = await triggerAutocompleteListeners.flow_backed_device_turn_on_requested.device('relay');
-    expect(options).toEqual([{ id: 'dev-1', name: 'Relay' }]);
-  });
-
-  it('limits EV charging request autocomplete to EV chargers still missing native evcharger_charging', async () => {
-    const { deps, triggerAutocompleteListeners } = buildDeps({
-      getHomeyDevicesForFlow: vi.fn().mockResolvedValue([
-        { ...HOMEY_DEVICE_FIELDS, id: 'ev-1', name: 'Wallbox', class: 'evcharger', capabilities: [] },
-        { ...HOMEY_DEVICE_FIELDS, id: 'ev-2', name: 'Native Wallbox', class: 'evcharger', capabilities: ['evcharger_charging'] },
-        { ...HOMEY_DEVICE_FIELDS, id: 'socket-1', name: 'Socket', class: 'socket', capabilities: [] },
-      ].map(projectFlowInventoryDevice)),
-    });
-
-    registerFlowCards(deps);
-
-    const options = await triggerAutocompleteListeners.flow_backed_device_start_charging_requested.device('wallbox');
-    expect(options).toEqual([{ id: 'ev-1', name: 'Wallbox' }]);
-  });
-
-  it('matches flow-backed request triggers by device id only', async () => {
-    const { deps, triggerListeners } = buildDeps();
-
-    registerFlowCards(deps);
-
-    await expect(triggerListeners.flow_backed_device_turn_on_requested(
-      { device: 'dev-1' },
-      { deviceId: 'dev-1' },
-    )).resolves.toBe(true);
-    await expect(triggerListeners.flow_backed_device_turn_off_requested(
-      { device: 'dev-1' },
-      { deviceId: 'dev-2' },
-    )).resolves.toBe(false);
-    await expect(triggerListeners.flow_backed_device_start_charging_requested(
-      { device: 'ev-1' },
-      { deviceId: 'ev-1' },
-    )).resolves.toBe(true);
-    await expect(triggerListeners.flow_backed_device_stop_charging_requested(
-      { device: 'ev-1' },
-      { deviceId: 'ev-1' },
-    )).resolves.toBe(true);
-  });
-
-  it('excludes temperature and unknown-class devices from binary flow-backed autocomplete', async () => {
-    const { deps, actionAutocompleteListeners } = buildDeps({
-      getHomeyDevicesForFlow: vi.fn().mockResolvedValue([
-        { ...HOMEY_DEVICE_FIELDS, id: 'dev-1', name: 'Relay', class: 'socket', capabilities: ['onoff'] },
-        { ...HOMEY_DEVICE_FIELDS, id: 'dev-2', name: 'Thermostat', class: 'heater', capabilities: ['target_temperature', 'measure_temperature'] },
-        { ...HOMEY_DEVICE_FIELDS, id: 'dev-3', name: 'Mystery', class: 'light', capabilities: ['onoff'] },
-      ].map(projectFlowInventoryDevice)),
-    });
-
-    registerFlowCards(deps);
-
-    const options = await actionAutocompleteListeners.report_flow_backed_device_onoff.device('');
-    expect(options).toEqual([{ id: 'dev-1', name: 'Relay' }]);
-  });
-
-  it('rejects unsupported devices even if a crafted id is passed to a flow-backed action card', async () => {
-    const { deps, actionListeners } = buildDeps({
-      getHomeyDeviceForFlow: vi.fn().mockResolvedValue(projectFlowInventoryDevice(
-        { ...HOMEY_DEVICE_FIELDS, id: 'dev-1', name: 'Thermostat', class: 'heater', capabilities: ['target_temperature', 'measure_temperature'] },
-      )),
-    });
-
-    registerFlowCards(deps);
-
-    await expect(actionListeners.report_flow_backed_device_onoff({
-      device: 'dev-1',
-      state: 'on',
-    })).rejects.toThrow('Selected device is not supported for this card.');
-    expect(deps.reportFlowBackedCapability).not.toHaveBeenCalled();
   });
 
   describe('EV car association cards', () => {

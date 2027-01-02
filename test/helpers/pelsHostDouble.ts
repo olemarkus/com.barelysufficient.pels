@@ -7,7 +7,7 @@ import { PhasePeakLog } from '../../lib/power/phasePeakLog';
 import { vi } from 'vitest';
 import type { PelsHost } from '../../lib/app/pelsHost';
 import type { SteppedCommandStore } from '../../lib/executor/steppedCommandStore';
-import type { FlowBackedDeviceState } from '../../lib/device/flowBackedDeviceState';
+import type { DevicePowerFigures } from '../../lib/device/devicePowerFigures';
 import { partialDouble } from './partialDouble';
 import { createPlanStatusRegistry } from '../../lib/plan/planStatusRegistry';
 import { createEmptyPowerCalibrationSnapshot } from '../../lib/device/devicePowerCalibration';
@@ -54,9 +54,9 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
     deviceManager: undefined,
     controlContests: { contestedControl: () => undefined },
     steppedCommandStore: partialDouble<SteppedCommandStore>({ isLevelUnconfirmed: () => false }),
-    flowBacked: partialDouble<FlowBackedDeviceState>({
+    powerFigures: partialDouble<DevicePowerFigures>({
       convertTypedPowerFigures: () => undefined,
-      powerFigureChecks: partialDouble<FlowBackedDeviceState['powerFigureChecks']>({
+      powerFigureChecks: partialDouble<DevicePowerFigures['powerFigureChecks']>({
         read: () => undefined, readAll: () => [],
       }),
     }),

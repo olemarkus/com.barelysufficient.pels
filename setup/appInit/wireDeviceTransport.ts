@@ -20,6 +20,7 @@ import { createCalibrationSnapshotMutationHook } from '../../lib/device/devicePo
 import type { Logger as PinoLogger } from '../../lib/logging/logger';
 import { createExternalOffHoldPolicy } from '../../lib/observer/externalOffHoldSettings';
 import { EvCarOfferLimitStore } from '../../lib/device/evCarOfferLimitStore';
+import { FlowBatteryReports } from '../../lib/device/flowBatteryReports';
 import { createEvCarLinkRepository, createPersistedEvCarLinkAccess } from '../../lib/device/evCarLinkStore';
 import type { HomeyDeviceList } from '../../lib/ports/homeyDeviceList';
 import { createDeviceEventStore } from '../../lib/diagnostics/deviceEventStore';
@@ -141,7 +142,8 @@ export function buildDeviceTransport(
     // them while still re-anchoring the window, so the peak of the steadiest
     // devices would have expired in the store while memory said it was fresh. The
     // persist writes only the rows that changed.
-    flowBacked: ctx.flowBacked,
+    powerFigures: ctx.powerFigures,
+    flowBattery: new FlowBatteryReports(ctx.homey.settings),
     batteryManaged: ctx.batteryManaged,
   });
 }

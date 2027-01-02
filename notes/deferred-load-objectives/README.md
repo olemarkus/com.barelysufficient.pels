@@ -814,8 +814,6 @@ The same internal model must support different user-facing languages:
   stored usable energy when available, and mode constraints.
 - EV chargers: battery percent, target percent, connected/session state, conservative charge rate,
   and departure time.
-- Generic flow-backed storage: reported percent, stored energy, remaining energy, target, and
-  deadline values supplied by flows or PELS config.
 
 Percent, temperature, and manual reports are input languages. Internal planning should prefer
 energy, conservative net rate, and time.
@@ -875,35 +873,7 @@ The enduring design rule still holds: the planner consumes a generic objective e
 conservative-energy/rate/time terms, never raw EV or water-heater semantics, and uses a derated
 (conservative net gain) rate for feasibility, not raw electrical power.
 
-## Native vs Flow-Backed Inputs
-
-PELS needs two integration modes.
-
-### Generic Flow-Backed Objectives
-
-Flow-backed objectives are a later exposure layer, not the first public surface. Generic devices
-must eventually provide objective data through explicit PELS flow cards, PELS user configuration,
-or a purpose-built integration. PELS should not inspect arbitrary app-specific settings for generic
-devices.
-
-Future generic inputs may include:
-
-- report progress percent
-- report current stored energy in kWh
-- report remaining objective energy in kWh
-- report measured storage temperature
-- set target percent
-- set target temperature
-- set capacity in kWh
-- set soft deadline
-- clear objective
-
-These cards should not be exposed until objective planning, diagnostics, and user-facing semantics
-are ready enough that the feature can be explained and supported end to end. If a flow later
-reports only percent without capacity, remaining energy, or a direct time estimate, PELS may
-display the progress but must not produce optimistic deadline planning.
-
-### Native Adapters
+## Native Adapters
 
 Native adapters may use known capability mappings, settings, and device profiles. Native discovery
 must be explicit per adapter or device family. Do not scrape arbitrary setting names into generic

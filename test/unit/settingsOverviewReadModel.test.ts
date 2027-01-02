@@ -633,7 +633,7 @@ describe('settingsOverviewReadModel', () => {
   it('names what carries the level back when step commands keep going unconfirmed', () => {
     // A Flow that never reports the level back leaves the card saying "Increasing
     // to Max" for as long as PELS keeps asking. Say what to check instead.
-    const flowBacked = steppedPlanDevice({ currentState: 'on', plannedState: 'keep',
+    const flowDriven = steppedPlanDevice({ currentState: 'on', plannedState: 'keep',
       reportedStepId: 'low', selectedStepId: 'low', desiredStepId: 'max', stepCommandStatus: 'pending' });
     const unanswered = (device: DevicePlanDevice, dryRun = false, unused: 'none' | 'held_by_flow' | 'not_set_up' = 'none') => buildOverviewDeviceCard(device, {
       ...overviewReadModelWiring(),
@@ -644,23 +644,23 @@ describe('settingsOverviewReadModel', () => {
       getDeviceExecutionState: () => ({ ...executionStateFixture(device), stepProgress: 'pending',
         steppedTransitionPending: true, stepCommandUnanswered: true }),
     }).status.reason?.text;
-    expect(unanswered(flowBacked)).toBe('Level change not confirmed — check the Flows that set and report the level');
+    expect(unanswered(flowDriven)).toBe('Level change not confirmed — check the Flows that set and report the level');
 
-    const builtIn = { ...flowBacked, controlAdapter: {
+    const builtIn = { ...flowDriven, controlAdapter: {
       activationEnabled: false,
       currentControl: 'built_in' as const,
     } };
     expect(unanswered(builtIn)).toBe('Level change not confirmed by the device');
     // A Flow holding built-in control back routes the levels through Flows; built-in
     // control reads the level from the device, so point there, not at a report-back Flow.
-    expect(unanswered(flowBacked, false, 'held_by_flow'))
+    expect(unanswered(flowDriven, false, 'held_by_flow'))
       .toBe('Level change not confirmed — disable your Flow to use built-in control');
     // A charger with neither built-in control nor a current-setting Flow has no
     // Flow to check: nothing applies the level until its setup is finished.
-    expect(unanswered(flowBacked, false, 'not_set_up'))
+    expect(unanswered(flowDriven, false, 'not_set_up'))
       .toBe('Level change not applied — finish Charging current setup');
     // Simulation sends no commands, so there is nothing for it to say.
-    expect(unanswered(flowBacked, true)).not.toContain('Level change not confirmed');
+    expect(unanswered(flowDriven, true)).not.toContain('Level change not confirmed');
   });
 
   it('shows binary restore movement even when a stepped device already reports its desired step', () => {

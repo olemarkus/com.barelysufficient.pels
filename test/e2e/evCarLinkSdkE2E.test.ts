@@ -480,6 +480,13 @@ describe('EV car-to-charger link probe (SDK-boundary e2e)', () => {
       source: { kind: 'car', carId: CAR_ID },
       level: { kind: 'known', percent: 40 },
     });
+    // A Flow's battery level for the charger neither replaces nor re-dates the car's.
+    const carLevel = structuredClone(socOf(getLatestTargetSnapshotForTests()));
+    for (const percent of [70, 70]) {
+      await flow._actionCardListeners.report_evcharger_battery_level({ device: CHARGER_ID, battery_percent: percent });
+      await flushDetached();
+      expect(socOf(getLatestTargetSnapshotForTests())).toEqual(carLevel);
+    }
     expect((await chargerFromUi()).associatedCar).toMatchObject({
       carId: CAR_ID, chargingState: 'plugged_out', confirmed: true, socPct: 40,
     });

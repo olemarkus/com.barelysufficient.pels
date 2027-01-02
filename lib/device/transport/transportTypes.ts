@@ -1,3 +1,4 @@
+import type { DevicePowerFigures } from '../devicePowerFigures';
 import type { ControlContestRecording } from '../../ports/controlContest';
 import type { DeviceControlSettings } from '../deviceControlSettings';
 import type { BatteryManagedRead } from '../../ports/batteryControlOwner';
@@ -28,7 +29,7 @@ import type {
     ObservedStateChangedEvent,
     ObservedStateEmitterDispatcher,
 } from '../../ports/observedStateEvents';
-import type { FlowReportedCapabilitiesForDevice } from './flowReportedCapabilities';
+import type { FlowBatteryReports } from '../flowBatteryReports';
 
 /**
  * Hysteresis threshold for the binary-settle EDGE detector
@@ -62,7 +63,7 @@ type LearnedPeakChangedListener = { onLearnedPeakChanged: () => void };
 /**
  * What the app hands the transport: the two power maps it shares with
  * persistence. The estimator's log-dedupe state is the transport's own, created
- * there, and a moved learned peak is persisted through `flowBacked`.
+ * there, and a moved learned peak is persisted through `powerFigures`.
  */
 export type DeviceTransportPowerState = Pick<PowerEstimateState, 'expectedPowerKwOverrides' | 'lastKnownPowerKw'>;
 
@@ -139,15 +140,8 @@ export type NativeWiringRead = {
     steppedLoadFlowSetup(deviceId: string): PendingSteppedLoad['reason'] | 'ready';
 };
 
-/**
- * The Flow-backed device state the transport reads and writes: the capability
- * values Flow cards reported, and the learned peaks it persists when a reading
- * moves one. Answered by `FlowBackedDeviceState` (`lib/device/flowBackedDeviceState.ts`).
- */
-export type FlowBackedRead = {
-    getFlowReportedCapabilitiesForDevice(deviceId: string): FlowReportedCapabilitiesForDevice;
-    persistLearnedPeaks(): void;
-};
+/** The car battery levels Flows reported for chargers. */
+export type FlowBatteryRead = Pick<FlowBatteryReports, 'lastReport'>;
 
 export type DeviceTransportOptions = {
     externalPower?: {
@@ -221,8 +215,9 @@ export type DeviceTransportOptions = {
       | 'lastResortDevices' | 'isManaged'>>;
     /** Native wiring and Flow conflicts (`BuiltInControlFlowConflicts`). */
     nativeWiring: NativeWiringRead;
-    /** The Flow-reported capability values and learned peaks (`FlowBackedDeviceState`). */
-    flowBacked: FlowBackedRead;
+    flowBattery: FlowBatteryRead & Pick<FlowBatteryReports, 'report'>;
+    /** Persists the learned peaks when a reading moves one. */
+    powerFigures: Pick<DevicePowerFigures, 'persistLearnedPeaks'>;
     /** A home battery's Managed choice (`lib/battery`). */
     batteryManaged: BatteryManagedRead;
 };
