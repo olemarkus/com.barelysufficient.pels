@@ -49,6 +49,34 @@ describe('external temperature attribution', () => {
     expect(observer.observe(deviceId, report(21, 3_000, 1), 3_000)?.temperature).toBe(21);
   });
 
+  it.each([21, 20])('attributes the rounded answer %s to the write Homey already echoed, once', (rounded) => {
+    const observer = new TemperatureAdjustmentObserver();
+    send(observer, 20.5, 0, 'write');
+    observer.observeEcho(deviceId, 'write', 100);
+    expect(observer.observe(deviceId, report(20.5, 100, 1, false), 100)).toBeUndefined();
+    expect(observer.observe(deviceId, report(rounded, 1_000, 1), 1_000)).toBeUndefined();
+    expect(observer.observe(deviceId, report(41 - rounded, 2_000, 1), 2_000)?.temperature).toBe(41 - rounded);
+    expect(observer.observe(deviceId, report(rounded, 3_000, 1), 3_000)?.temperature).toBe(rounded);
+  });
+
+  it.each([
+    ['an unrelated change', 24, 2_000],
+    ['the confirmation window', 20.5, CONTROL_COMMAND_CONFIRMATION_MS],
+  ])('adopts a value the echoed write could round to after %s', (_name, value, atMs) => {
+    const observer = new TemperatureAdjustmentObserver();
+    send(observer, 20.5, 0, 'write');
+    observer.observeEcho(deviceId, 'write', 100);
+    observer.observe(deviceId, report(value, 1_000, 1, value !== 20.5), 1_000);
+    expect(observer.observe(deviceId, report(21, atMs, 1), atMs)?.temperature).toBe(21);
+  });
+
+  it('adopts a nudge after the echo of a write the device can hold', () => {
+    const observer = new TemperatureAdjustmentObserver();
+    send(observer, 20, 0, 'write');
+    observer.observeEcho(deviceId, 'write', 100);
+    expect(observer.observe(deviceId, report(21, 1_000, 1), 1_000)?.temperature).toBe(21);
+  });
+
   it('adopts a half-degree nudge on a half-step device, even as the first report', () => {
     const observer = new TemperatureAdjustmentObserver();
     send(observer, 25, 0);
