@@ -153,6 +153,15 @@ accepted one with its age; the process's page faults and peak RSS; and V8's heap
 compiled code. Homey's memory warning acts on that RSS, which the app sandbox cannot
 read itself, and reports from many homes are compared on it, low use included. Without
 a Homey reading the section keeps V8's view and the omission says so.
+`Homey memory` states the Homey's model, total and free memory, uptime and reboot reason,
+picked field by field because the same answer holds network names and addresses. A report
+about the whole app adds two histories Homey keeps in Insights at five-minute steps, over
+the report's window and at most 48 hours back: the Homey's memory (`homeyMemoryLog`, free
+memory on a Homey Pro (Early 2023)) and the app's RSS (`appMemoryLog`). A report after a
+stop so holds the hours before it. A step Homey has no value for is `null`; the last one may
+still be under way. Five-minute values can miss a shortage that lasts seconds. The Homey's
+figures are in MB of 1,000,000 bytes, like its log; the app's log is in MB of 1,048,576, like
+`App memory`. A field the model does not provide is `null`, and a read that gave nothing says why.
 The current collector does not dump credentials or raw Homey devices into
 the message, and of stdout only the structured lines it kept. New sections require explicit field
 selection at their diagnostic projection, rather than serializing an owner object.
