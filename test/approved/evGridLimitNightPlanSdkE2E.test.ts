@@ -54,7 +54,7 @@ const KWH_PER_PERCENT = 0.75;
 const HOUSE_KW = 1.5;
 const TARGET_PERCENT = 80;
 const CURRENT_PATH = `manager/devices/device/${CHARGER}/capability/target_charger_current`;
-const PHASES = ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'];
+const PHASES = ['measure_current.p1', 'measure_current.p2', 'measure_current.p3'];
 
 type App = ReturnType<typeof createApp>;
 

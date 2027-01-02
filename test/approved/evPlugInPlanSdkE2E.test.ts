@@ -32,7 +32,7 @@ const START = DAY + 10 * HOUR_MS + 5 * 60_000;
 const CHARGER = 'plug-in-charger';
 const VOLTS = 230;
 const CURRENT_PATH = `manager/devices/device/${CHARGER}/capability/target_charger_current`;
-const PHASES = ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'];
+const PHASES = ['measure_current.p1', 'measure_current.p2', 'measure_current.p3'];
 
 type App = ReturnType<typeof createApp>;
 
