@@ -61,10 +61,8 @@ const readNorway = (value: unknown): NorwayPriceSetup | null => {
   const tariffGroup = readChoice(value.tariffGroup, isNonEmptyString);
   const pricingModel = readChoice(value.pricingModel, isNorwayPriceModel);
   const priceArea = readChoice(value.priceArea, isNonEmptyString);
-  const { municipalityMissing } = value;
   if (!county || !gridCompany || !tariffGroup || !pricingModel || !priceArea) return null;
-  if (typeof municipalityMissing !== 'boolean') return null;
-  return { county, municipalityMissing, gridCompany, tariffGroup, pricingModel, priceArea };
+  return { county, gridCompany, tariffGroup, pricingModel, priceArea };
 };
 
 const SWEDEN_STATUS_KINDS = new Set<unknown>([

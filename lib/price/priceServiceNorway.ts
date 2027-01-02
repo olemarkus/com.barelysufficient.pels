@@ -1,7 +1,12 @@
 import { readSavedFriNettleieFile } from './friNettleieFetch';
 import type { NorwayCapacityTariffRead } from '../../packages/contracts/src/norwayCapacityTariff';
 import { readSavedNorwayCapacityTariff } from './norwayCapacityTariff';
-import { calculateElectricitySupport, getRegionalPricingRules, isConsumptionTaxExempt } from './priceComponents';
+import {
+  calculateElectricitySupport,
+  consumptionTaxNeedsMunicipality,
+  getRegionalPricingRules,
+  isConsumptionTaxExempt,
+} from './priceComponents';
 import {
   getDateKeyInTimeZone,
   getZonedParts,
@@ -19,7 +24,7 @@ import {
 } from './priceServiceNorgespris';
 import type { PriceDataStore } from './priceDataStore';
 import type { SettingsPort } from '../ports/homeyRuntime';
-import type { CombinedHourlyPrice } from './priceTypes';
+import type { CombinedHourlyPrice, PriceScheme } from './priceTypes';
 import type { NorwayPriceModelSetting } from '../../packages/contracts/src/settingsUi/prices';
 
 /** Declared once, in contracts, beside the settings UI read that reports it. */
@@ -71,6 +76,11 @@ export type NorwaySchemeSettings = {
   tariffGroup: string;
   norwayPriceModel: NorwayPriceModel;
 };
+
+/** Whether the county leaves the consumption tax open and the municipality that settles it is not found yet. */
+export const missesNorwayMunicipality = (
+  scheme: PriceScheme, { countyCode, municipalityCode }: NorwaySchemeSettings,
+): boolean => scheme === 'norway' && municipalityCode === null && consumptionTaxNeedsMunicipality(countyCode);
 
 const stringOr = (value: unknown, fallback: string): string => (
   typeof value === 'string' && value ? value : fallback

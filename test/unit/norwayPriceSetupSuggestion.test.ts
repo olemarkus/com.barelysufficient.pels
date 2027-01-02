@@ -96,7 +96,7 @@ describe('classifyHomeyEnergyZone', () => {
 });
 
 const NOTHING_CHOSEN: NorwayPriceSetup = {
-  county: { value: '03', chosen: false }, municipalityMissing: false,
+  county: { value: '03', chosen: false },
   gridCompany: { kind: 'none' },
   tariffGroup: { value: 'Husholdning', chosen: false },
   pricingModel: { value: 'stromstotte', chosen: false },
@@ -150,7 +150,7 @@ describe('NorwayPriceSetupSuggester', () => {
     });
     const nveUrl = new URL(fetchMock.mock.calls[0][0] as string);
     expect(nveUrl.searchParams.get('geometry')).toBe('10.39,63.43');
-    expect(saveMunicipality).toHaveBeenCalledWith('5001');
+    expect(saveMunicipality).not.toHaveBeenCalled();
   });
 
   it('returns an area conflict alongside the grid company and county', async () => {
@@ -183,26 +183,37 @@ describe('NorwayPriceSetupSuggester', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('asks only Kartverket when just the municipality is missing, and saves it', async () => {
+  it('finds the municipality from Kartverket alone, saves it, and asks no one again', async () => {
     answerLookups(NVE_TRONDHEIM, { status: 200, body: { fylkesnummer: '55', kommunenummer: '5544' } });
+    const subject = suggester();
 
-    await expect(suggester().suggest({ ...COMPANY_CHOSEN, municipalityMissing: true }))
-      .resolves.toMatchObject({ gridCompany: { kind: 'none' } });
+    await subject.findMunicipality();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toContain('https://api.kartverket.no/');
     expect(saveMunicipality).toHaveBeenCalledWith('5544');
+    await subject.findMunicipality();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('saves no municipality from a failed lookup, and asks again next time', async () => {
     fetchMock.mockRejectedValueOnce(new Error('timeout'));
     const subject = suggester();
-    const setup = { ...COMPANY_CHOSEN, municipalityMissing: true };
-    await subject.suggest(setup);
+    await subject.findMunicipality();
     expect(saveMunicipality).not.toHaveBeenCalled();
 
     answerLookups(NVE_TRONDHEIM, { status: 200, body: KARTVERKET_TRONDHEIM });
-    await subject.suggest(setup);
+    await subject.findMunicipality();
     expect(saveMunicipality).toHaveBeenCalledWith('5001');
+  });
+
+  it.each([
+    ['outside Norway', { market: { state: 'resolved', country: 'SE' } }],
+    ['whose country is not known', { market: { state: 'unavailable' } }],
+    ['without a location', { location: { kind: 'unavailable' } }],
+  ] as const)('looks up no municipality for a hub %s', async (_label, hub) => {
+    await suggester(hub).findMunicipality();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(saveMunicipality).not.toHaveBeenCalled();
   });
 
   it('reads no zone once the owner chose the price area', async () => {

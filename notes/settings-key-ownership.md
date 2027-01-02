@@ -370,8 +370,8 @@ listed key whose read fails is not an accepted default. The Swedish spot prices
 are persisted in the price userdata cache, scoped to the selected area.
 
 `nettleie_kommune` (owner: `lib/price/priceServiceNorway.ts`) is the four-digit
-number of the municipality the hub is in. Only the runtime writes it, when a
-price setup suggestion looks the location up; the settings UI never does. It is
+number of the municipality the hub is in. Only the runtime writes it, when the
+grid tariff refresh misses it for a Troms home; the settings UI never does. It is
 kept out of `NORWAY_SETTING_KEYS`, because a written key there counts as the
 owner having set up the Norway source. It decides the consumption tax in Troms,
 where only some municipalities are exempt.
