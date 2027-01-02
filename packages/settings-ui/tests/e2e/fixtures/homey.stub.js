@@ -1182,6 +1182,7 @@
       homeyCurrency: typeof settings.homey_prices_currency === 'string' ? settings.homey_prices_currency : null,
       homeyToday: settings.homey_prices_today ?? null,
       homeyTomorrow: settings.homey_prices_tomorrow ?? null,
+      homeyPriceFormula: settings.homey_price_formula_status,
       // Runtime provenance of the PV-forecast source selection (mirrors
       // getSettingsUiPrices). Seed `pv_forecast_source_status` in a scenario to
       // render the Solar forecast provenance line; the default `unknown` is the

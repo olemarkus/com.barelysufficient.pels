@@ -57,7 +57,7 @@ Homey Energy already knows your total home consumption. Instead of creating a Fl
 2. Go to **Settings > Limits & safety**.
 3. Check the selected meter and its reading. If you need to select a meter, choose **Power meter** under **Power source**, then pick the meter under **Whole-home meter**.
 
-![Power source set to Power meter](images/power-source-homey-energy.png)
+![Power source set to Power meter, with the HAN power meter chosen as the whole-home meter](/screenshots/homey-energy/power-source.png)
 
 Once a meter is chosen, PELS polls it every 10 seconds. The Overview tab should show live power data within moments.
 
@@ -118,11 +118,9 @@ Until you choose a price source yourself, PELS uses **Norway (spot + grid tariff
 2. Go to **Settings > Electricity prices**.
 3. Check the source and the prices it supplies. To use the tariff you configured in Homey, select **Homey Energy (dynamic prices)**.
 
-![Price source set to Homey Energy](images/price-source-homey-energy.png)
-
 PELS fetches today's and tomorrow's prices and uses them for price-based optimization. From 13:00 local time, until Homey has published tomorrow's prices, PELS asks for them every half hour. The status card below the selector confirms whether data is flowing.
 
-![Homey Energy price settings panel](images/price-homey-energy-settings.png)
+![Electricity prices with Homey Energy as the price source, and prices found for today and tomorrow](/screenshots/homey-energy/price-source.png)
 
 ### How prices are used
 
