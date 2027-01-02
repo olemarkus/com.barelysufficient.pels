@@ -158,9 +158,8 @@ describe('Thermia heating (SDK boundary)', () => {
     expect(put.mock.calls.some(([path]) => path === cap('onoff.warmwater'))).toBe(false);
   });
 
-  it('sends one switch-on per off reading when the heat pump refuses it', async () => {
+  it('sends one switch-on per off reading when the heat pump stays off', async () => {
     const device = await createHeatPump(false);
-    device.configureCapabilityBehavior('onoff', { onApiWrite: { accept: false } });
     seedSettings(10);
     reportHomePower(() => 200);
     const put = vi.spyOn(mockHomeyInstance.api, 'put');
@@ -170,9 +169,31 @@ describe('Thermia heating (SDK boundary)', () => {
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(switchWrites(put)).toEqual([true]);
 
-    device.setActualCapabilityValue('onoff', false, { emitCapabilityEvent: true });
+    // Homey took the write; the next poll of the heat pump finds it still off.
+    device.setActualCapabilityValue('onoff', false);
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(switchWrites(put)).toEqual([true, true]);
+  });
+
+  it('repeats a failed switch-on at the next read until the heat pump takes it', async () => {
+    const device = await createHeatPump(false);
+    device.configureCapabilityBehavior('onoff', { onApiWrite: { accept: false } });
+    seedSettings(10);
+    reportHomePower(() => 200);
+    const put = vi.spyOn(mockHomeyInstance.api, 'put');
+
+    connectLiveFeed();
+    await createApp().onInit();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(switchWrites(put)).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(switchWrites(put)).toEqual([true, true]);
+
+    device.configureCapabilityBehavior('onoff', { onApiWrite: { accept: true } });
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(device.getActualCapabilityValue('onoff')).toBe(true);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(switchWrites(put)).toEqual([true, true, true]);
   });
 
   it('leaves the switch of an unmanaged heat pump alone', async () => {

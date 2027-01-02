@@ -14,8 +14,10 @@ const logger = getLogger('device/transport');
  * value through the device write service, once per reading: no second write
  * while one is on its way, none for a whole-device read whose reading is dated
  * no later than the last write sent (or is undated after one), and none while
- * Homey reports the device unavailable. A later reading of another value sends it again. A
- * missing or malformed reading sends nothing.
+ * Homey reports the device unavailable. A later reading of another value sends
+ * it again, and after a failed write so does the next whole-device read: Homey
+ * does not report an unchanged value a second time. A missing or malformed
+ * reading sends nothing.
  *
  * This is no plan decision: the planner never sees these capabilities, and
  * only the kept value is ever written.
@@ -24,7 +26,7 @@ export class KeptCapabilityValues {
   /** The kept values of each Homey device, as its last whole-device read declared them. */
   private readonly keptByDevice = new Map<string, readonly CapabilityWrite[]>();
   private readonly sending = new Set<string>();
-  /** When each kept value was last sent, until a reading shows it again. */
+  /** When each kept value was last sent, until a reading shows it again or the write fails. */
   private readonly sentAtMs = new Map<string, number>();
 
   constructor(
@@ -82,6 +84,7 @@ export class KeptCapabilityValues {
           event: 'kept_capability_value_write_failed', deviceId, capabilityId: kept.capabilityId,
           err: normalizeError(error),
         });
+        this.sentAtMs.delete(key);
       })
       .finally(() => this.sending.delete(key));
   }
