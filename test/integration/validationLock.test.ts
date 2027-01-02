@@ -392,7 +392,7 @@ describe('shared validation slice', () => {
     const calls = fake.readCalls();
     expect(calls[0]).toBe(
       'systemctl --user set-property --runtime pels-validation.slice '
-      + 'MemoryHigh=3G MemoryMax=4G MemorySwapMax=512M CPUWeight=20',
+      + 'MemoryHigh=5G MemoryMax=6G MemorySwapMax=512M CPUWeight=20',
     );
     const workload = calls.filter((call) => call.startsWith('systemd-run') && call.includes(' flock '));
     expect(workload).toHaveLength(1);

@@ -51,4 +51,4 @@ Merging pull requests takes time. While we always try to merge your pull request
 
 * `npm test` (alias of `npm run ci`) runs the static checks (`ci:checks`), the runtime Vitest tiers, and the settings UI suite (build, Vitest unit tests, Playwright layout spec). The pre-commit hook runs only lint-staged and a few extra staged-file checks.
 * `npm run ci:full` adds the local Playwright browser matrix and is the closest match to the GitHub Actions workflow.
-* The `pre-push` hook runs `ci:checks`, the unit, integration and settings UI unit tests related to the pushed diff, and `npm run validate` when manifest files change. Runtime e2e and browser suites run in CI.
+* The `pre-push` hook runs `ci:checks` (linting only the pushed files; CI lints everything) alongside the unit, integration and settings UI unit tests related to the pushed diff, and `npm run validate` when manifest files change. Runtime e2e and browser suites run in CI.

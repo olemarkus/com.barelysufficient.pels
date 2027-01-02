@@ -10,7 +10,7 @@ import {
   SETTINGS_UI_UNIT_PATHS,
   SETTINGS_UI_TEST_WIRING_PATHS,
 } from './lib/change-impact.mjs';
-import { runSequential } from './lib/run-parallel.mjs';
+import { runParallel } from './lib/run-parallel.mjs';
 
 const ZERO_SHA_PATTERN = /^0+$/;
 const DRY_RUN = process.env.PELS_PRE_PUSH_DRY_RUN === '1';
@@ -99,9 +99,12 @@ const getDiffRangeForPush = ({ localSha, remoteSha }) => {
 // is gone.
 const isSpec = (file) => /\.test\.tsx?$/u.test(file);
 
+const isLintable = (file) => /\.[cm]?[jt]sx?$/u.test(file);
+
 const planCommands = (changedFiles, deletedFiles) => {
+  const lintFiles = changedFiles.filter((file) => isLintable(file) && !deletedFiles.includes(file));
   const commands = [
-    { label: 'ci:checks', command: 'npm', args: ['run', 'ci:checks'] },
+    { label: 'ci:checks', command: 'npm', args: ['run', 'ci:checks', '--', '--lint-files', ...lintFiles] },
   ];
 
   if (matchesAnyPath(changedFiles, RUNTIME_PATHS)) {
@@ -225,7 +228,8 @@ const main = async () => {
 
   if (DRY_RUN) return;
 
-  await runSequential(commands.map(resolveCommand));
+  // The static checks and the tests hold different locks, so they overlap.
+  await runParallel(commands.map(resolveCommand));
   reportAthomReview(pushRefs);
 };
 
