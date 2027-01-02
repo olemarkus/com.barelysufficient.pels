@@ -1,19 +1,25 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
-const repositoryRoot = process.cwd();
-const guardPath = path.join(repositoryRoot, 'scripts/check-plan-objectives-edge.mjs');
-const fixtureDirectories: string[] = [];
+// The guard takes the repository root from its own location, so a copy of it checks fixtures in a
+// temporary repository. Specs that scan the real lib/ run at the same time and never see them.
+const GUARD = 'scripts/check-plan-objectives-edge.mjs';
+const repositoryRoot = mkdtempSync(path.join(tmpdir(), 'pels-plan-source-guard-'));
+const guardPath = path.join(repositoryRoot, GUARD);
+mkdirSync(path.dirname(guardPath));
+mkdirSync(path.join(repositoryRoot, 'lib'));
+copyFileSync(path.join(process.cwd(), GUARD), guardPath);
+symlinkSync(path.join(process.cwd(), 'node_modules'), path.join(repositoryRoot, 'node_modules'));
 
 type GuardScope = 'plan' | 'ports' | 'widgets' | 'diagnostics';
 
 // Every fixture sits directly under lib/, outside each directory the real guard scans; a
-// relative specifier from it reaches the real layer directories whatever scope it exercises.
+// relative specifier from it reaches the layer directories whatever scope it exercises.
 function createFixture(files: Readonly<Record<string, string>>): string {
-  const fixtureDirectory = mkdtempSync(path.join(repositoryRoot, 'lib/plan-source-guard-fixture-'));
-  fixtureDirectories.push(fixtureDirectory);
+  const fixtureDirectory = mkdtempSync(path.join(repositoryRoot, 'lib/fixture-'));
   for (const [name, source] of Object.entries(files)) {
     const file = path.join(fixtureDirectory, name);
     mkdirSync(path.dirname(file), { recursive: true });
@@ -40,10 +46,8 @@ function guardFailure(fixtureDirectory: string, scope: GuardScope = 'plan'): str
 }
 
 describe('planner peer source guard', () => {
-  afterEach(() => {
-    for (const fixtureDirectory of fixtureDirectories.splice(0)) {
-      rmSync(fixtureDirectory, { recursive: true });
-    }
+  afterAll(() => {
+    rmSync(repositoryRoot, { recursive: true });
   });
 
   it('accepts static imports outside the forbidden peers', () => {
