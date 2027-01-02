@@ -72,10 +72,10 @@ describe('a published plan is never mutated', () => {
     await heater.setCapabilityValue('measure_power', 1200);
     await heater.setCapabilityValue('target_temperature', 18);
     await heater.setCapabilityValue('onoff', true);
-    // The heater accepts the write, but Homey keeps reporting the old setpoint,
-    // so the command stays pending across builds.
+    // The heater accepts the write, but Homey keeps reporting the old setpoint
+    // and its echo is late, so the command stays pending across builds.
     heater.configureCapabilityBehavior('target_temperature', {
-      onApiWrite: { accept: true, updateActual: true, updateApi: false },
+      onApiWrite: { accept: true, updateActual: true, updateApi: false, emitCapabilityEvent: false },
     });
     setMockDrivers({ driverA: new MockDriver('driverA', [heater]) });
     mockHomeyInstance.settings.set(CAPACITY_DRY_RUN, false);

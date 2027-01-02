@@ -38,19 +38,21 @@ type MockCapabilityMetadata = {
   values?: ReadonlyArray<{ id: string }>;
 };
 
+/** Homey echoes every write it accepts to the live feed, also one that changes nothing. */
 const DEFAULT_API_WRITE_BEHAVIOR: Required<MockApiWriteBehavior> = {
   accept: true,
   updateActual: true,
   updateApi: true,
-  emitCapabilityEvent: false,
+  emitCapabilityEvent: true,
   emitDeviceUpdate: false,
 };
 
+/** Homey pushes a changed value as a capability frame, never as a whole-device update. */
 const DEFAULT_EXTERNAL_CHANGE_BEHAVIOR: Required<MockCapabilityMutationBehavior> = {
   updateActual: true,
   updateApi: true,
   emitCapabilityEvent: true,
-  emitDeviceUpdate: true,
+  emitDeviceUpdate: false,
 };
 
 export class MockSettings extends EventEmitter {
@@ -222,7 +224,28 @@ export class MockDevice {
     if (!this.isSetable(capabilityId)) {
       throw new HomeyHttpStatusError(400, homeyErrorBody('Capability Not Setable'));
     }
-    await this.setCapabilityValue(capabilityId, value, transactionId);
+    const written = typeof value === 'number' ? this.fitToCapability(capabilityId, value) : value;
+    await this.setCapabilityValue(capabilityId, written, transactionId);
+  }
+
+  /** Homey fits a written number to the capability before the device gets it: its step, its range and its exclude band. */
+  private fitToCapability(capabilityId: string, value: number): number {
+    const {
+      min = -Infinity, max = Infinity, step = 0, excludeMin, excludeMax,
+    } = this.capabilityMetadata.get(capabilityId) ?? {};
+    const isSetpoint = capabilityId.split('.')[0] === 'target_power';
+    const hasBand = isSetpoint && (excludeMin !== undefined || excludeMax !== undefined);
+    const outsideBand = (watts: number): number => (
+      hasBand && watts > (excludeMin ?? 0) && watts < (excludeMax ?? 0) ? 0 : watts
+    );
+    let fitted = outsideBand(value);
+    if (step > 0) {
+      // A power setpoint rounds toward 0 W, never past what was asked.
+      if (isSetpoint) fitted = outsideBand(Math.trunc(fitted / step) * step);
+      const decimals = String(step).split('.')[1]?.length ?? 0;
+      fitted = Number((Math.round(fitted / step) * step).toFixed(decimals));
+    }
+    return Math.min(max, Math.max(min, fitted));
   }
 
   private isSetable(capabilityId: string): boolean {
@@ -257,11 +280,16 @@ export class MockDevice {
     this.settings = settings;
   }
 
-  /** Homey's own figure for a device whose owner set "Energy used when on": that draw while on, none while off. */
-  private readHomeyEnergyObj(): { W: number } | null {
-    const wattsWhenOn = this.settings.energy_value_on;
-    if (typeof wattsWhenOn !== 'number') return null;
-    return { W: this.capabilityValues.get('onoff') === true ? wattsWhenOn : 0 };
+  /**
+   * Homey's own power figure: the device's reading, or for a device without one
+   * the draw its owner set for on and off. Homey answers `W: null` without either.
+   */
+  private readHomeyEnergyObj(): { W: unknown } {
+    const declared = this.getCapabilities();
+    if (declared.includes('measure_power')) return { W: this.capabilityValues.get('measure_power') ?? null };
+    const { energy_value_on: whenOn, energy_value_off: whenOff } = this.settings;
+    if (!declared.includes('onoff') || typeof whenOn !== 'number' || typeof whenOff !== 'number') return { W: null };
+    return { W: this.capabilityValues.get('onoff') === true ? whenOn : whenOff };
   }
 
   getActualCapabilityValue(capabilityId: string): unknown {
@@ -296,6 +324,11 @@ export class MockDevice {
     behavior: MockCapabilityMutationBehavior = {},
   ): void {
     const resolvedBehavior = this.resolveExternalChangeBehavior(capabilityId, behavior);
+    // Homey drops a report of the value it already holds: no event, and no new date.
+    const isHeld = this.capabilityUpdatedAt.has(capabilityId)
+      && this.capabilityValues.get(capabilityId) === value
+      && this.actualCapabilityValues.get(capabilityId) === value;
+    if (isHeld && resolvedBehavior.updateApi) return;
     this.applyCapabilityMutation(capabilityId, value, resolvedBehavior);
   }
 

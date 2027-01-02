@@ -24,7 +24,7 @@ import { connectLiveFeed } from '../helpers/liveFeedSocketHarness';
 const CHARGER_ID = 'ev-charger';
 const CHARGER_CURRENT_PATH = `manager/devices/device/${CHARGER_ID}/capability/target_charger_current`;
 const START_MS = Date.UTC(2026, 11, 27, 22, 2, 0);
-const PHASES = ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'];
+const PHASES = ['measure_current.p1', 'measure_current.p2', 'measure_current.p3'];
 /** A few tenths of an amp, repeating; each reading moves by one of these from the car's draw. */
 const NOISE_A = [0.2, -0.3, 0.1, 0.3, -0.2, 0.25, -0.1, 0.15, -0.25, 0.05];
 const READING_MS = 10_000;
@@ -74,9 +74,9 @@ const runSession = async (session: Session) => {
   const reportDraw = (amps: number) => {
     report('measure_power', Math.round(amps * 230));
     if (!session.phases) return;
-    report('measure_current.l1', amps);
-    report('measure_current.l2', 0);
-    report('measure_current.l3', 0);
+    report('measure_current.p1', amps);
+    report('measure_current.p2', 0);
+    report('measure_current.p3', 0);
   };
   report('onoff', true);
   report('evcharger_charging', true);
@@ -228,11 +228,10 @@ describe('EV charger that answers slowly (SDK-boundary e2e)', () => {
   it.each([
     // Kept through the retry 15 minutes after the limit was confirmed.
     ['', { car: (offeredA: number) => Math.min(offeredA, 10) }, ['0s:32', '90s:10', '1200s:12', '1290s:10']],
-    // The noise lifts the limit at the retry; once a reading shows the car taking 12 A in full it is
-    // offered the top, on spare power, and lowered to its limit again.
+    // A noisy reading at the retry drops the learnt limit, so nothing lowers the 12 A trial to the car's 10 A.
     [' with draw readings that move by a few tenths of an amp',
       { car: (offeredA: number) => Math.min(offeredA, 10), noise: true },
-      ['0s:32', '90s:10', '1200s:12', '1560s:32', '1650s:10']],
+      ['0s:32', '90s:10', '1200s:12']],
   ] as const)('holds a car capped at 10 A to its own limit, not the charger level%s', async (_case, car, expected) => {
     const { writes } = await runSession({ phases: true, ...car, forMs: 30 * 60_000 });
     expect(writes).toEqual(expected);

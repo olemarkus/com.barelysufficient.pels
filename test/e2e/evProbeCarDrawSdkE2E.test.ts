@@ -7,7 +7,7 @@
  * An amp-controlled Easee on the EV 1-phase control mode (6 to 32 A) starts a
  * session at 6 A with nothing learned. The charger reports every current PELS
  * sets, or the highest it takes when a case gives it a ceiling. The car answers
- * through the charger's phase currents (`measure_current.l1` to `l3`): it takes
+ * through the charger's phase currents (`measure_current.p1` to `l3`): it takes
  * its whole offer, a fixed share of it, or no more than a cap. Nothing inside
  * PELS is mocked: inputs are Homey settings, capabilities, whole-home power and
  * the clock; outputs are SDK writes and the persisted learned level.
@@ -32,7 +32,7 @@ import { drainPending } from '../utils/asyncDrain';
 
 const CHARGER_ID = 'ev-charger';
 const CHARGER_CURRENT_PATH = `manager/devices/device/${CHARGER_ID}/capability/target_charger_current`;
-const PHASES = ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'] as const;
+const PHASES = ['measure_current.p1', 'measure_current.p2', 'measure_current.p3'] as const;
 /** The rest of the home; a case may raise it to leave the charger less room. */
 let backgroundW = 1_000;
 /** The highest current the charger takes; above it, it keeps this current and reports it. */
@@ -65,9 +65,9 @@ const simulate = (charger: MockDevice, initialCar: Car, reportsPhaseCurrents: bo
     const drawA = car(offeredA);
     await charger.setCapabilityValue('measure_power', Math.round(drawA * 230));
     if (reportsPhaseCurrents) {
-      await charger.setCapabilityValue('measure_current.l1', drawA);
-      await charger.setCapabilityValue('measure_current.l2', 0);
-      await charger.setCapabilityValue('measure_current.l3', 0);
+      await charger.setCapabilityValue('measure_current.p1', drawA);
+      await charger.setCapabilityValue('measure_current.p2', 0);
+      await charger.setCapabilityValue('measure_current.p3', 0);
     }
   };
   const originalPut = mockHomeyInstance.api.put.bind(mockHomeyInstance.api);

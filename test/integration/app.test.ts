@@ -2095,6 +2095,8 @@ describe('MyApp initialization', () => {
     await heater.setCapabilityValue('measure_power', 360);
     await heater.setCapabilityValue('target_temperature', 20);
     await heater.setCapabilityValue('onoff', true);
+    // The echo arrives below, once the command is pending.
+    heater.configureCapabilityBehavior('target_temperature', { onApiWrite: { emitCapabilityEvent: false } });
     setMockDrivers({
       driverA: new MockDriver('driverA', [heater]),
     });

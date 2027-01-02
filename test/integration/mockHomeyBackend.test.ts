@@ -42,7 +42,7 @@ describe('mock Homey backend', () => {
     await expect(device.getCapabilityValue('onoff')).resolves.toBe(true);
   });
 
-  it('pushes an external tile toggle to a connected live feed as a capability frame and a device.update', async () => {
+  it('pushes an external tile toggle to a connected live feed as a capability frame only', async () => {
     const device = new MockDevice('dev-1', 'Heater', ['onoff', 'measure_power']);
     device.setActualCapabilityValue('onoff', true, {
       updateApi: true,
@@ -68,12 +68,7 @@ describe('mock Homey backend', () => {
       device.tapTile();
 
       expect(onCapabilityUpdate).toHaveBeenCalledWith('dev-1', 'onoff', false, expect.any(String));
-      expect(onDeviceUpdate).toHaveBeenCalledWith(expect.objectContaining({
-        id: 'dev-1',
-        capabilitiesObj: expect.objectContaining({
-          onoff: expect.objectContaining({ value: false }),
-        }),
-      }));
+      expect(onDeviceUpdate).not.toHaveBeenCalled();
       expect(device.getActualCapabilityValue('onoff')).toBe(false);
       await expect(device.getCapabilityValue('onoff')).resolves.toBe(false);
     } finally {

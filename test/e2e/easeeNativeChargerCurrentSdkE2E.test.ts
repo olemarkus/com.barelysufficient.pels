@@ -165,7 +165,7 @@ function simulateEasee(charger: MockDevice, car: CarResponse = {}): SimulatedEas
     const apply = async (): Promise<void> => {
       const drawA = car.drawA?.(nextCurrentA) ?? nextCurrentA;
       await charger.setCapabilityValue('measure_power', drawA * 230);
-      if (car.drawA) await charger.setCapabilityValue('measure_current.l1', drawA);
+      if (car.drawA) await charger.setCapabilityValue('measure_current.p1', drawA);
     };
     if (!car.currentChangeDelayMs) {
       await apply();
@@ -347,13 +347,13 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     const wiring = { phaseMode: 'Locked to single phase', detectedPowerGridType: 'TN_3_PHASE' };
     const charger = await buildEaseeCharger(
       { ...wiring, maxChargerCurrent: '16', circuitFuse: '16' },
-      ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'],
+      ['measure_current.p1', 'measure_current.p2', 'measure_current.p3'],
     );
     await charger.setCapabilityValue('target_charger_current', 8);
     await charger.setCapabilityValue('measure_power', carDrawA * 230);
-    await charger.setCapabilityValue('measure_current.l1', carDrawA);
-    await charger.setCapabilityValue('measure_current.l2', 0);
-    await charger.setCapabilityValue('measure_current.l3', 0);
+    await charger.setCapabilityValue('measure_current.p1', carDrawA);
+    await charger.setCapabilityValue('measure_current.p2', 0);
+    await charger.setCapabilityValue('measure_current.p3', 0);
     setMockDrivers({ driverA: new MockDriver('driverA', [charger]) });
     configureRuntime(true);
     mockHomeyInstance.settings.set(CAPACITY_LIMIT_KW, 11);
@@ -377,13 +377,13 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     connectLiveFeed();
     const charger = await buildEaseeCharger(
       { detectedPowerGridType: 'IT_3_PHASE', maxChargerCurrent: '20', circuitFuse: '20' },
-      ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'],
+      ['measure_current.p1', 'measure_current.p2', 'measure_current.p3'],
     );
     await charger.setCapabilityValue('target_charger_current', 6);
     await charger.setCapabilityValue('measure_power', 920);
-    await charger.setCapabilityValue('measure_current.l1', 4.5);
-    await charger.setCapabilityValue('measure_current.l2', 0);
-    await charger.setCapabilityValue('measure_current.l3', 4.5);
+    await charger.setCapabilityValue('measure_current.p1', 4.5);
+    await charger.setCapabilityValue('measure_current.p2', 0);
+    await charger.setCapabilityValue('measure_current.p3', 4.5);
     setMockDrivers({ driverA: new MockDriver('driverA', [charger]) });
     configureRuntime(true);
     mockHomeyInstance.settings.set(DEVICE_POWER_CONTROL_MODES, { [CHARGER_ID]: 'automatic' });
@@ -420,13 +420,13 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     const wiring = { phaseMode: 'Locked to single phase', detectedPowerGridType: 'TN_3_PHASE' };
     const charger = await buildEaseeCharger(
       { ...wiring, maxChargerCurrent: '12', circuitFuse: '12' },
-      ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'],
+      ['measure_current.p1', 'measure_current.p2', 'measure_current.p3'],
     );
     await charger.setCapabilityValue('target_charger_current', 6);
     await charger.setCapabilityValue('measure_power', drawA(6) * 230);
-    await charger.setCapabilityValue('measure_current.l1', drawA(6));
-    await charger.setCapabilityValue('measure_current.l2', 0);
-    await charger.setCapabilityValue('measure_current.l3', 0);
+    await charger.setCapabilityValue('measure_current.p1', drawA(6));
+    await charger.setCapabilityValue('measure_current.p2', 0);
+    await charger.setCapabilityValue('measure_current.p3', 0);
     setMockDrivers({ driverA: new MockDriver('driverA', [charger]) });
     configureRuntime(true);
     mockHomeyInstance.settings.set(DEVICE_POWER_CONTROL_MODES, { [CHARGER_ID]: 'automatic' });
@@ -452,13 +452,13 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     const wiring = { phaseMode: 'Locked to single phase', detectedPowerGridType: 'TN_3_PHASE' };
     const charger = await buildEaseeCharger(
       { ...wiring, maxChargerCurrent: '16', circuitFuse: '16' },
-      ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'],
+      ['measure_current.p1', 'measure_current.p2', 'measure_current.p3'],
     );
     await charger.setCapabilityValue('target_charger_current', 8);
     await charger.setCapabilityValue('measure_power', 4.6 * 230);
-    await charger.setCapabilityValue('measure_current.l1', 4.6);
-    await charger.setCapabilityValue('measure_current.l2', 0);
-    await charger.setCapabilityValue('measure_current.l3', 0);
+    await charger.setCapabilityValue('measure_current.p1', 4.6);
+    await charger.setCapabilityValue('measure_current.p2', 0);
+    await charger.setCapabilityValue('measure_current.p3', 0);
     const heater = new MockDevice('heater', 'Heater', ['onoff', 'measure_power'], 'socket');
     await heater.setCapabilityValue('onoff', true);
     await heater.setCapabilityValue('measure_power', 1_500);
@@ -508,13 +508,13 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     const wiring = { phaseMode: 'Locked to single phase', detectedPowerGridType: 'TN_3_PHASE' };
     const charger = await buildEaseeCharger(
       { ...wiring, maxChargerCurrent: '16', circuitFuse: '16' },
-      ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'],
+      ['measure_current.p1', 'measure_current.p2', 'measure_current.p3'],
     );
     await charger.setCapabilityValue('target_charger_current', 10);
     await charger.setCapabilityValue('measure_power', 10 * 230);
-    await charger.setCapabilityValue('measure_current.l1', 10);
-    await charger.setCapabilityValue('measure_current.l2', 0);
-    await charger.setCapabilityValue('measure_current.l3', 0);
+    await charger.setCapabilityValue('measure_current.p1', 10);
+    await charger.setCapabilityValue('measure_current.p2', 0);
+    await charger.setCapabilityValue('measure_current.p3', 0);
     setMockDrivers({ driverA: new MockDriver('driverA', [charger]) });
     configureRuntime(true);
     mockHomeyInstance.settings.set(CAPACITY_LIMIT_KW, 3.8);
@@ -549,13 +549,13 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     const wiring = { phaseMode: 'Locked to single phase', detectedPowerGridType: 'TN_3_PHASE' };
     const charger = await buildEaseeCharger(
       { ...wiring, maxChargerCurrent: '16', circuitFuse: '16' },
-      ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'],
+      ['measure_current.p1', 'measure_current.p2', 'measure_current.p3'],
     );
     await charger.setCapabilityValue('target_charger_current', 16);
     await charger.setCapabilityValue('measure_power', 16 * 230);
-    await charger.setCapabilityValue('measure_current.l1', 16);
-    await charger.setCapabilityValue('measure_current.l2', 0);
-    await charger.setCapabilityValue('measure_current.l3', 0);
+    await charger.setCapabilityValue('measure_current.p1', 16);
+    await charger.setCapabilityValue('measure_current.p2', 0);
+    await charger.setCapabilityValue('measure_current.p3', 0);
     setMockDrivers({ driverA: new MockDriver('driverA', [charger]) });
     configureRuntime(true);
     mockHomeyInstance.settings.set(DEVICE_POWER_CONTROL_MODES, { [CHARGER_ID]: 'automatic' });
@@ -581,14 +581,14 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     // At 6 A the car tapers to 3 A while the rest of the home takes what it frees; then the home has room again.
     carA = 3;
     easee.setBackgroundW(7_400 + 3 * 230);
-    await charger.setCapabilityValue('measure_current.l1', 3);
+    await charger.setCapabilityValue('measure_current.p1', 3);
     await charger.setCapabilityValue('measure_power', 3 * 230);
     await run(600, 1_500);
     easee.setBackgroundW(1_000);
     await run(1_800, 2_100);
     await drainPending();
     // Lowered by capacity step by step; once tapered at 6 A, the car draws under its offer and is not stepped up.
-    expect(seen).toEqual(['610s:7', '640s:6']);
+    expect(seen).toEqual(['610s:7', '660s:6']);
   });
 
   it('lowers the charger current on target_charger_current without a bridge Flow', async () => {

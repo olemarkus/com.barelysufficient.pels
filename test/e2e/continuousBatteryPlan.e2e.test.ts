@@ -96,6 +96,7 @@ async function startHome(
   const put = vi.spyOn(mockHomeyInstance.api, 'put');
   const app = createApp();
   await app.onInit();
+  let reading = 0;
   return {
     app, battery, put,
     setHouseW: watts => { houseW = watts; },
@@ -103,11 +104,13 @@ async function startHome(
       for (let poll = 0; poll < polls; poll += 1) {
         await vi.advanceTimersByTimeAsync(10_000);
         await drainPending();
+        reading += 1;
         for (const [index, device] of batteries.entries()) {
           if (device.getActualCapabilityValue('target_power_mode') === 'homey') {
             const target = Number(device.getActualCapabilityValue('target_power'));
+            // A battery at its limit moves by a few watts from reading to reading.
             const capW = dischargeCapW[batteryIds[index] ?? ''];
-            device.setActualCapabilityValue('measure_power', capW === undefined ? target : Math.max(target, -capW));
+            device.setActualCapabilityValue('measure_power', capW === undefined ? target : Math.max(target, -capW) + (reading % 2) * 5);
           }
         }
         // The real UI refresh route publishes the simulated battery's current

@@ -16,7 +16,7 @@ const AMPS = 20;
 
 const CIRCUIT = 'target_circuit_current';
 const CHARGER = 'target_charger_current';
-const PHASES = ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'];
+const PHASES = ['measure_current.p1', 'measure_current.p2', 'measure_current.p3'];
 const homey = () => mockHomeyInstance as never;
 
 const gridWattsPerAmp = { TN_3_PHASE: 690, IT_1_PHASE: 230, IT_3_PHASE: Math.sqrt(3) * 230 };

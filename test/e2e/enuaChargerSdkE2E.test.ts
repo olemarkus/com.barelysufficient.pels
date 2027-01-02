@@ -293,8 +293,15 @@ describe.each(GRIDS)('Enua $grid at the SDK boundary', ({ grid, wattsPerAmp }) =
     expect((await readCharger()).reportedStepId).toBe(`${Math.round(observedW)}w`);
   });
 
-  it.each(['null', 'wrong type', 'missing entry', 'undated'] as const)(
-    'waits for a usable native power descriptor when the initial target is %s', async (kind) => {
+  it.each([
+    ['null', 375_000],
+    ['wrong type', 375_000],
+    // Homey reports values live, never what a capability accepts, so a missing entry is
+    // learnt at the next five-minute read and the start follows one restore cooldown later.
+    ['missing entry', 630_000],
+    ['undated', 375_000],
+  ] as const)(
+    'waits for a usable native power descriptor when the initial target is %s', async (kind, startsWithinMs) => {
       const charger = await buildCharger(grid, 32, false);
       const simulation = simulateEnua(charger, wattsPerAmp);
       const get = vi.mocked(mockHomeyInstance.api.get);
@@ -316,7 +323,7 @@ describe.each(GRIDS)('Enua $grid at the SDK boundary', ({ grid, wattsPerAmp }) =
       expect(await readCharger()).toMatchObject({ id: ID, available: true });
       // A later vendor read supplies the observation and any missing metadata;
       // preparation resumes without ever falling back to a 32 A binary start.
-      await vi.advanceTimersByTimeAsync(375_000);
+      await vi.advanceTimersByTimeAsync(startsWithinMs);
       expect(simulation.startCurrents.length).toBeGreaterThan(0);
       expect(simulation.startCurrents.every((amps) => amps >= 6 && amps <= 10)).toBe(true);
     },

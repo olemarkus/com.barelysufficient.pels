@@ -158,6 +158,9 @@ describe('Tesla charging at the Homey boundary', () => {
     const { battery } = await startApp();
     battery.setActualCapabilityValue('charging_state', 'Stopped', { emitCapabilityEvent: true });
     await vi.advanceTimersByTimeAsync(100);
+    battery.setActualCapabilityValue('charging_on', false, { emitCapabilityEvent: true });
+    expect(mockHomeyInstance.settings.get(holdKey)).toBe(true);
+    await vi.advanceTimersByTimeAsync(100);
     battery.setActualCapabilityValue('charging_on', true, { emitCapabilityEvent: true });
     await vi.advanceTimersByTimeAsync(100);
     battery.setActualCapabilityValue('charging_on', false, { emitCapabilityEvent: true });
@@ -168,8 +171,9 @@ describe('Tesla charging at the Homey boundary', () => {
     const { battery } = await startApp();
     battery.setActualCapabilityValue('charging_state', 'Stopped', { emitCapabilityEvent: true });
     await vi.advanceTimersByTimeAsync(100);
-    battery.setActualCapabilityValue('charging_state', null);
-    battery.setActualCapabilityValue('charging_on', false);
+    // Only the whole-device read below carries these two values.
+    battery.setActualCapabilityValue('charging_state', null, { emitCapabilityEvent: false });
+    battery.setActualCapabilityValue('charging_on', false, { emitCapabilityEvent: false });
     emitDeviceUpdate(battery.toHomeyApiDevice());
     expect(mockHomeyInstance.settings.getKeys()).not.toContain(holdKey);
 
@@ -181,7 +185,7 @@ describe('Tesla charging at the Homey boundary', () => {
     expect(mockHomeyInstance.settings.get(holdKey)).toBe(true);
 
     await vi.advanceTimersByTimeAsync(100);
-    battery.setActualCapabilityValue('charging_state', null);
+    battery.setActualCapabilityValue('charging_state', null, { emitCapabilityEvent: false });
     emitDeviceUpdate(battery.toHomeyApiDevice());
     expect(mockHomeyInstance.settings.get(holdKey)).toBe(true);
   });

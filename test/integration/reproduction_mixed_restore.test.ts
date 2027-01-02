@@ -41,7 +41,7 @@ describe('Mixed Type Restoration Throttling', () => {
         // Dev 2: Thermostat (set_temperature)
 
         const dev1 = new MockDevice('dev-1', 'Heater Off', ['onoff', 'measure_power', 'target_temperature']);
-        dev1.setCapabilityValue('measure_power', 1); // 1 kW
+        dev1.setCapabilityValue('measure_power', 1000);
         dev1.setCapabilityValue('onoff', true);
         dev1.setCapabilityValue('target_temperature', 20);
         dev1.setSettings({
@@ -51,7 +51,7 @@ describe('Mixed Type Restoration Throttling', () => {
         });
 
         const dev2 = new MockDevice('dev-2', 'Thermostat Temp', ['target_temperature', 'measure_power']);
-        dev2.setCapabilityValue('measure_power', 1); // 1 kW
+        dev2.setCapabilityValue('measure_power', 1000);
         dev2.setCapabilityValue('target_temperature', 20);
         dev2.setSettings({
             // Priority 1 = most important.

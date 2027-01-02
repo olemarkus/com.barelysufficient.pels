@@ -5,7 +5,7 @@ Alfen-specific stays inside it.
 
 ## Official app (`com.alfen`, `chargepoint` driver)
 
-`lib/device/alfen/` owns it. Behaviour as of version 2.1.1.
+`lib/device/alfen/` owns it. Behaviour as of version 2.1.8.
 
 The app's `target_power` is the charger's external charging limit. A write is
 converted to amps per phase at 230 V, to 0.1 A, and sent to the station. The
@@ -13,15 +13,16 @@ next read publishes the applied limit back in watts. The app reports the phase
 count through `measure_voltage.l2` and `measure_voltage.l3`: a live L2 or L3
 means three phases.
 
-The app declares `target_power` on every station as
-`{ min: 0, max: limit × phases × 230, step: 230, excludeMin: 0, excludeMax: 1380 }`.
-On three phases a 230 W step is a third of an amp, and the 1380 W floor is 2 A
-per phase, which no car charges at. The adapter's `overlay` rebuilds the ladder
+The app declares `target_power` with a 230 W step and, until it has read the
+station, a 1380 W floor; after that the floor is 6 A per phase. On three phases
+a 230 W step is a third of an amp and a 1380 W floor is 2 A per phase, which no
+car charges at. The adapter's `overlay` rebuilds the ladder
 in the station's own whole amps: steps of `phases × 230` W from 6 A to at most
 32 A, bounded by the declared maximum. It uses the same phase rule as the app.
 
 The app's `evcharger_charging` is not a switch. Writing it replaces the same
-limit: `true` sets the station maximum (32 A), `false` sets 0 W. The app
+limit: `true` sets the last limit the app saved, or the station maximum without
+one, and `false` sets 0 W. The app
 publishes it as "is charging now", which a full car or a car waiting to start
 never is. So PELS neither writes nor reads it:
 
@@ -41,8 +42,8 @@ minimum is higher. Realtime and resume read that conversion from the complete
 native ladder retained by the last full read, even in Manual mode; a missing
 native ladder grants no resume command or inferred realtime switch.
 
-The app refreshes the device after every write, so Homey's echo of PELS's
-write confirms the command within seconds.
+PELS does not take Homey's echo of its own write as the new level. The device
+read five seconds after each write confirms it.
 
 `test/e2e/alfenChargerSdkE2E.test.ts` drives PELS against a model of this app's
 behaviour on one and three phases. It covers:
@@ -55,7 +56,7 @@ behaviour on one and three phases. It covers:
 - a resume at the station's own 6 A under a saved EV model with the other phase count.
 
 Without the adapter, PELS steps a three-phase station in thirds of an amp and
-starts it at 32 A through the app's switch.
+starts it through the app's switch, at up to 32 A.
 
 ## Community Pro-line/ACE app (`Alfen.ProlineSingle`, `alfen-ace` driver)
 
