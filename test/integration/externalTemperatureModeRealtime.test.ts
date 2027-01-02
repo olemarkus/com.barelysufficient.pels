@@ -483,6 +483,8 @@ describe('external temperature changes reach the mode through observation', () =
   it('adopts the commanded value after expiry when an earlier poll only saw the old setpoint', async () => {
     const app = await start('update_mode');
     const heater = mockHomeyInstance.drivers.getDrivers().driverA!.getDevices()[0]!;
+    // The write's echo is lost.
+    heater.configureCapabilityBehavior('target_temperature', { onApiWrite: { emitCapabilityEvent: false } });
     await app.deviceManager!.requestTemperatureTarget(deviceId, 18);
     // Simulate Homey's read cache still holding the previous value at its original source time.
     vi.setSystemTime(Date.now() - 1000);

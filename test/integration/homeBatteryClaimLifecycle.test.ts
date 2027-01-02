@@ -228,8 +228,9 @@ describe('home battery claim, stop and hand-back through the real transport', ()
     expect(await owner.releaseClaim(BATTERY, 'idle')).toBe('released');
 
     expect(writes()).toEqual([
+      // Homey's echo confirms the claimed mode, so the second setpoint does not repeat it.
       ['target_power_mode', 'homey'], ['target_power', -1500],
-      ['target_power_mode', 'homey'], ['target_power', 800],
+      ['target_power', 800],
       ['target_power', 0], ['target_power_mode', 'self_consumption'],
     ]);
     expect(settings.get(CLAIM_KEY)).toBeNull();

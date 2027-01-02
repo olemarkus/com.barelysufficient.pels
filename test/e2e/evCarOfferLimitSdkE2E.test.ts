@@ -7,7 +7,7 @@
  *
  * An amp-controlled Easee on the EV 1-phase control mode (6 to 32 A) reports
  * every current PELS sets. The car answers through the charger's phase
- * currents (`measure_current.l1` to `l3`), read again every 10 s. Nothing inside
+ * currents (`measure_current.p1` to `l3`), read again every 10 s. Nothing inside
  * PELS is mocked: inputs are Homey settings, capabilities, whole-home power and
  * the clock; outputs are SDK writes and the persisted limits.
  */
@@ -24,7 +24,7 @@ import { drainPending } from '../utils/asyncDrain';
 
 const CHARGER_ID = 'ev-charger';
 const CHARGER_CURRENT_PATH = `manager/devices/device/${CHARGER_ID}/capability/target_charger_current`;
-const PHASES = ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'] as const;
+const PHASES = ['measure_current.p1', 'measure_current.p2', 'measure_current.p3'] as const;
 const READING_MS = 10_000;
 const MINUTE_MS = 60_000;
 /** Plus or minus 0.3 A, one value a reading. */
@@ -70,9 +70,9 @@ const simulate = (charger: MockDevice, initialCar: Car, reportsPhaseCurrents: bo
     const drawA = plugged ? Math.max(0, car(offeredA, Date.now() - startMs)) : 0;
     await charger.setCapabilityValue('measure_power', Math.round(drawA * 230));
     if (reportsPhaseCurrents) {
-      await charger.setCapabilityValue('measure_current.l1', drawA);
-      await charger.setCapabilityValue('measure_current.l2', 0);
-      await charger.setCapabilityValue('measure_current.l3', 0);
+      await charger.setCapabilityValue('measure_current.p1', drawA);
+      await charger.setCapabilityValue('measure_current.p2', 0);
+      await charger.setCapabilityValue('measure_current.p3', 0);
     }
   };
   const originalPut = mockHomeyInstance.api.put.bind(mockHomeyInstance.api);

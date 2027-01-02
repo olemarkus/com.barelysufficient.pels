@@ -285,7 +285,8 @@ describe.each([1, 3] as const)('Alfen (com.alfen) on %i phase(s) at the SDK boun
     const loggedEvents: LoggedEvent[] = [];
     app.log = recordingLog(loggedEvents, app.log.bind(app));
     await app.onInit();
-    await vi.advanceTimersByTimeAsync(400_000);
+    // Before PELS raises the current: this is about the resume, not about a car that contradicts its model.
+    await vi.advanceTimersByTimeAsync(200_000);
     expect(simulation.powerWrites().find((watts) => watts > 0)).toBe(6 * wattsPerAmp);
     expect(simulation.chargingW()).toBeGreaterThan(0);
     expect(simulation.startWrites).toEqual([]);
