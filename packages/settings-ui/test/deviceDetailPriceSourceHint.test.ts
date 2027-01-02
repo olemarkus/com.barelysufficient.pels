@@ -8,7 +8,7 @@ const pricesRead = vi.hoisted(() => ({
 }));
 
 const NOTHING_CHOSEN: NorwayPriceSetup = {
-  county: { value: '03', chosen: false },
+  county: { value: '03', chosen: false }, municipalityMissing: false,
   gridCompany: { kind: 'none' },
   tariffGroup: { value: 'Husholdning', chosen: false },
   pricingModel: { value: 'stromstotte', chosen: false },

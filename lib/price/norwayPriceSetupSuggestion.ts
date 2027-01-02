@@ -1,6 +1,7 @@
 import type { Logger as PinoLogger } from '../logging/logger';
 import { httpRequest } from '../utils/httpRequest';
 import type { HomeyWebApiGet } from './homeyPriceFormula';
+import { isNorwayMunicipalityCode } from './priceServiceNorway';
 import type {
   NorwayPriceSetup,
   NorwayPriceSetupSuggestion,
@@ -29,14 +30,17 @@ type Lookup<T> = { kind: 'found'; value: T } | { kind: 'none' } | { kind: 'faile
 
 type GridCompany = { organizationNumber: string; name: string };
 
+/** The county and municipality a point is in, by their official numbers. */
+type NorwayPlace = { countyCode: string; municipalityCode: string };
+
 const LOOKUP_TIMEOUT_MS = 8000;
 
 // NVE's map of area concessions: which grid company owns the grid at a point.
 // Its owner id is the company's organization number, the one PELS stores.
 const NVE_GRID_COMPANY_URL = 'https://kart.nve.no/enterprise/rest/services/Nettanlegg4/MapServer/6/query';
 
-// Kartverket's municipality lookup: the county a point is in, by the number
-// PELS stores.
+// Kartverket's municipality lookup: the county and municipality a point is in,
+// by the numbers PELS stores.
 const KARTVERKET_POINT_URL = 'https://api.kartverket.no/kommuneinfo/v1/punkt';
 
 const HOMEY_ENERGY_ZONE_PATH = 'manager/energy/price/electricity/dynamic/zone';
@@ -69,13 +73,17 @@ export const classifyGridCompanyLookup = (body: unknown): Lookup<GridCompany> =>
   return { kind: 'found', value: { organizationNumber, name: name.trim() } };
 };
 
-/** The county number of the point, from Kartverket's answer. */
-export const classifyCountyLookup = (status: number, body: unknown): Lookup<string> => {
+/** The county and municipality of the point, from Kartverket's answer. */
+export const classifyPlaceLookup = (status: number, body: unknown): Lookup<NorwayPlace> => {
   // Kartverket answers a point outside Norway, such as at sea, with 404.
   if (status === 404) return { kind: 'none' };
   if (status !== 200) return { kind: 'failed' };
-  const county = asUnknownRecord(body)?.fylkesnummer;
-  return typeof county === 'string' && COUNTY_CODE.test(county) ? { kind: 'found', value: county } : { kind: 'failed' };
+  const answer = asUnknownRecord(body);
+  const countyCode = answer?.fylkesnummer;
+  const municipalityCode = answer?.kommunenummer;
+  return typeof countyCode === 'string' && COUNTY_CODE.test(countyCode) && isNorwayMunicipalityCode(municipalityCode)
+    ? { kind: 'found', value: { countyCode, municipalityCode } }
+    : { kind: 'failed' };
 };
 
 const zoneArea = (zone: unknown, country: SupportedZoneCountry): string | null => {
@@ -117,11 +125,11 @@ const lookUpGridCompany = async (latitude: number, longitude: number): Promise<L
   }
 };
 
-const lookUpCounty = async (latitude: number, longitude: number): Promise<Lookup<string>> => {
+const lookUpPlace = async (latitude: number, longitude: number): Promise<Lookup<NorwayPlace>> => {
   const search = new URLSearchParams({ nord: String(latitude), ost: String(longitude), koordsys: '4258' });
   try {
     const { status, body } = await fetchJson(`${KARTVERKET_POINT_URL}?${search.toString()}`);
-    return classifyCountyLookup(status, body);
+    return classifyPlaceLookup(status, body);
   } catch {
     return { kind: 'failed' };
   }
@@ -139,67 +147,91 @@ export const NO_NORWAY_PRICE_SETUP_SUGGESTION: NorwayPriceSetupSuggestion = {
   priceArea: NO_PRICE_AREA,
 };
 
-type GridCompanyOutcome = 'not_needed' | 'not_norway' | 'no_location' | 'not_found' | 'failed' | 'found';
+type HubPlaceOutcome = 'not_needed' | 'not_norway' | 'no_location' | 'not_found' | 'failed' | 'found';
 
-/** The grid company part of a suggestion, with how it was reached for the log. */
-type GridCompanyAnswer = { suggestion: SuggestedGridCompany; outcome: GridCompanyOutcome };
+/** The grid company part of a suggestion, with how the hub's location was resolved for the log. */
+type HubPlaceAnswer = { suggestion: SuggestedGridCompany; outcome: HubPlaceOutcome };
 
-const gridCompanyAnswer = (suggestion: SuggestedGridCompany, outcome: GridCompanyOutcome): GridCompanyAnswer => (
-  { suggestion, outcome }
+const noGridCompany = (outcome: HubPlaceOutcome): HubPlaceAnswer => ({ suggestion: NO_GRID_COMPANY, outcome });
+
+const outcomeOf = (lookup: Lookup<unknown>): HubPlaceOutcome => (
+  lookup.kind === 'none' ? 'not_found' : lookup.kind
 );
 
-const settledAnswer = (gridCompany: SuggestedGridCompany): GridCompanyAnswer => (
-  gridCompanyAnswer(gridCompany, gridCompany.kind === 'found' ? 'found' : 'not_found')
-);
+/** Keeps a settled answer for one location; a failed lookup is asked again next time. */
+const settledLookup = <T>() => {
+  let settled: { location: string; answer: Lookup<T> } | null = null;
+  return async (location: string, lookUp: () => Promise<Lookup<T>>): Promise<Lookup<T>> => {
+    if (settled?.location === location) return settled.answer;
+    const answer = await lookUp();
+    if (answer.kind !== 'failed') settled = { location, answer };
+    return answer;
+  };
+};
 
 /**
  * Finds the Norway price settings the owner has not chosen, only when the
- * settings UI asks. The grid company lookup sends the hub's coordinates to NVE
- * and Kartverket, so it runs only while no grid company is chosen and only for
- * a hub known to be in Norway, never in the background. Its settled answer is
- * kept for that location, so opening the page again asks no one; a failed
- * lookup is asked again next time. The price area comes from Homey itself.
+ * settings UI asks. The lookups send the hub's coordinates to NVE and
+ * Kartverket, so they run only while no grid company is chosen or the
+ * municipality the consumption tax depends on is missing, and only for a hub
+ * known to be in Norway, never in the background. A settled answer is kept for
+ * that location, so opening the page again asks no one. The price area comes
+ * from Homey itself.
+ *
+ * The municipality is a fact about where the home is, not a preference, so it
+ * is saved as soon as it is found; the rest waits for the owner.
  */
 export class NorwayPriceSetupSuggester {
-  private settled: { location: string; gridCompany: SuggestedGridCompany } | null = null;
+  private readonly readGridCompany = settledLookup<GridCompany>();
+  private readonly readPlace = settledLookup<NorwayPlace>();
 
-  constructor(private readonly ports: NorwayPriceSetupSuggestionPorts) {}
+  constructor(
+    private readonly ports: NorwayPriceSetupSuggestionPorts,
+    private readonly saveMunicipality: (municipalityCode: string) => void,
+  ) {}
 
   async suggest(norway: NorwayPriceSetup): Promise<NorwayPriceSetupSuggestion> {
-    const [gridCompany, priceArea] = await Promise.all([
-      norway.gridCompany.kind === 'none' ? this.suggestGridCompany() : gridCompanyAnswer(NO_GRID_COMPANY, 'not_needed'),
+    const [hubPlace, priceArea] = await Promise.all([
+      this.resolveHubPlace(norway),
       norway.priceArea.chosen ? NO_PRICE_AREA : this.readHomeyEnergyArea(),
     ]);
     this.ports.structuredLog.info({
       event: 'price_setup_suggestion',
-      gridCompany: gridCompany.outcome,
+      gridCompany: norway.gridCompany.kind === 'none' ? hubPlace.outcome : 'not_needed',
+      municipality: norway.municipalityMissing ? hubPlace.outcome : 'not_needed',
       priceArea: priceArea.kind === 'from_homey_energy' ? 'found' : priceArea.kind,
     });
-    return { gridCompany: gridCompany.suggestion, priceArea };
+    return { gridCompany: hubPlace.suggestion, priceArea };
   }
 
-  private async suggestGridCompany(): Promise<GridCompanyAnswer> {
-    const none = (outcome: GridCompanyOutcome) => gridCompanyAnswer(NO_GRID_COMPANY, outcome);
+  private async resolveHubPlace(norway: NorwayPriceSetup): Promise<HubPlaceAnswer> {
+    const needsGridCompany = norway.gridCompany.kind === 'none';
+    if (!needsGridCompany && !norway.municipalityMissing) return noGridCompany('not_needed');
     // Only a hub known to be in Norway: an unread country sends the location nowhere.
     const market = await this.ports.readHubMarket();
-    if (market.state !== 'resolved' || market.country !== 'NO') return none('not_norway');
+    if (market.state !== 'resolved' || market.country !== 'NO') return noGridCompany('not_norway');
     const location = await this.ports.readHubLocation();
-    if (location.kind !== 'resolved') return none('no_location');
+    if (location.kind !== 'resolved') return noGridCompany('no_location');
     const { latitude, longitude } = location.coordinates;
     // About 100 m: a hub that moved further is asked about again.
     const key = `${latitude.toFixed(3)},${longitude.toFixed(3)}`;
-    if (this.settled?.location === key) return settledAnswer(this.settled.gridCompany);
+    const findPlace = async (): Promise<Lookup<NorwayPlace>> => {
+      const place = await this.readPlace(key, () => lookUpPlace(latitude, longitude));
+      if (place.kind === 'found') this.saveMunicipality(place.value.municipalityCode);
+      return place;
+    };
+    if (!needsGridCompany) return noGridCompany(outcomeOf(await findPlace()));
 
-    const [company, county] = await Promise.all([
-      lookUpGridCompany(latitude, longitude),
-      lookUpCounty(latitude, longitude),
+    const [company, place] = await Promise.all([
+      this.readGridCompany(key, () => lookUpGridCompany(latitude, longitude)),
+      findPlace(),
     ]);
-    if (company.kind === 'failed' || county.kind === 'failed') return none('failed');
-    const gridCompany: SuggestedGridCompany = company.kind === 'found' && county.kind === 'found'
-      ? { kind: 'found', ...company.value, countyCode: county.value }
-      : NO_GRID_COMPANY;
-    this.settled = { location: key, gridCompany };
-    return settledAnswer(gridCompany);
+    if (company.kind === 'failed' || place.kind === 'failed') return noGridCompany('failed');
+    if (company.kind === 'none' || place.kind === 'none') return noGridCompany('not_found');
+    return {
+      suggestion: { kind: 'found', ...company.value, countyCode: place.value.countyCode },
+      outcome: 'found',
+    };
   }
 
   suggestSwedenArea(): Promise<SuggestedPriceArea> {

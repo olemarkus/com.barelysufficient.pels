@@ -15,7 +15,7 @@ import type {
 vi.mock('../src/ui/homey.ts', () => ({ getHomeyTimezone: () => 'Europe/Oslo' }));
 
 const NOTHING_CHOSEN: NorwayPriceSetup = {
-  county: { value: '03', chosen: false },
+  county: { value: '03', chosen: false }, municipalityMissing: false,
   gridCompany: { kind: 'none' },
   tariffGroup: { value: 'Husholdning', chosen: false },
   pricingModel: { value: 'stromstotte', chosen: false },
@@ -23,7 +23,7 @@ const NOTHING_CHOSEN: NorwayPriceSetup = {
 };
 
 const ARVA_NORGESPRIS_NO4: NorwayPriceSetup = {
-  county: { value: '55', chosen: true },
+  county: { value: '55', chosen: true }, municipalityMissing: false,
   gridCompany: { kind: 'chosen', organizationNumber: '979151950' },
   tariffGroup: { value: 'Husholdning', chosen: true },
   pricingModel: { value: 'norgespris', chosen: true },

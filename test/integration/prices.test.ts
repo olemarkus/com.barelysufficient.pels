@@ -1428,7 +1428,7 @@ describe('Price optimization', () => {
 
     const now = new Date();
     now.setMinutes(0, 0, 0);
-    const supportThresholdExVat = getRegionalPricingRules('NO1', '03', now.getTime()).supportThresholdExVat;
+    const supportThresholdExVat = getRegionalPricingRules('NO1', false, now.getTime()).supportThresholdExVat;
     const spotPriceExVat = supportThresholdExVat + 20;
     const spotPrices = [{
       startsAt: now.toISOString(),

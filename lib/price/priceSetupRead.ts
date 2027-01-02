@@ -5,7 +5,8 @@ import type {
   PriceSetupRead,
   ResolvedPriceScheme,
 } from '../../packages/contracts/src/settingsUi/prices';
-import { NORWAY_SETTING_KEYS, readNorwaySchemeSettings } from './priceServiceNorway';
+import { consumptionTaxNeedsMunicipality } from './priceComponents';
+import { NORWAY_MUNICIPALITY, NORWAY_SETTING_KEYS, readNorwaySchemeSettings } from './priceServiceNorway';
 
 const isUsableString = (value: unknown): boolean => typeof value === 'string' && value !== '';
 
@@ -15,7 +16,9 @@ const readResolvedPriceSetup = (settings: SettingsPort, source: ResolvedPriceSch
   const keys = readSettingsKeyList(settings);
   if (keys.status !== 'resolved') return { state: 'unavailable' };
   // One read per key, so a value and its chosen flag describe the same read.
-  const raw = new Map<string, unknown>(Object.values(NORWAY_SETTING_KEYS).map((key) => [key, settings.get(key)]));
+  const raw = new Map<string, unknown>(
+    [...Object.values(NORWAY_SETTING_KEYS), NORWAY_MUNICIPALITY].map((key) => [key, settings.get(key)]),
+  );
   // A key that is listed but reads back nothing is a missed read. Reporting it
   // would turn the owner's value into PELS's default, or their grid company
   // into none, on the strength of a hiccup.
@@ -33,6 +36,7 @@ const readResolvedPriceSetup = (settings: SettingsPort, source: ResolvedPriceSch
       source,
       norway: {
         county: choice(NORWAY_SETTING_KEYS.county, norway.countyCode, isUsableString),
+        municipalityMissing: consumptionTaxNeedsMunicipality(norway.countyCode) && norway.municipalityCode === null,
         gridCompany: norway.organizationNumber === null
           ? { kind: 'none' }
           : { kind: 'chosen', organizationNumber: norway.organizationNumber },

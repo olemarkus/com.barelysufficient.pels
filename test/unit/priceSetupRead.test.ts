@@ -22,7 +22,7 @@ describe('readPriceSetup', () => {
       setup: {
         source: ASSUMED_NORWAY,
         norway: {
-          county: { value: '03', chosen: false },
+          county: { value: '03', chosen: false }, municipalityMissing: false,
           gridCompany: { kind: 'none' },
           tariffGroup: { value: 'Husholdning', chosen: false },
           pricingModel: { value: 'stromstotte', chosen: false },
@@ -46,7 +46,7 @@ describe('readPriceSetup', () => {
       setup: {
         source: { scheme: 'norway', basis: { kind: 'chosen' } },
         norway: {
-          county: { value: '55', chosen: true },
+          county: { value: '55', chosen: true }, municipalityMissing: true,
           gridCompany: { kind: 'chosen', organizationNumber: '979151950' },
           tariffGroup: { value: 'Husholdning', chosen: true },
           pricingModel: { value: 'norgespris', chosen: true },
@@ -54,6 +54,16 @@ describe('readPriceSetup', () => {
         },
       },
     });
+  });
+
+  it('misses the municipality only in Troms, until PELS has saved it', () => {
+    const missing = (values: Record<string, unknown>) => {
+      const read = readPriceSetup(settingsWith(values), ASSUMED_NORWAY);
+      return read.state === 'resolved' && read.setup.norway.municipalityMissing;
+    };
+    expect(missing({ nettleie_fylke: '55' })).toBe(true);
+    expect(missing({ nettleie_fylke: '55', nettleie_kommune: '5501' })).toBe(false);
+    expect(missing({ nettleie_fylke: '56' })).toBe(false);
   });
 
   it('does not count a stored value PELS replaces with its default as chosen', () => {
@@ -81,7 +91,7 @@ describe('readPriceSetup', () => {
     const read = readPriceSetup(settingsWith({}), ASSUMED_NORWAY);
 
     expect(read.state === 'resolved' && read.setup.norway).toEqual(expect.objectContaining({
-      county: { value: '03', chosen: false },
+      county: { value: '03', chosen: false }, municipalityMissing: false,
       priceArea: { value: 'NO1', chosen: false },
     }));
   });

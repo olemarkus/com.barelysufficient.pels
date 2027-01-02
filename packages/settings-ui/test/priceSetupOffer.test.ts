@@ -12,7 +12,7 @@ import type {
 } from '../../contracts/src/settingsUi/prices.ts';
 
 const NOTHING_CHOSEN: NorwayPriceSetup = {
-  county: { value: '03', chosen: false },
+  county: { value: '03', chosen: false }, municipalityMissing: false,
   gridCompany: { kind: 'none' },
   tariffGroup: { value: 'Husholdning', chosen: false },
   pricingModel: { value: 'stromstotte', chosen: false },
@@ -71,6 +71,15 @@ describe('parsePriceSetupSuggestion', () => {
 });
 
 describe('priceSetupNeedsSuggestion', () => {
+  it('asks for a home that is set up but whose tax still depends on its municipality', () => {
+    const setUp = {
+      gridCompany: { kind: 'chosen', organizationNumber: '979151950' },
+      priceArea: { value: 'NO4', chosen: true },
+    } as const;
+    expect(priceSetupNeedsSuggestion(norwayRead({ ...setUp, municipalityMissing: true }))).toBe(true);
+    expect(priceSetupNeedsSuggestion(norwayRead(setUp))).toBe(false);
+  });
+
   it('asks on Norway while the grid company or price area is missing, and on any Homey Energy setup', () => {
     expect(priceSetupNeedsSuggestion(norwayRead())).toBe(true);
     expect(priceSetupNeedsSuggestion(norwayRead({

@@ -12,21 +12,36 @@ export type RegionalPricingRules = {
   supportThresholdExVat: number;
   supportCoverage: number;
   hasVat: boolean;
-  usesReducedConsumptionTax: boolean;
 };
 
 export const CONSUMPTION_TAX_STANDARD_2026_EX_VAT = 7.13;
-const CONSUMPTION_TAX_REDUCED_FROM_2026_EX_VAT = 0.60;
 export const ELECTRICITY_SUPPORT_COVERAGE = 0.90;
 
 const ELECTRICITY_SUPPORT_THRESHOLD_2026_EX_VAT = 77;
 const ELECTRICITY_SUPPORT_THRESHOLD_2027_EX_VAT = 79;
 const CONSUMPTION_TAX_STANDARD_2027_EX_VAT = 7.32;
 
-const REDUCED_CONSUMPTION_TAX_COUNTIES = new Set(['55', '56']);
+const FINNMARK = '56';
+const TROMS = '55';
 
-export const getConsumptionTaxRate = (countyCode: string, atMs: number): number => {
-  if (REDUCED_CONSUMPTION_TAX_COUNTIES.has(countyCode)) return CONSUMPTION_TAX_REDUCED_FROM_2026_EX_VAT;
+/** Karlsøy, Lyngen, Storfjord, Kåfjord, Skjervøy, Nordreisa and Kvænangen. */
+const TAX_EXEMPT_TROMS_MUNICIPALITIES = new Set(['5534', '5536', '5538', '5540', '5542', '5544', '5546']);
+
+/** Whether the county alone leaves the consumption tax open: only part of Troms is exempt. */
+export const consumptionTaxNeedsMunicipality = (countyCode: string): boolean => countyCode === TROMS;
+
+/**
+ * Households and cabins in Finnmark and seven municipalities in Troms pay no
+ * consumption tax. A Troms home whose municipality is not known pays the
+ * standard rate, as most of the county does.
+ */
+export const isConsumptionTaxExempt = (countyCode: string, municipalityCode: string | null): boolean => (
+  countyCode === FINNMARK
+  || (countyCode === TROMS && municipalityCode !== null && TAX_EXEMPT_TROMS_MUNICIPALITIES.has(municipalityCode))
+);
+
+const getConsumptionTaxRate = (taxExempt: boolean, atMs: number): number => {
+  if (taxExempt) return 0;
   return atMs >= NORWAY_2027_POLICY_EFFECTIVE_AT_MS
     ? CONSUMPTION_TAX_STANDARD_2027_EX_VAT
     : CONSUMPTION_TAX_STANDARD_2026_EX_VAT;
@@ -42,21 +57,18 @@ export const calculateElectricitySupport = (
     : 0
 );
 
-export const getRegionalPricingRules = (priceArea: string, countyCode: string, atMs: number): RegionalPricingRules => {
+export const getRegionalPricingRules = (
+  priceArea: string, consumptionTaxExempt: boolean, atMs: number,
+): RegionalPricingRules => {
   const vatMultiplier = getVatMultiplier(priceArea);
-  const consumptionTaxExVat = getConsumptionTaxRate(countyCode, atMs);
-  const standardConsumptionTax = atMs >= NORWAY_2027_POLICY_EFFECTIVE_AT_MS
-    ? CONSUMPTION_TAX_STANDARD_2027_EX_VAT
-    : CONSUMPTION_TAX_STANDARD_2026_EX_VAT;
   const supportThresholdExVat = atMs >= NORWAY_2027_POLICY_EFFECTIVE_AT_MS
     ? ELECTRICITY_SUPPORT_THRESHOLD_2027_EX_VAT
     : ELECTRICITY_SUPPORT_THRESHOLD_2026_EX_VAT;
   return {
     vatMultiplier,
-    consumptionTaxExVat,
+    consumptionTaxExVat: getConsumptionTaxRate(consumptionTaxExempt, atMs),
     supportThresholdExVat,
     supportCoverage: ELECTRICITY_SUPPORT_COVERAGE,
     hasVat: vatMultiplier !== VAT_MULTIPLIER_EXEMPT,
-    usesReducedConsumptionTax: consumptionTaxExVat !== standardConsumptionTax,
   };
 };

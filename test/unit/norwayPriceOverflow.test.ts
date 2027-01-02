@@ -5,7 +5,7 @@ const price = (spotPriceExVat: number, norwayPriceModel: 'stromstotte' | 'norges
   buildCombinedHourlyPricesNorway({
     spotPrices: [{ startsAt: '2026-10-29T10:00:00Z', spotPriceExVat }],
     gridTariffData: [], providerSurchargeIncVat: 0,
-    priceArea: 'NO1', countyCode: '03', tariffGroup: 'Husholdning', norwayPriceModel,
+    priceArea: 'NO1', consumptionTaxExempt: false, tariffGroup: 'Husholdning', norwayPriceModel,
     now: new Date('2026-10-29T09:00:00Z'), timeZone: 'Europe/Oslo',
   })
 );
