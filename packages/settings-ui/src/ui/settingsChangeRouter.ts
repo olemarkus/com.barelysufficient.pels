@@ -306,7 +306,7 @@ const PRICE_SETUP_KEYS: ReadonlySet<string> = new Set([
   POWERHOUR_DEVICE_ID,
   'price_area',
   'provider_surcharge',
-  'nettleie_fylke',
+  'nettleie_fylke', 'nettleie_kommune',
   'nettleie_orgnr',
   'nettleie_tariffgruppe',
 ]);

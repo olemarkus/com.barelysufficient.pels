@@ -16,7 +16,7 @@ const text = `tariffer:
 `;
 const settings: NorwaySchemeSettings = {
   organizationNumber: '824368082', tariffGroup: 'Husholdning', priceArea: 'NO1',
-  countyCode: '03', norwayPriceModel: 'stromstotte',
+  countyCode: '03', municipalityCode: null, norwayPriceModel: 'stromstotte',
 };
 
 describe('capacity tariff source cache', () => {

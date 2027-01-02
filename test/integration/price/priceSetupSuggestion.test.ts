@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { mockHomeyInstance, resetMockHomey, setMockApiApp } from '../../mocks/homey';
 import { PriceCoordinator } from '../../../lib/price/priceCoordinator';
 import { createPriceOptimizationSettingsStore } from '../../../lib/price/priceOptimizationSettingsStore';
@@ -120,5 +120,41 @@ describe('price setup suggestion, by source in force', () => {
 
     await expect(coordinator.suggestPriceSetup()).resolves.toMatchObject({ powerhour: { kind: 'none' } });
     expect(powerhourGet).not.toHaveBeenCalled();
+  });
+
+  it('finds the municipality of a Troms home that is already set up, and asks no one again', async () => {
+    mockHomeyInstance.settings.set('price_scheme', 'norway');
+    mockHomeyInstance.settings.set('price_area', 'NO4');
+    mockHomeyInstance.settings.set('nettleie_fylke', '55');
+    mockHomeyInstance.settings.set('nettleie_orgnr', '979151950');
+    (httpRequestStub as Mock).mockResolvedValue({
+      ok: true, status: 200, json: async () => ({ fylkesnummer: '55', kommunenummer: '5536' }),
+    });
+    const { coordinator } = createCoordinator('NO');
+
+    await coordinator.suggestPriceSetup();
+    expect(mockHomeyInstance.settings.get('nettleie_kommune')).toBe('5536');
+    expect(coordinator.readPriceSetup()).toMatchObject({ setup: { norway: { municipalityMissing: false } } });
+
+    httpRequestStub.mockClear();
+    await coordinator.suggestPriceSetup();
+    expect(httpRequestStub).not.toHaveBeenCalled();
+  });
+
+  it('does not take the municipality it saved for the owner having chosen the Norway source', async () => {
+    (httpRequestStub as Mock).mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () => (url.startsWith('https://kart.nve.no/')
+        ? { features: [{ attributes: { navn: 'ARVA AS', eier_id: 979151950 } }] }
+        : { fylkesnummer: '55', kommunenummer: '5536' }),
+    }));
+    const { coordinator } = createCoordinator('NO');
+    const before = coordinator.readPriceSetup();
+
+    await coordinator.suggestPriceSetup();
+    expect(mockHomeyInstance.settings.get('nettleie_kommune')).toBe('5536');
+    expect(coordinator.readPriceSetup()).toEqual(before);
+    expect(before).toMatchObject({ setup: { source: { scheme: 'norway', basis: { kind: 'default' } } } });
   });
 });

@@ -22,6 +22,7 @@ import { PriceLevel } from './priceLevels';
 import type { PriceLevelChangesRead, PriceLevelLookahead, PriceLevelSchedule } from './priceLevelUtils';
 import type { PriceTimelineRead } from '../../packages/contracts/src/priceTimeline';
 import PriceService from './priceService';
+import { saveNorwayMunicipality } from './priceServiceNorway';
 import { buildHomeyEnergyDateInfo, isHomeyNextDayOutstanding } from './homeyEnergyRefresh';
 import { createHomeyEnergyWebApi } from './homeyEnergyPriceFetch';
 import { resolveHomeyPriceFormulaUiStatus } from './homeyScheme';
@@ -145,12 +146,9 @@ export class PriceCoordinator {
 
   constructor(private deps: PriceCoordinatorDeps) {
     this.combinedPricesReader = createCombinedPricesReader(deps.priceDataStore, () => this.updateCombinedPrices());
-    this.norwayPriceSetupSuggester = new NorwayPriceSetupSuggester({
-      readHubMarket: deps.readHubMarket,
-      readHubLocation: deps.readHubLocation,
-      homeyWebApiGet: deps.homeyWebApiGet,
-      structuredLog: deps.structuredLog,
-    });
+    this.norwayPriceSetupSuggester = new NorwayPriceSetupSuggester(deps, (municipalityCode) => (
+      saveNorwayMunicipality(deps.homey.settings, municipalityCode, () => this.updateCombinedPrices())
+    ));
     this.priceService = new PriceService(
       deps.homey,
       {

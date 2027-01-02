@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { classifyPriceSetupRead, resolveDisplayedPriceScheme } from '../src/ui/priceSetupRead.ts';
 
 const NORWAY = {
-  county: { value: '55', chosen: true },
+  county: { value: '55', chosen: true }, municipalityMissing: false,
   gridCompany: { kind: 'chosen', organizationNumber: '979151950' },
   tariffGroup: { value: 'Husholdning', chosen: false },
   pricingModel: { value: 'norgespris', chosen: true },

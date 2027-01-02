@@ -168,6 +168,11 @@ export type NorwayPriceModelSetting = 'stromstotte' | 'norgespris';
  */
 export type NorwayPriceSetup = {
   readonly county: PriceSettingChoice<string>;
+  /**
+   * The county leaves the consumption tax open and PELS has not found the
+   * municipality yet. Asking for a suggestion looks it up and saves it.
+   */
+  readonly municipalityMissing: boolean;
   readonly gridCompany:
     | { readonly kind: 'chosen'; readonly organizationNumber: string }
     | { readonly kind: 'none' };
@@ -213,7 +218,9 @@ export type PriceSetupRead =
  * means Homey Energy's configured and location-derived areas disagree.
  * `none` means there is no suggestion for that part. The owner may have already
  * chosen it, the hub may be outside Norway or outside a grid company's area,
- * or the lookup may have failed. PELS writes settings only after confirmation.
+ * or the lookup may have failed. PELS writes these settings only after
+ * confirmation. The municipality the same lookup finds is not among them: PELS
+ * saves it at once (`municipalityMissing`).
  */
 export type NorwayPriceSetupSuggestion = {
   readonly gridCompany:
