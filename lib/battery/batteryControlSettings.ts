@@ -21,12 +21,14 @@
  * entry for the batteries it manages. `BATTERY_MANAGED_CHOICES_SETTLED` marks
  * an install whose choices are explicit. A new install sets it at its first
  * boot (`noteInstallAtBoot`). An older one gets `true` stored for each battery
- * without an entry at its first complete device list
- * (`keepExistingBatteries`); until then a battery PELS holds a claim record
- * for reads as managed, so nothing hands it back while the list is on its way.
+ * without an entry, and the marker at the first full device list that proves
+ * which devices Homey has and could be read whole (`settleExistingBatteries`).
+ * Until then a battery PELS holds a claim record for reads as managed, so
+ * nothing hands it back while the list is on its way.
  */
 import type { SettingsPort } from '../ports/homeyRuntime';
 import type { HomeBatteryDevicesRead } from '../ports/homeBatteryDevices';
+import type { HomeyDeviceList } from '../ports/homeyDeviceList';
 import type { BatteryManagedRead } from '../ports/batteryControlOwner';
 import {
   isBatteryControlEnabled,
@@ -107,21 +109,36 @@ export class BatteryManagedSettings implements BatteryManagedRead {
 
   /**
    * Store Managed on for each battery of an older install that has no entry,
-   * once, when the device layer first knows the home's batteries. The map is
-   * written before the marker, so a failure in between repeats at the next boot.
+   * when the device layer first knows the home's batteries. That first list can
+   * lack some, so the choices stay open (`settleExistingBatteries`).
    */
   keepExistingBatteries(batteries: HomeBatteryDevicesRead): void {
-    if (batteries.status !== 'resolved') return;
+    if (batteries.status === 'resolved') this.storeExisting(batteries.deviceIds, false);
+  }
+
+  /**
+   * The same for a list that proves which devices Homey has, and the end of it
+   * once every device on the list could be read: no battery is missed then, and
+   * one added later is its owner's choice.
+   */
+  settleExistingBatteries(list: HomeyDeviceList): void {
+    this.storeExisting(list.batteryIds, list.everyDeviceRead);
+  }
+
+  /** The map is written before the marker, so a failure in between repeats at the next list. */
+  private storeExisting(deviceIds: ReadonlySet<string>, settle: boolean): void {
     const keyList = readSettingsKeyList(this.settings);
     if (keyList.status !== 'resolved' || keyList.keys.includes(BATTERY_MANAGED_CHOICES_SETTLED)) return;
-    const control = this.reload();
-    if (control.status !== 'resolved') return;
+    const stored = readStoredMap(this.settings, keyList.keys);
+    if (stored.status !== 'resolved') return;
+    const devices = withManaged(stored.devices, [...listClaimedDeviceIds(keyList.keys), ...deviceIds]);
+    const added = Object.keys(devices).filter((deviceId) => !Object.hasOwn(stored.devices, deviceId));
+    if (added.length === 0 && !settle) return;
     try {
-      const devices = withManaged(control.devices, batteries.deviceIds);
-      if (Object.keys(devices).length > 0) this.settings.set(BATTERY_CONTROL_DEVICES, devices);
-      this.settings.set(BATTERY_MANAGED_CHOICES_SETTLED, true);
+      if (added.length > 0) this.settings.set(BATTERY_CONTROL_DEVICES, devices);
+      if (settle) this.settings.set(BATTERY_MANAGED_CHOICES_SETTLED, true);
       this.reload();
-      logger.info({ event: 'battery_managed_choices_kept', deviceIds: [...batteries.deviceIds] });
+      logger.info({ event: 'battery_managed_choices_kept', deviceIds: added, settled: settle });
     } catch (error) {
       logger.warn({ event: 'battery_managed_choices_settle_failed', install: 'existing', err: normalizeError(error) });
     }

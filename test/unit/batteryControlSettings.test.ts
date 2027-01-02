@@ -57,6 +57,9 @@ describe('battery_control_devices', () => {
 describe('batteries of an install from before the choice was explicit', () => {
   const claimKey = `${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}claimed`;
   const known = (...ids: string[]) => ({ status: 'resolved', deviceIds: new Set(ids) }) as const;
+  const listed = (...ids: string[]) => ({
+    names: new Map<string, string>(), batteryIds: new Set(ids), everyDeviceRead: true, has: () => true,
+  });
 
   it('reads a battery PELS holds a record for as managed until the choices are settled', () => {
     const settings = settingsStore({ [claimKey]: 'unreadable record', [BATTERY_CONTROL_DEVICES]: { off: false } });
@@ -76,23 +79,37 @@ describe('batteries of an install from before the choice was explicit', () => {
     managed.keepExistingBatteries({ status: 'unavailable' });
     expect(settings.get(BATTERY_CONTROL_DEVICES)).toEqual({ off: false });
 
-    managed.keepExistingBatteries(known('watched', 'off'));
+    managed.settleExistingBatteries(listed('watched', 'off'));
     expect(settings.get(BATTERY_CONTROL_DEVICES)).toEqual({ claimed: true, watched: true, off: false });
     expect(managed.isManaged('watched')).toBe(true);
 
     managed.keepExistingBatteries(known('watched', 'off', 'added'));
+    managed.settleExistingBatteries(listed('watched', 'off', 'added'));
     expect(managed.isManaged('added')).toBe(false);
+  });
+
+  it('keeps a battery the first lists lacked, and settles once every listed device was read', () => {
+    const settings = settingsStore({ [BATTERY_CONTROL_DEVICES]: { off: false } });
+    const managed = new BatteryManagedSettings(settings);
+    managed.keepExistingBatteries(known());
+    managed.settleExistingBatteries({ ...listed('watched'), everyDeviceRead: false });
+    expect(managed.isManaged('watched')).toBe(true);
+    expect(settings.getKeys()).not.toContain(BATTERY_MANAGED_CHOICES_SETTLED);
+
+    managed.settleExistingBatteries(listed('watched', 'unreadable before', 'off'));
+    expect(settings.get(BATTERY_CONTROL_DEVICES)).toEqual({ watched: true, 'unreadable before': true, off: false });
+    expect(settings.get(BATTERY_MANAGED_CHOICES_SETTLED)).toBe(true);
   });
 
   it('settles a home without a battery, so its first one is left to the owner', () => {
     const settings = settingsStore({ other: 1 });
-    new BatteryManagedSettings(settings).keepExistingBatteries(known());
+    new BatteryManagedSettings(settings).settleExistingBatteries(listed());
     const later = new BatteryManagedSettings(settings);
-    later.keepExistingBatteries(known('first'));
+    later.settleExistingBatteries(listed('first'));
     expect(later.isManaged('first')).toBe(false);
   });
 
-  it('tries again at the next boot after a write that failed or a map it could not read', () => {
+  it('tries again at the next list after a write that failed or a map it could not read', () => {
     const base = settingsStore({ other: 1 });
     let refuse = true;
     const settings: SettingsPort = {
@@ -102,14 +119,14 @@ describe('batteries of an install from before the choice was explicit', () => {
         base.set(key, value);
       },
     };
-    new BatteryManagedSettings(settings).keepExistingBatteries(known('watched'));
+    new BatteryManagedSettings(settings).settleExistingBatteries(listed('watched'));
     expect(settings.getKeys()).not.toContain(BATTERY_MANAGED_CHOICES_SETTLED);
     refuse = false;
-    new BatteryManagedSettings(settings).keepExistingBatteries(known('watched'));
+    new BatteryManagedSettings(settings).settleExistingBatteries(listed('watched'));
     expect(settings.get(BATTERY_MANAGED_CHOICES_SETTLED)).toBe(true);
 
     const junk = settingsStore({ [BATTERY_CONTROL_DEVICES]: 'junk' });
-    new BatteryManagedSettings(junk).keepExistingBatteries(known('watched'));
+    new BatteryManagedSettings(junk).settleExistingBatteries(listed('watched'));
     expect(junk.get(BATTERY_CONTROL_DEVICES)).toBe('junk');
     expect(junk.getKeys()).not.toContain(BATTERY_MANAGED_CHOICES_SETTLED);
   });
@@ -118,7 +135,7 @@ describe('batteries of an install from before the choice was explicit', () => {
     const settings = settingsStore({});
     const managed = new BatteryManagedSettings(settings);
     managed.noteInstallAtBoot('new');
-    managed.keepExistingBatteries(known('battery'));
+    managed.settleExistingBatteries(listed('battery'));
     expect(managed.isManaged('battery')).toBe(false);
   });
 });

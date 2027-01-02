@@ -69,14 +69,16 @@ describe('the Managed choice of a home battery', () => {
     settings.set('battery_control_devices', { gone: false, kept: true });
     const managed = new BatteryManagedSettings(settings);
     const holder = createBatteryDataHolders(settings).find(({ name }) => name === 'battery_control_devices')!;
-    const batteries = { status: 'resolved', deviceIds: new Set(['gone', 'kept']) } as const;
+    const list = {
+      names: new Map(), batteryIds: new Set(['gone', 'kept']), everyDeviceRead: true, has: () => true,
+    };
 
     expect(holder.clear(GONE)).toBe(false);
     expect(settings.get('battery_control_devices')).toEqual({ gone: false, kept: true });
 
-    managed.keepExistingBatteries(batteries);
+    managed.settleExistingBatteries(list);
     expect(holder.clear(GONE)).toBe(true);
-    managed.keepExistingBatteries(batteries);
+    managed.settleExistingBatteries(list);
 
     expect(settings.get('battery_control_devices')).toEqual({ kept: true });
     managed.reload();

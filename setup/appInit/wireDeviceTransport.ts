@@ -117,7 +117,10 @@ export function buildDeviceTransport(
   }, {
     getFlowTriggerCard: (cardId) => ctx.homey.flow?.getTriggerCard?.(cardId),
     onDeviceInventoryRefreshed: () => emitSettingsUiDevicesUpdatedForApp(ctx.homey, ctx.error.bind(ctx)),
-    onDeviceListAccepted,
+    onDeviceListAccepted: (list) => {
+      ctx.batteryManaged.settleExistingBatteries(list);
+      onDeviceListAccepted(list);
+    },
     onSnapshotMutated: (snapshot, nowMs) => {
       observeCalibrationSnapshotMutation(snapshot, nowMs);
       ctx.deviceControlHelpers.reconcileTargetPowerReachability([snapshot], nowMs);
