@@ -3,7 +3,7 @@
 // `lib/objectives/deferredObjectives/objectiveStore.ts` owns those keys and is
 // their only writer. `DeferredObjectiveRoster` is the in-memory map the store
 // assembles from them and the settings UI receives; it is never persisted.
-// Outside PELS (the settings UI, widgets, scripts, a lab), tasks are created
+// Outside PELS (the settings UI, widgets, scripts), tasks are created
 // and ended through the smart-task routes, never by writing settings keys.
 //
 // The entry parse boundary (`normalizeDeferredObjectiveSettingsEntry`) lives in

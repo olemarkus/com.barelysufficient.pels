@@ -23,7 +23,7 @@ import {
   resolveTarget,
   stopRunSessions,
   verifyTarget,
-} from './lab.mjs';
+} from './targetHomey.mjs';
 import { driftBreaker } from './scenarios/driftBreaker.mjs';
 
 const SCENARIOS = [driftBreaker];

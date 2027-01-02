@@ -52,10 +52,10 @@ const flushDetached = async (rounds = 12): Promise<void> => {
 };
 
 /**
- * One measured hour of the lab house, booted two minutes before it so the hour
+ * One measured hour of the fixture house, booted two minutes before it so the hour
  * is sampled from `:00`. `backgroundW` gives the background load at each poll.
  */
-async function simulateLabHour(backgroundW: (poll: number) => number): Promise<{
+async function simulateHour(backgroundW: (poll: number) => number): Promise<{
   switches: { minute: number; on: boolean }[];
   hourKWh: number;
   putSpy: ReturnType<typeof vi.spyOn>;
@@ -154,7 +154,7 @@ describe('Capacity timed run of an on/off heater (SDK-boundary e2e)', () => {
   });
 
   it('runs the marginal heater for part of the hour, stops it before the drain, and keeps the hard cap', async () => {
-    const { switches, hourKWh, putSpy, log } = await simulateLabHour(() => BACKGROUND_W);
+    const { switches, hourKWh, putSpy, log } = await simulateHour(() => BACKGROUND_W);
 
     // The heater runs once: it starts once the hour's unused energy lets its draw,
     // with its restore buffer, pass the hard-cap rule (about :26, against :35
@@ -180,10 +180,9 @@ describe('Capacity timed run of an on/off heater (SDK-boundary e2e)', () => {
 
   it('keeps a heater it started while the background moves by a few tens of watts', async () => {
     // A metered background is never flat: about ±0.1 kW of drift and poll-to-poll
-    // noise, as on the lab's real trace. A start that only just passed the
-    // hard-cap rule was cut again ten seconds later and restarted at :39, and
-    // the hour fell to 4.44 kWh, below the 4.49 kWh without any timed run.
-    const { switches, hourKWh } = await simulateLabHour((poll) => (
+    // noise. A start that only just passed the hard-cap rule was cut again ten
+    // seconds later and restarted at :39, and the hour fell to 4.44 kWh, below the 4.49 kWh without any timed run.
+    const { switches, hourKWh } = await simulateHour((poll) => (
       BACKGROUND_W + Math.round(70 * Math.sin(poll * 1.9) + 45 * Math.sin(poll / 9))
     ));
     expect(switches.map(({ on }) => on)).toEqual([true, false]);

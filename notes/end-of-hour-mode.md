@@ -78,9 +78,9 @@ pace and the sustainable rate there (`resolveCapacityAdmissionHeadroom`,
 applied to the restore ledger's capacity axis), while shedding keeps reading the
 falling ceiling. Without this,
 a house that dropped below the ceiling (a thermostat resting, a household load
-ending) would turn devices on only to limit them again before `:00`: the
-restore lab on 2026-10-25 turned two heaters on at −9.7 and −4.7 minutes,
-limited them at −1.0 and −0.0, and turned them on again at +0.1.
+ending) would turn devices on only to limit them again before `:00`: four
+1.5 kW heaters in a 4.8 kWh hour had two turned on at −9.7 and −4.7 minutes,
+limited at −1.0 and −0.0, and turned on again at +0.1.
 
 A device held only by this rule reads `Waiting to resume — this hour is ending`
 on its card and in Activity (`Waiting to increase — …` for a running stepped
@@ -166,10 +166,10 @@ It never applies:
 Until 2026-10-25 the ceiling was `sustainable * e^(minutesRemaining / 4)`:
 12.2x the sustainable rate with 10 minutes left, 3.5x at 5, 1.28x at 1. In an
 under-used hour it bound only in the last two or three minutes. It let devices
-come on late (all four lab heaters ran at `:56`, against a 10.7 kW ceiling) and
+come on late (all four heaters ran at `:56`, against a 10.7 kW ceiling) and
 then pinched so steeply at the end that slow devices still drew across `:00`:
-the lab's 14:00 hour opened at 5.35 kW against 4.8 kW, and the house lab cut its
-EV charger just after `:00`. A device that takes one to two minutes to apply a
+one hour opened at 5.35 kW against 4.8 kW, and an EV charger was cut just after
+`:00`. A device that takes one to two minutes to apply a
 command could not follow it.
 
 ### Why not the old cliff
@@ -236,11 +236,11 @@ device's commanded state):
   at `:50` and is wound down to the sustainable rate in priority order;
 - a single 8 kW device runs until `:50` and is limited once the drain falls below
   it; a Flow-reported reading opens the drain at `:50` and replans the same way;
-- the restore lab's 12:00 hour: limited heaters are not turned back on after the
+- an under-used hour: limited heaters are not turned back on after the
   household load drops at `:50`, and the next hour starts at its target with
   nothing limited at the boundary.
 
-`test/e2e/capacityTimedRun.e2e.test.ts` replays the 2026-11-15 lab house (3 kW
+`test/e2e/capacityTimedRun.e2e.test.ts` replays an under-used hour (3 kW
 background, five on/off heaters, a 0.42 kW gap). The 0.8 kW heater runs once,
 from about `:26` to the drain, instead of `:35` to `:51`. The hour reaches
 about 4.61 kWh instead of 4.49 without passing its 4.7 kWh target, and with a

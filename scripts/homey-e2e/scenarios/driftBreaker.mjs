@@ -7,7 +7,7 @@ import {
   readCapability,
   setCapability,
   waitFor,
-} from '../lab.mjs';
+} from '../targetHomey.mjs';
 
 const LIMITED_C = 15;
 const OUTSIDE_C = 23;

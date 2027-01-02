@@ -609,7 +609,7 @@ function ampStepUp(wattsPerAmp: number, risenKw: number) {
 }
 
 describe('restore cooldown early release for a step smaller than the fluctuation floor', () => {
-  // Lab, 2026-11-05: a one-phase charger climbed 6 to 8 A in 11 minutes, each 230 W
+  // A one-phase charger climbed 6 to 8 A in 11 minutes, each 230 W
   // step short of the 0.3 kW floor and so waiting out the whole five minutes.
   it('releases a one-phase 1 A step once it rose by half its rung', () => {
     expect(ampStepUp(230, 1.61)).toBe(false);

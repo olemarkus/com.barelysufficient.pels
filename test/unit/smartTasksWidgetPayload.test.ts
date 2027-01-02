@@ -759,7 +759,7 @@ describe('buildSmartTasksWidgetPayload', () => {
   });
 
   test('brings an energy task meta line forward to the energy delivered since the revision', () => {
-    // SHS2 lab, run A: the revision read 3.5 kWh / 2h 32m for two hours while 2.6 kWh went in.
+    // The revision read 3.5 kWh / 2h 32m for two hours while 2.6 kWh went in.
     const ev = buildPlan({
       deviceId: 'ev',
       objectiveKind: 'energy',
