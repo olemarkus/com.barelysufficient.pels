@@ -1,3 +1,4 @@
+import { globSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -65,4 +66,23 @@ export const sharedTest = {
   maxWorkers: configuredWorkers,
   execArgv: ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', ...workerHeapArgs],
   silent: true,
+};
+
+// Integration specs share a worker and its loaded modules, because most of a
+// spec file's time went into loading the same few hundred modules again.
+// `test/setup.ts` puts the shared test doubles back after each file. A file gets
+// a process of its own when it replaces modules, which cannot reach code that is
+// already loaded, or when it says why with an `// @own-process` comment.
+const INTEGRATION_SPECS = 'test/integration/**/*.test.ts';
+const NEEDS_OWN_PROCESS = /^\/\/ @own-process \S|\bvi\.(?:do)?[mM]ock\(|\bvi\.resetModules\(/mu;
+
+export const ownProcessIntegrationSpecs = globSync(INTEGRATION_SPECS, { cwd: configDir })
+  .filter((file) => NEEDS_OWN_PROCESS.test(readFileSync(at(file), 'utf8')));
+
+export const sharedIntegrationTest = {
+  ...sharedTest,
+  name: 'integration',
+  include: [INTEGRATION_SPECS],
+  exclude: ownProcessIntegrationSpecs,
+  isolate: false,
 };
