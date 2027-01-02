@@ -90,7 +90,9 @@ an uncertain outcome. An exact Homey transaction echo identifies the write.
 Drivers can also publish independently with their own transaction, so an
 unanswered command can match a device report within the control confirmation
 window. A matching report or exact transaction echo closes that command's
-fallback. An unrelated report closes the fallbacks it could have answered.
+fallback. Homey echoes the value it was sent before the device answers, so the
+echo of the latest command leaves one answer open: the value the device rounded
+it to. An unrelated report closes the fallbacks it could have answered.
 A different value can count as an answer only when an off-grid command could
 round to that value on the device's declared grid. Display precision is a hint when the capability has no
 explicit step. An untagged report outside the window has no command attribution.

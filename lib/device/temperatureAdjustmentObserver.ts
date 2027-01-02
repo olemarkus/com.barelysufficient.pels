@@ -7,11 +7,15 @@ import { getLogger } from '../logging/logger';
 
 // A transaction echo identifies the exact write. A driver report may carry its
 // own transaction, so an unanswered command can also match its first setpoint
-// report within the confirmation window. Each match is used once.
+// report within the confirmation window. Each match is used once. Homey echoes
+// the value it was sent, before the device answers, so an echoed command can
+// still be answered by the value the device rounded it to.
 type TemperatureCommand = { value: number; write: OwnCapabilityWrite };
 type TemperatureCommands = {
   latest: TemperatureCommand;
   awaiting: readonly TemperatureCommand[];
+  /** The latest command once Homey echoed it, while a rounded answer may follow. */
+  echoed?: TemperatureCommand;
 };
 type TimedOutCommand = {
   command: TemperatureCommand;
@@ -78,8 +82,12 @@ export class TemperatureAdjustmentObserver {
   observeEcho(deviceId: string, transactionId: string, atMs: number): void {
     const commands = this.commands.get(deviceId);
     if (commands) {
-      const awaiting = commands.awaiting.filter((command) => command.write.transactionId !== transactionId);
-      this.commands.set(deviceId, { ...commands, awaiting });
+      const answered = commands.awaiting.find((command) => command.write.transactionId === transactionId);
+      this.commands.set(deviceId, {
+        latest: commands.latest,
+        awaiting: commands.awaiting.filter((command) => command !== answered),
+        echoed: answered && answered === commands.latest ? answered : commands.echoed,
+      });
     }
     const attempt = this.recentTimeouts(deviceId, atMs).find(
       (entry) => entry.command.write.transactionId === transactionId,
@@ -112,21 +120,8 @@ export class TemperatureAdjustmentObserver {
   ): ExternalTemperatureAdjustment | undefined {
     const commands = this.commands.get(deviceId);
     if (commands) {
-      const awaiting = commands.awaiting.filter((command) => isWithinConfirmation(command, observedAtMs));
-      const eligible = awaiting.filter((command) => command.write.sentAtMs <= report.reportedAtMs);
-      const { value } = report.target;
-      const exact = eligible.find((command) => command.value === value);
-      const latest = eligible[0];
-      const rounded = latest === commands.latest && isRoundedAnswer(latest.value, report);
-      const answer = exact ?? (rounded ? latest : undefined);
-      // An answer settles one write. An unrelated change ends fallback for
-      // the commands it could have answered.
-      this.commands.set(deviceId, {
-        ...commands,
-        awaiting: answer
-          ? awaiting.filter((command) => command !== answer)
-          : awaiting.filter((command) => command.write.sentAtMs > report.reportedAtMs),
-      });
+      const answer = findAnswer(commands, report, observedAtMs);
+      this.commands.set(deviceId, afterReport(commands, answer, report, observedAtMs));
       if (answer) return undefined;
     }
     return report.changed ? { deviceId, temperature: report.target.value, observedAtMs } : undefined;
@@ -144,6 +139,31 @@ export class TemperatureAdjustmentObserver {
 
 function isWithinConfirmation(command: TemperatureCommand, nowMs: number): boolean {
   return nowMs < command.write.sentAtMs + CONTROL_COMMAND_CONFIRMATION_MS;
+}
+
+function findAnswer(
+  { latest, awaiting, echoed }: TemperatureCommands, report: TemperatureTargetReport, observedAtMs: number,
+): TemperatureCommand | undefined {
+  const canAnswer = (command: TemperatureCommand): boolean => (
+    isWithinConfirmation(command, observedAtMs) && command.write.sentAtMs <= report.reportedAtMs
+  );
+  const eligible = awaiting.filter(canAnswer);
+  const exact = eligible.find((command) => command.value === report.target.value);
+  if (exact) return exact;
+  const mayRound = canAnswer(latest) && (latest === eligible[0] || latest === echoed);
+  return mayRound && isRoundedAnswer(latest.value, report) ? latest : undefined;
+}
+
+/** An answer settles one write. An unrelated change ends fallback for the commands it could have answered. */
+function afterReport(
+  { latest, awaiting, echoed }: TemperatureCommands, answer: TemperatureCommand | undefined,
+  report: TemperatureTargetReport, observedAtMs: number,
+): TemperatureCommands {
+  const remains = (command: TemperatureCommand): boolean => isWithinConfirmation(command, observedAtMs)
+    && command !== answer && (answer !== undefined || command.write.sentAtMs > report.reportedAtMs);
+  // A report repeating the echoed value does not say how the device rounds it.
+  const echoedRemains = echoed !== undefined && (remains(echoed) || echoed.value === report.target.value);
+  return { latest, awaiting: awaiting.filter(remains), echoed: echoedRemains ? echoed : undefined };
 }
 
 function isRoundedAnswer(value: number, report: TemperatureTargetReport): boolean {
