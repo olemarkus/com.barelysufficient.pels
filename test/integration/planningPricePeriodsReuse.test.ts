@@ -267,6 +267,20 @@ describe('planning price periods are reused until an input changes', () => {
       expect(builds.count()).toBe(2);
     });
 
+    it('drops the consumption tax once the municipality is found to be exempt', () => {
+      mockHomeyInstance.settings.set('price_area', 'NO4');
+      priceCache.write('spot_price_area', 'NO4');
+      mockHomeyInstance.settings.set('nettleie_fylke', '55');
+      const service = createService();
+      const taxed = horizonPrices(service);
+
+      mockHomeyInstance.settings.set('nettleie_kommune', '5501');
+      expect(horizonPrices(service)).toEqual(taxed);
+
+      mockHomeyInstance.settings.set('nettleie_kommune', '5544');
+      expect(taxed[0] - horizonPrices(service)[0]).toBeCloseTo(7.13, 5);
+    });
+
     it('holds the month usage for the hour on Norgespris and takes it again at the next hour', () => {
       mockHomeyInstance.settings.set(NORWAY_PRICE_MODEL, 'norgespris');
       const service = createService();

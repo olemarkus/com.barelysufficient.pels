@@ -2326,6 +2326,8 @@ never saw). On Electricity prices:
   `Location and grid tariff` summary so it stays visible when collapsed.
   PELS offers only grid companies it lists. It asks for location suggestions
   when the owner opens the page with the grid company or price area missing,
+  or with Troms as the county and the municipality not found yet (saved without
+  asking, since it only decides the consumption tax),
   because the lookup sends the hub's coordinates to NVE and Kartverket.
 - `Right now` card, every source: a `Price` row (`Import price` beside an
   export price), using the current published period, including quarter-hours.

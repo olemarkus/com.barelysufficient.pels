@@ -1,7 +1,7 @@
 import { readSavedFriNettleieFile } from './friNettleieFetch';
 import type { NorwayCapacityTariffRead } from '../../packages/contracts/src/norwayCapacityTariff';
 import { readSavedNorwayCapacityTariff } from './norwayCapacityTariff';
-import { calculateElectricitySupport, getRegionalPricingRules } from './priceComponents';
+import { calculateElectricitySupport, getRegionalPricingRules, isConsumptionTaxExempt } from './priceComponents';
 import {
   getDateKeyInTimeZone,
   getZonedParts,
@@ -18,6 +18,7 @@ import {
   type TariffPowerRead,
 } from './priceServiceNorgespris';
 import type { PriceDataStore } from './priceDataStore';
+import type { SettingsPort } from '../ports/homeyRuntime';
 import type { CombinedHourlyPrice } from './priceTypes';
 import type { NorwayPriceModelSetting } from '../../packages/contracts/src/settingsUi/prices';
 
@@ -38,10 +39,34 @@ export const NORWAY_SETTING_KEYS = {
   providerSurcharge: 'provider_surcharge',
 } as const;
 
+/**
+ * The municipality the hub is in, which PELS finds and saves itself. Not one of
+ * `NORWAY_SETTING_KEYS`: a written key there is the owner having set up the
+ * Norway source, and the owner never writes this one.
+ */
+export const NORWAY_MUNICIPALITY = 'nettleie_kommune';
+
+const MUNICIPALITY_CODE = /^\d{4}$/;
+
+export const isNorwayMunicipalityCode = (value: unknown): value is string => (
+  typeof value === 'string' && MUNICIPALITY_CODE.test(value)
+);
+
+/** Saves the municipality PELS found; `onChanged` runs only when it differs from the saved one. */
+export const saveNorwayMunicipality = (
+  settings: Pick<SettingsPort, 'get' | 'set'>, municipalityCode: string, onChanged: () => void,
+): void => {
+  if (settings.get(NORWAY_MUNICIPALITY) === municipalityCode) return;
+  settings.set(NORWAY_MUNICIPALITY, municipalityCode);
+  onChanged();
+};
+
 /** The Norway-scheme settings the combined-series build reads, with their defaults applied. */
 export type NorwaySchemeSettings = {
   priceArea: string;
   countyCode: string;
+  /** `null` until PELS has found the municipality the hub is in. */
+  municipalityCode: string | null;
   organizationNumber: string | null;
   tariffGroup: string;
   norwayPriceModel: NorwayPriceModel;
@@ -69,9 +94,11 @@ export const readNorwaySchemeSettings = (read: {
   // One read per key: this runs on the combined-series build, which is the hot
   // path the surrounding change exists to make cheaper.
   const organizationNumber = read.getRaw(NORWAY_SETTING_KEYS.organizationNumber);
+  const municipality = read.getRaw(NORWAY_MUNICIPALITY);
   return {
     priceArea: stringOr(read.getRaw(NORWAY_SETTING_KEYS.priceArea), 'NO1'),
     countyCode: stringOr(read.getRaw(NORWAY_SETTING_KEYS.county), '03'),
+    municipalityCode: isNorwayMunicipalityCode(municipality) ? municipality : null,
     // Empty string means "not configured", same as absent — the grid-tariff
     // fetch keys its skip on `null`.
     organizationNumber: typeof organizationNumber === 'string' && organizationNumber ? organizationNumber : null,
@@ -234,7 +261,7 @@ export const buildCombinedHourlyPricesNorway = (params: {
   gridTariffData: unknown;
   providerSurchargeIncVat: number;
   priceArea: string;
-  countyCode: string;
+  consumptionTaxExempt: boolean;
   tariffGroup: string;
   norwayPriceModel?: NorwayPriceModel;
   monthUsageKwh?: number;
@@ -248,7 +275,7 @@ export const buildCombinedHourlyPricesNorway = (params: {
     gridTariffData,
     providerSurchargeIncVat,
     priceArea,
-    countyCode,
+    consumptionTaxExempt,
     tariffGroup,
     norwayPriceModel = 'stromstotte',
     monthUsageKwh = 0,
@@ -280,7 +307,7 @@ export const buildCombinedHourlyPricesNorway = (params: {
 
   return normalizedSpotList.reduce<CombinedHourlyPrice[]>((prices, { spot, timeInfo }) => {
     const { hour, dateKey, monthKey, startsAtMs } = timeInfo;
-    const rules = getRegionalPricingRules(priceArea, countyCode, startsAtMs);
+    const rules = getRegionalPricingRules(priceArea, consumptionTaxExempt, startsAtMs);
     const spotPriceExVat = resolveSpotPriceExVat(spot, vatMultiplier);
     const gridTariffExVat = resolveGridTariffForDay(gridTariffByDay, dateKey)?.get(hour) || 0;
     // No separate Enova fee: the stored rates include it (`gridTariffFallback.ts`).
@@ -452,7 +479,7 @@ export const resolveNorwayHourlyPrices = (
     gridTariffData: store.readNettleie(),
     providerSurchargeIncVat,
     priceArea: settings.priceArea,
-    countyCode: settings.countyCode,
+    consumptionTaxExempt: isConsumptionTaxExempt(settings.countyCode, settings.municipalityCode),
     tariffGroup: settings.tariffGroup,
     norwayPriceModel,
     monthUsageKwh: capUsage?.monthUsageKwh ?? 0,

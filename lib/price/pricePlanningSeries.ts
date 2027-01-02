@@ -13,7 +13,7 @@ import { usesHomeyExportTerms } from './homeyScheme';
 import { usesPowerhourExportPrices } from './powerhourScheme';
 import type { PriceDataStore } from './priceDataStore';
 import type { NorgesprisCapUsage } from './priceServiceNorgespris';
-import { NORWAY_SETTING_KEYS } from './priceServiceNorway';
+import { NORWAY_MUNICIPALITY, NORWAY_SETTING_KEYS } from './priceServiceNorway';
 import type { CombinedPriceFields, CombinedPricePeriod, PriceScheme } from './priceTypes';
 
 /** Export decisions use feed-in value alone, before solar planning adjustments. */
@@ -89,6 +89,7 @@ const readNorwayInputs = (
     store.readSpotPriceArea(),
     store.readNettleie(),
     ...Object.values(NORWAY_SETTING_KEYS).map((key) => settings.get(key)),
+    settings.get(NORWAY_MUNICIPALITY),
   ];
   // Norgespris prices the hours ahead from the cap usage held for the hour,
   // the same object until the hour or another of its inputs changes.
