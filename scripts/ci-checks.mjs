@@ -1,27 +1,29 @@
 import { eslintCacheArgs, tscCacheArgs, tscCheck } from './lib/local-check-cache.mjs';
-import { runParallel, runSequential } from './lib/run-parallel.mjs';
+import { runParallel } from './lib/run-parallel.mjs';
 
-// Keep memory-heavy checks such as test typechecking and ESLint from overlapping locally.
-const runChecks = process.env.CI ? runParallel : runSequential;
-
-// Keep local ESLint's heap below the validation slice's reclaim threshold.
-const nodeOptions = process.env.NODE_OPTIONS ?? '';
-const hasHeapLimit = /(?:^|[\s"])--max[-_]old[-_]space[-_]size(?:[-_]percentage)?(?=[=\s"]|$)/u.test(nodeOptions);
-const lintEnv = process.env.CI || hasHeapLimit ? undefined : {
-  ...process.env,
-  NODE_OPTIONS: `${nodeOptions} --max-old-space-size=2048`.trim(),
-};
+// `--lint-files <file>...` lints those files instead of the whole repository.
+// The push hook passes the pushed files: a lint of everything without a cache,
+// as in every new worktree, takes over four minutes and 4 GB. CI lints it all.
+const [flag, ...lintFiles] = process.argv.slice(2);
+const lintCheck = flag === '--lint-files'
+  ? {
+    label: 'lint:changed',
+    command: 'npx',
+    args: ['eslint', '--max-warnings=0', '--no-warn-ignored', ...lintFiles],
+  }
+  : { label: 'lint', command: 'npm', args: ['run', 'lint', '--', ...eslintCacheArgs()] };
+const lintChecks = flag === '--lint-files' && lintFiles.length === 0 ? [] : [lintCheck];
 
 // The runtime project is checked by `tsc:unused` below: same files and options
 // plus noUnused*, so a separate `tsc:runtime` pass would only repeat it.
-await runChecks([
+await runParallel([
   tscCheck('tsc:settings-ui', ['-p', 'packages/settings-ui/tsconfig.json']),
   tscCheck('tsc:settings-ui-tests', ['-p', 'packages/settings-ui/tsconfig.tests.json']),
   tscCheck('tsc:widgets', ['-p', 'tsconfig.widgets.json']),
   tscCheck('tsc:shared-domain', ['-p', 'packages/shared-domain/tsconfig.json']),
   tscCheck('tsc:tests', ['-p', 'tsconfig.tests.json']),
   { label: 'tsc:unused', command: 'npm', args: ['run', 'typecheck:unused', '--', ...tscCacheArgs('tsc:unused')] },
-  { label: 'lint', command: 'npm', args: ['run', 'lint', '--', ...eslintCacheArgs()], env: lintEnv },
+  ...lintChecks,
   { label: 'lint:css', command: 'npm', args: ['run', 'lint:css'] },
   { label: 'lint:html', command: 'npm', args: ['run', 'lint:html'] },
   { label: 'css:no-page-styles', command: 'npm', args: ['run', 'css:no-page-styles'] },

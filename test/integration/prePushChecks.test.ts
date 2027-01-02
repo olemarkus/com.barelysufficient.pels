@@ -147,7 +147,7 @@ describe('pre-push checks script', () => {
     expect(result.stdout).toContain('pre-push: running node scripts/run-timezone-tests.mjs --related');
     expect(result.stdout).toContain('pre-push: running npm --workspace @pels/settings-ui exec -- vitest related --config vitest.config.ts');
     expect(result.stdout).toContain('--passWithNoTests packages/contracts/src/deferredObjectiveSettings.ts [test lock]');
-    expect(result.stdout).not.toContain('pre-push: running npm run ci:checks [test lock]');
+    expect(result.stdout).toContain('npm run ci:checks -- --lint-files packages/contracts/src/deferredObjectiveSettings.ts\n');
     expect(result.stdout).not.toContain('playwright');
     expect(result.stdout).not.toContain('ci:test:runtime');
     expect(result.stdout).not.toContain('ci:full');
