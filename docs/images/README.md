@@ -17,9 +17,6 @@ These screenshots are kept for older Flow patterns or future docs, but are not c
 
 ## Referenced setup screenshots
 
-- `power-source-homey-energy.png` — `docs/homey-energy.md`
-- `price-homey-energy-settings.png` — `docs/homey-energy.md`
-- `price-source-homey-energy.png` — `docs/homey-energy.md`
 - `howto_virtual_thermostat_capabilities.png` — `docs/how-to-virtual-thermostat-power.md`
 
 ## Archived setup screenshots
@@ -35,4 +32,4 @@ Public screenshots live under `docs/public/screenshots/`. Smart-task widget imag
 
 Smart-task plan screenshots live under `docs/screenshots/deadline-plan/` and are referenced by `docs/smart-tasks.md`. Refresh them with `PELS_TEST_WORKERS=1 PELS_PLAYWRIGHT_WORKERS=1 PELS_CAPTURE_SCREENSHOTS=1 npm run test:e2e:capture -- deadline-plan-screenshots.spec.ts`. The capture includes task actions, the power guarantee and estimate, and what happens when the task is done. The same command refreshes `docs/public/screenshots/landing-cheap-hours.png`.
 
-The landing and battery screenshots show one demo home, defined in `packages/settings-ui/tests/e2e/fixtures/docsDemoHome.ts`. Refresh them with `npm --workspace @pels/settings-ui run test:e2e:capture -- e2e/landing-screenshots e2e/docs-battery`.
+The landing and battery screenshots show one demo home, defined in `packages/settings-ui/tests/e2e/fixtures/docsDemoHome.ts`. Refresh them with `npm --workspace @pels/settings-ui run test:e2e:capture -- e2e/landing-screenshots e2e/docs-battery`. The Homey Energy page's screenshots, under `docs/public/screenshots/homey-energy/`, use the same home: `npm --workspace @pels/settings-ui run test:e2e:capture -- e2e/docs-homey-energy`.
