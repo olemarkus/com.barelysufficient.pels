@@ -423,7 +423,9 @@ export class PriceCoordinator {
   async refreshGridTariffData(forceRefresh = false): Promise<void> {
     const stopSpan = startRuntimeSpan('price_refresh_tariff');
     try {
-      await this.priceService.refreshGridTariffData(forceRefresh);
+      const municipality = this.priceService.missesMunicipality()
+        && this.norwayPriceSetupSuggester.findMunicipality();
+      await Promise.all([this.priceService.refreshGridTariffData(forceRefresh), municipality]);
     } catch (error) {
       throw this.reportPriceFetchFailure('grid_tariff', error);
     } finally {

@@ -540,7 +540,7 @@ Current policy values:
 Regional rules:
 
 - VAT is 25% by default, but price area NO4 is VAT-exempt.
-- Households and cabins in Finnmark and in Karlsøy, Kvænangen, Kåfjord, Lyngen, Nordreisa, Skjervøy and Storfjord in Troms pay no consumption tax. Finnmark follows from the county. In Troms, PELS looks up the municipality at the Homey's location when the owner opens **Electricity prices**, and saves it; until then it prices on the standard rate, which the rest of Troms pays.
+- Households and cabins in Finnmark and in Karlsøy, Kvænangen, Kåfjord, Lyngen, Nordreisa, Skjervøy and Storfjord in Troms pay no consumption tax. Finnmark follows from the county. In Troms, PELS looks up the municipality at the Homey's location once, as part of its grid tariff refresh (at startup, every three hours, and when the county or grid company changes), and saves it. Until then it prices on the standard rate, which the rest of Troms pays.
 
 ### Homey, Flow and Power by the Hour price schemes
 

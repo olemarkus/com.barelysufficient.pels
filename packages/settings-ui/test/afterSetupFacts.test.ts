@@ -17,7 +17,6 @@ const chosen = <T>(value: T) => ({ value, chosen: true });
 
 const assumedNorway: NorwayPriceSetup = {
   county: assumed('03'),
-  municipalityMissing: false,
   gridCompany: { kind: 'none' },
   tariffGroup: assumed('Husholdning'),
   pricingModel: assumed('stromstotte'),
