@@ -122,39 +122,50 @@ describe('price setup suggestion, by source in force', () => {
     expect(powerhourGet).not.toHaveBeenCalled();
   });
 
-  it('finds the municipality of a Troms home that is already set up, and asks no one again', async () => {
-    mockHomeyInstance.settings.set('price_scheme', 'norway');
-    mockHomeyInstance.settings.set('price_area', 'NO4');
-    mockHomeyInstance.settings.set('nettleie_fylke', '55');
-    mockHomeyInstance.settings.set('nettleie_orgnr', '979151950');
-    (httpRequestStub as Mock).mockResolvedValue({
-      ok: true, status: 200, json: async () => ({ fylkesnummer: '55', kommunenummer: '5536' }),
+  describe('the municipality a Troms home pays consumption tax by', () => {
+    const kartverketCalls = () => (httpRequestStub as Mock).mock.calls
+      .filter(([url]) => String(url).startsWith('https://api.kartverket.no/'));
+
+    beforeEach(() => {
+      (httpRequestStub as Mock).mockReset();
+      (httpRequestStub as Mock).mockImplementation(async (url: string) => (
+        url.startsWith('https://api.kartverket.no/')
+          ? { ok: true, status: 200, json: async () => ({ fylkesnummer: '55', kommunenummer: '5536' }) }
+          : { ok: false, status: 503 }
+      ));
     });
-    const { coordinator } = createCoordinator('NO');
 
-    await coordinator.suggestPriceSetup();
-    expect(mockHomeyInstance.settings.get('nettleie_kommune')).toBe('5536');
-    expect(coordinator.readPriceSetup()).toMatchObject({ setup: { norway: { municipalityMissing: false } } });
+    it('is found by the tariff refresh, with no one opening a page, and only once', async () => {
+      mockHomeyInstance.settings.set('price_scheme', 'norway');
+      mockHomeyInstance.settings.set('nettleie_fylke', '55');
+      const { coordinator } = createCoordinator('NO');
 
-    httpRequestStub.mockClear();
-    await coordinator.suggestPriceSetup();
-    expect(httpRequestStub).not.toHaveBeenCalled();
-  });
+      await coordinator.refreshGridTariffData();
+      expect(mockHomeyInstance.settings.get('nettleie_kommune')).toBe('5536');
+      await coordinator.refreshGridTariffData();
+      expect(kartverketCalls()).toHaveLength(1);
+    });
 
-  it('does not take the municipality it saved for the owner having chosen the Norway source', async () => {
-    (httpRequestStub as Mock).mockImplementation(async (url: string) => ({
-      ok: true,
-      status: 200,
-      json: async () => (url.startsWith('https://kart.nve.no/')
-        ? { features: [{ attributes: { navn: 'ARVA AS', eier_id: 979151950 } }] }
-        : { fylkesnummer: '55', kommunenummer: '5536' }),
-    }));
-    const { coordinator } = createCoordinator('NO');
-    const before = coordinator.readPriceSetup();
+    it.each([
+      ['in Finnmark, where the county settles the tax', { price_scheme: 'norway', nettleie_fylke: '56' }],
+      ['in another county', { price_scheme: 'norway', nettleie_fylke: '03' }],
+      ['in Troms on another price source', { price_scheme: 'homey', nettleie_fylke: '55' }],
+      ['in Troms with its municipality saved', { price_scheme: 'norway', nettleie_fylke: '55', nettleie_kommune: '5501' }],
+    ])('is not looked up for a home %s', async (_label, settings) => {
+      Object.entries(settings).forEach(([key, value]) => mockHomeyInstance.settings.set(key, value));
+      const { coordinator, readHubLocation } = createCoordinator('NO');
 
-    await coordinator.suggestPriceSetup();
-    expect(mockHomeyInstance.settings.get('nettleie_kommune')).toBe('5536');
-    expect(coordinator.readPriceSetup()).toEqual(before);
-    expect(before).toMatchObject({ setup: { source: { scheme: 'norway', basis: { kind: 'default' } } } });
+      await coordinator.refreshGridTariffData();
+      expect(readHubLocation).not.toHaveBeenCalled();
+      expect(kartverketCalls()).toHaveLength(0);
+    });
+
+    it('does not count as the owner having chosen the Norway source', () => {
+      const { coordinator } = createCoordinator('NO');
+      const before = coordinator.readPriceSetup();
+      mockHomeyInstance.settings.set('nettleie_kommune', '5536');
+      expect(coordinator.readPriceSetup()).toEqual(before);
+      expect(before).toMatchObject({ setup: { source: { scheme: 'norway', basis: { kind: 'default' } } } });
+    });
   });
 });
