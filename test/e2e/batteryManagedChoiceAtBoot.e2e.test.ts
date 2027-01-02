@@ -120,4 +120,18 @@ describe('a home battery\'s Managed choice at boot (SDK-boundary e2e)', () => {
     expect(later.resolveManagedState(CLAIMED)).toBe(true);
     expect(mockHomeyInstance.settings.get(BATTERY_CONTROL_DEVICES)).toEqual(kept);
   });
+
+  it('keeps an older install\'s battery when Homey first lists nothing but PELS Insights', async () => {
+    seedExistingHome();
+    const insights = new MockDevice('insights', 'PELS', ['measure_power'], 'sensor');
+    insights.setDriverIdentity({ driverId: 'homey:app:com.barelysufficient.pels:pels_insights' });
+    setMockDrivers({ pels_insights: new MockDriver('pels_insights', [insights]) });
+    const app = await boot();
+    expect(mockHomeyInstance.settings.get(BATTERY_MANAGED_CHOICES_SETTLED)).toBeNull();
+
+    install(insights, await watchOnlyBattery(WATCHED));
+    await app.refreshTargetDevicesSnapshot();
+    expect(app.resolveManagedState(WATCHED)).toBe(true);
+    expect(mockHomeyInstance.settings.get(BATTERY_MANAGED_CHOICES_SETTLED)).toBe(true);
+  });
 });

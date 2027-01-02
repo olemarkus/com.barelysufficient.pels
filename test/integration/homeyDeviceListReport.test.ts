@@ -44,6 +44,18 @@ describe('Homey device lists reported by the transport', () => {
     expect(list!.names.get('tank')).toBe('Tank');
     expect(['tank', 'inverter~battery', 'gone', 'gone~battery'].map((id) => list!.has(id)))
       .toEqual([true, true, false, false]);
+    expect(list!.everyDeviceRead).toBe(true);
+  });
+
+  it('names the home batteries it could read', async () => {
+    payload = {
+      tank: device('tank', 'Tank'),
+      battery: homeyDevice(
+        { id: 'battery', name: 'Battery', class: 'battery' }, { measure_battery: 60, measure_power: 0 }, '2026-06-01T12:00:00.000Z',
+      ),
+    };
+    await read();
+    expect([...reported[0]!.batteryIds]).toEqual(['battery']);
   });
 
   it('counts a device whose payload could not be used as listed', async () => {
@@ -52,6 +64,7 @@ describe('Homey device lists reported by the transport', () => {
     expect(reported).toHaveLength(1);
     expect(reported[0]!.has('damaged')).toBe(true);
     expect(reported[0]!.has('gone')).toBe(false);
+    expect(reported[0]!.everyDeviceRead).toBe(false);
   });
 
   it('reports no list with an entry that names no device', async () => {

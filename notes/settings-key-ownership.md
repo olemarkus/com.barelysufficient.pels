@@ -256,8 +256,9 @@ Managed is this key, never `managed_devices`.
 
 `battery_managed_choices_settled` is owned by the same module. A battery used to
 be managed unless turned off, so an older install holds no entry for the
-batteries it manages. At its first complete device list the owner stores `true`
-for every battery without an entry, then sets this marker; until then a battery
+batteries it manages. The owner stores `true` for every battery without an
+entry, and sets this marker at the first full device list that proves which
+devices Homey has and in which every device could be read; until then a battery
 with a `battery_control_claim.<deviceId>` record reads as managed, so nothing
 hands it back meanwhile. A new install sets the marker at its first boot. A
 battery that appears after the marker is off until its owner turns it on. Clearing

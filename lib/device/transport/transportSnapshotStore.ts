@@ -6,6 +6,7 @@
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { HomeyDeviceLike } from '../../utils/types';
 import type { HomeyDeviceList } from '../../ports/homeyDeviceList';
+import { isHomeBatteryDevice } from '../managerEnergy';
 import { isPelsInsightsDevice } from '../pelsInsightsDevice';
 import { getDeviceId } from './managerHelpers';
 import { NativeSteppedLoadCommandAdapters } from '../managerNativeSteppedCommand';
@@ -232,7 +233,12 @@ export class TransportSnapshotStore {
     if (fetch.rejectedIds.length < fetch.rejectedPayloads || this.listsNoDevices()) return undefined;
     const names = new Map(this.latestRawDevices.map((device) => [device.id, device.name]));
     const listed = new Set([...this.getHomeyDeviceIds(), ...fetch.rejectedIds]);
-    return { names, has: (deviceId) => listed.has(deviceId) || listed.has(deviceId.split('~', 1)[0] ?? deviceId) };
+    return {
+      names,
+      batteryIds: new Set(this.latestRawDevices.filter(isHomeBatteryDevice).map(({ id }) => id)),
+      everyDeviceRead: fetch.rejectedPayloads === 0,
+      has: (deviceId) => listed.has(deviceId) || listed.has(deviceId.split('~', 1)[0] ?? deviceId),
+    };
   }
 
   getDeviceMembership(deviceId: string): 'unknown' | 'present' | 'removed' {

@@ -28,6 +28,7 @@ const heldIn = (name: string, ...ids: string[]) => {
 
 const homeyLists = (names: Record<string, string>): HomeyDeviceList => ({
   names: new Map(Object.entries(names)), has: (id) => Object.hasOwn(names, id),
+  batteryIds: new Set(), everyDeviceRead: true,
 });
 const WITH_TANK = homeyLists({ tank: 'Tank', floor: 'Floor' });
 const WITHOUT_TANK = homeyLists({ floor: 'Floor' });
