@@ -534,13 +534,13 @@ Current policy values:
 
 - Electricity support threshold: 77 øre/kWh ex. VAT through 2026 and 79 øre/kWh from 1 January 2027 (96.25 / 98.75 incl. VAT where VAT applies)
 - Electricity support coverage: 90% above the threshold
-- Standard consumption tax: 7.13 øre/kWh in 2026 and 7.32 øre/kWh from 1 January 2027. The reduced rate used by PELS for Finnmark and Troms is 0.60 øre/kWh.
+- Standard consumption tax: 7.13 øre/kWh in 2026 and 7.32 øre/kWh from 1 January 2027. Exempt homes pay none (see Regional rules).
 - Enova fee remains 1 øre/kWh: PELS adds it to Fri Nettleie rates.
 
 Regional rules:
 
 - VAT is 25% by default, but price area NO4 is VAT-exempt.
-- Reduced consumption tax applies to Troms and Finnmark counties (fylker). Municipality-level exceptions are ignored.
+- Households and cabins in Finnmark and in Karlsøy, Kvænangen, Kåfjord, Lyngen, Nordreisa, Skjervøy and Storfjord in Troms pay no consumption tax. Finnmark follows from the county. In Troms, PELS looks up the municipality at the Homey's location when the owner opens **Electricity prices**, and saves it; until then it prices on the standard rate, which the rest of Troms pays.
 
 ### Homey, Flow and Power by the Hour price schemes
 

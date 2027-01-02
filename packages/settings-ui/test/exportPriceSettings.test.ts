@@ -502,7 +502,7 @@ describe('handleSchemeChange export transition (via priceConfig)', () => {
         setup: {
           source: { scheme: 'homey', basis: { kind: 'hub_location', country: 'NL' } },
           norway: {
-            county: { value: '03', chosen: false },
+            county: { value: '03', chosen: false }, municipalityMissing: false,
             gridCompany: { kind: 'none' },
             tariffGroup: { value: 'Husholdning', chosen: false },
             pricingModel: { value: 'stromstotte', chosen: false },
@@ -570,7 +570,7 @@ describe('handleSchemeChange export transition (via priceConfig)', () => {
           setup: {
             source: { scheme: 'homey', basis: { kind: 'hub_location', country: 'NL' } },
             norway: {
-              county: { value: '03', chosen: false },
+              county: { value: '03', chosen: false }, municipalityMissing: false,
               gridCompany: { kind: 'none' },
               tariffGroup: { value: 'Husholdning', chosen: false },
               pricingModel: { value: 'stromstotte', chosen: false },

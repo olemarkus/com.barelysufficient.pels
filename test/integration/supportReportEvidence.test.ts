@@ -674,7 +674,7 @@ describe('support report evidence capture', () => {
     host.readPriceSetup = () => ({ state: 'resolved', setup: {
       source: { scheme: 'norway', basis: { kind: 'chosen' } },
       norway: {
-        county: { value: 'private-county', chosen: true }, gridCompany: { kind: 'none' },
+        county: { value: 'private-county', chosen: true }, municipalityMissing: false, gridCompany: { kind: 'none' },
         tariffGroup: { value: 'private-tariff', chosen: true },
         pricingModel: { value: 'stromstotte', chosen: true }, priceArea: { value: 'NO1', chosen: true },
       },
@@ -1488,7 +1488,7 @@ describe('device support request evidence', () => {
       host.readPriceSetup = () => ({ state: 'resolved', setup: {
         source: { scheme: 'homey', basis: { kind: 'chosen' } },
         norway: {
-          county: { value: '', chosen: false }, gridCompany: { kind: 'none' },
+          county: { value: '', chosen: false }, municipalityMissing: false, gridCompany: { kind: 'none' },
           tariffGroup: { value: '', chosen: false },
           pricingModel: { value: 'stromstotte', chosen: false }, priceArea: { value: '', chosen: false },
         },
