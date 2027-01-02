@@ -36,7 +36,7 @@ import {
 } from './priceServiceCombined';
 import type { TariffPowerRead } from './priceServiceNorgespris';
 import {
-  NORWAY_SETTING_KEYS, readSchemeCapacityTariff,
+  NORWAY_SETTING_KEYS, missesNorwayMunicipality, readSchemeCapacityTariff,
   readNorwaySchemeSettings,
   NorgesprisCapUsageHold,
   resolveNorwayHourlyPrices,
@@ -281,6 +281,9 @@ export default class PriceService {
     );
     if (outcome === 'rebuild') this.updateCombinedPrices();
   }
+
+  /** Whether the consumption tax waits for the municipality the hub is in. */
+  missesMunicipality(): boolean { return missesNorwayMunicipality(this.getPriceScheme(), this.norwaySchemeSettings); }
 
   /** No grid company, no grid tariff (see `dropClearedGridCompanyTariff`). */
   private skipGridTariffWithoutCompany(): void {

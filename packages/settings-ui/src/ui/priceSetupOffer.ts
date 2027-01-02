@@ -139,7 +139,7 @@ const NO_OFFER: PriceSetupOffer = { kind: 'none' };
 
 /**
  * Whether the page should ask for a suggestion: a Norway setup still missing
- * its grid company, its price area or the municipality its tax depends on, or any Homey Energy setup, where Power by
+ * its grid company or price area, or any Homey Energy setup, where Power by
  * the Hour may have prices to use instead: import prices when Homey Energy has
  * none or was only assumed, and an export price that follows the market price
  * (the export section offers it). On Homey Energy the answer is a local
@@ -152,7 +152,7 @@ export const priceSetupNeedsSuggestion = (read: PriceSetupRead): boolean => {
   if (source.scheme === 'sweden') return read.setup.sweden?.priceArea === null;
   if (read.setup.source.scheme !== 'norway') return false;
   const { norway } = read.setup;
-  return norway.gridCompany.kind === 'none' || !norway.priceArea.chosen || norway.municipalityMissing;
+  return norway.gridCompany.kind === 'none' || !norway.priceArea.chosen;
 };
 
 const offerGridCompany = (

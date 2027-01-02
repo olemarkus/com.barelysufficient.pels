@@ -86,7 +86,7 @@ describe('Norway price handlers', () => {
       setup: {
         source: { scheme: 'norway', basis: { kind: 'chosen' } },
         norway: {
-          county: { value: '03', chosen: false }, municipalityMissing: false,
+          county: { value: '03', chosen: false },
           gridCompany: { kind: 'none' },
           tariffGroup: { value: 'Husholdning', chosen: false },
           pricingModel: { value: 'stromstotte', chosen: false },

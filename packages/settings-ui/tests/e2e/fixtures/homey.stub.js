@@ -1104,7 +1104,6 @@
         }),
         norway: {
           county: choice('nettleie_fylke', '03'),
-          municipalityMissing: false,
           gridCompany: isUsable('nettleie_orgnr')
             ? { kind: 'chosen', organizationNumber: settings.nettleie_orgnr }
             : { kind: 'none' },
