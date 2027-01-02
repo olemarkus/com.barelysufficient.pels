@@ -299,7 +299,7 @@ describe('running stepped loads jump on the full room, and later devices on the 
     expect(result.planDevices.find((device) => device.id === dev.id)?.desiredStepId).toBe(target);
   });
 
-  // Lab, 2026-11-05: with every power limit off, a one-phase charger climbed one amp
+  // With every power limit off, a one-phase charger climbed one amp
   // per five-minute cooldown, 6 to 8 A in 11 minutes, toward a 16 A top.
   it('takes a one-phase EV charger from 6 A to 16 A in one step with no limit on', () => {
     const amps = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];

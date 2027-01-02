@@ -440,13 +440,13 @@ describe('End-of-hour drain across the hour boundary (SDK-boundary e2e)', () => 
     expect(soloShed()).toBe(true);
     expect(getSpy.mock.calls.some((call: unknown[]) => call[0] === 'manager/energy/live')).toBe(false);
   });
-  it('does not turn a heater back on in the drain only to limit it before :00 (restore lab, 12:00)', async () => {
-    // The restore lab on SHS1 (2026-10-25, PELS 3.23.3): a 4.8 kWh hour, four
-    // 1.5 kW heaters and a household load. In an under-used hour two limited
-    // heaters were turned back on at -9.7 and -4.7 minutes, limited again at -1.0
-    // and -0.0, and back on at +0.1. Here the household load drops just after :50,
-    // leaving the leftover allowance free: nothing may come on in the drain that
-    // the next hour's 4.8 kW cannot hold.
+  it('does not turn a heater back on in the drain only to limit it before :00', async () => {
+    // A 4.8 kWh hour, four 1.5 kW heaters and a household load. PELS 3.23.3
+    // turned two limited heaters back on in an under-used hour at -9.7 and -4.7
+    // minutes, limited them again at -1.0 and -0.0, and turned them on again at
+    // +0.1. Here the household load drops just after :50, leaving the leftover
+    // allowance free: nothing may come on in the drain that the next hour's
+    // 4.8 kW cannot hold.
     const hourStartMs = Date.UTC(2026, 0, 15, 11, 0, 0);
     let nowMs = hourStartMs + 44 * MIN_MS;
     vi.setSystemTime(nowMs);

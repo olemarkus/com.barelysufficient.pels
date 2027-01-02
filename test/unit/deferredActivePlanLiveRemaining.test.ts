@@ -33,7 +33,7 @@ const plan = (overrides: Partial<DeferredObjectiveActivePlanV1>): DeferredObject
 
 describe('resolveLiveRemainingEnergy', () => {
   test('an energy task needs its target less the energy delivered so far', () => {
-    // SHS2 lab, run A: a 3.5 kWh task whose revision still read 3.5 kWh after 2.6 kWh went in.
+    // A 3.5 kWh task whose revision still read 3.5 kWh after 2.6 kWh went in.
     const energyPlan = resolveActivePlanFixture(plan({
       objectiveKind: 'energy',
       targetValue: 3.5,
