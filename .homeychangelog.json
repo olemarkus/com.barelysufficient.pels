@@ -1132,5 +1132,8 @@
   },
   "3.67.1": {
     "en": "Overview now answers one question: is everything all right, or does PELS need you? It turns red only when a limit is exceeded and nothing is left to turn down, and the Available power widget says the same. Smart tasks now plan around the most power your other devices have actually used, so a car can charge faster in the cheapest hours. A home battery you add is managed only once you turn on Managed by PELS; batteries you already have stay as they are.\n\nHomes in Tromsø and most of Troms now get the full electricity tax (elavgift) in their prices, which were 6.72 øre/kWh too low. The order of cheap and expensive hours is the same. Homes in Finnmark and in Karlsøy, Kvænangen, Kåfjord, Lyngen, Nordreisa, Skjervøy and Storfjord pay no electricity tax, and PELS now leaves it out. VAT (mva) is unchanged."
+  },
+  "3.68.0": {
+    "en": "PELS Insights lets you choose its readings when you add the device, and change them later with Repair. New readings include the price now, the export price, solar surplus, the peak demand target, this month's peak and daily peaks, peak hours and Simulation mode.\n\nFlow cards now say peak demand target and have clearer titles and shorter hints. Your existing Flows keep working. PELS also has a new icon."
   }
 }
