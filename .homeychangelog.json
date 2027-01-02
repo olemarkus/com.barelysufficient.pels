@@ -1126,5 +1126,8 @@
   },
   "3.66.0": {
     "en": "PELS Insights lets you choose its readings when you add the device, and change them later with Repair. Flow cards now say peak demand target and have clearer titles and shorter hints. Your existing Flows keep working. PELS also has a new icon.\n\nSmart tasks now plan around the most power your other devices have actually used, instead of assuming they all run at full power. A car can charge faster in the cheapest hours."
+  },
+  "3.67.0": {
+    "en": "Overview now answers one question: is everything all right, or does PELS need you? It stays calm while PELS keeps you under your limits and turns red only when a limit is exceeded and nothing is left to turn down. The Available power widget says the same. Overview also opens sooner, and Usage, Budget and Smart tasks keep their figures when Homey is slow to answer.\n\nA home battery you add is managed only once you turn on Managed by PELS; batteries you already have stay as they are. Advanced can clear what PELS stores for a device, and PELS does so by itself once a device has been gone from Homey for 30 days. A car that draws slightly less than it is offered now gets more charging power sooner, and a thermostat that rounds its temperature no longer changes your saved one."
   }
 }
