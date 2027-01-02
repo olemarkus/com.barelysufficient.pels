@@ -3293,6 +3293,8 @@ describe('periodic snapshot refresh scheduling', () => {
 
   it('never prunes the power history within a minute of a scheduled Flow scan', async () => {
     vi.useFakeTimers();
+    // The timers are the subject; a home without devices keeps 70 minutes of them short.
+    setMockDrivers({});
     try {
       const app = createApp();
       await app.onInit();
