@@ -44,7 +44,7 @@ async function startAndWait(startedBy: 'pels' | 'elsewhere') {
   transport.tickEvCarLink(Date.now());
   transport.confirmCarAssociation('charger', 'car');
 
-  if (startedBy === 'pels') await transport.requestBinaryControl('charger', true, vi.fn());
+  if (startedBy === 'pels') await transport.requestBinaryControl('charger', true);
   await emitCapability('charger', 'evcharger_charging', true);
   await settleLiveFeed();
   transport.tickEvCarLink(Date.now());

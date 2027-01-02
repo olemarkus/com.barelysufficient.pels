@@ -151,7 +151,7 @@ export const applyBinarySheddingToDevice = async (
  * A smart task's lifecycle-end disable. It is off the capacity path, so it
  * skips the capacity precheck, the pending-shed bookkeeping and the dry-run
  * fence, and records through the diagnostic-only recorder — for both the
- * direct write here and any deferred flow-backed confirmation in
+ * direct write here and the later confirmation in
  * `handleConfirmedBinaryCommand`. `snapshot` is the trusted observer projection
  * when the caller holds one; otherwise the device is read now.
  */

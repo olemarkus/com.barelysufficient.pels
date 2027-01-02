@@ -4,7 +4,7 @@
 
 The observation layer (`lib/device/transport/stateOfCharge.ts`,
 `lib/device/transport/managerObservation.ts`,
-`lib/device/transport/flowReportedCapabilities.ts`) is responsible for resolving a
+`lib/device/transport/flowBatteryReport.ts`) is responsible for resolving a
 device's SoC from whichever inputs are available — native capability values,
 flow-reported synthetic values, session timestamps. Downstream layers read
 `level` and act on that alone:
@@ -79,8 +79,8 @@ within the same layer that emits it.
 
 ## Synthetic SoC and capability naming
 
-Flow-reported SoC currently writes to native Homey capability ids
-(`measure_battery`, `measure_soc_usable`, `measure_soc_level`). The
+Flow-reported SoC is read in under the native Homey capability id
+`measure_battery`. The
 alternative is a `pels_state_of_charge` capability that marks the synthetic
 origin at the capability level.
 
@@ -91,8 +91,7 @@ need forces a split. Reasons:
   `measure_battery` directly. A `pels_`-prefixed capability would lose that
   UX and require parallel handling.
 - The only consumer that ever distinguishes synthetic from native is the
-  observation layer itself, which can do so via `flowReportedCapabilities`
-  bookkeeping — no contract-level marker is needed.
+  observation layer itself, which can do so via `FlowBatteryReports` — no contract-level marker is needed.
 - The `source: 'capability' | 'flow'` field on the public contract added no
   consumer-visible behavior and has been removed.
 
@@ -120,7 +119,7 @@ adopted because the user ticked it for this charger
 (`notes/ev-car-link/README.md`). It has real consumers, and each of them would be
 wrong without it:
 
-- `lib/device/flowBackedDeviceState.ts` — a charger-side flow report must not
+- `resolveStateOfChargeSnapshot` (`lib/device/transport/stateOfCharge.ts`) — a charger-side flow report must not
   refresh or replace a car-sourced level. Flow SoC dispatches an observation;
   observations do not directly trigger a plan rebuild.
 - `retainedCarCandidate` (`lib/device/transport/stateOfCharge.ts`) — parse carries

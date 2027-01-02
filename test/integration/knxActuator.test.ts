@@ -67,7 +67,6 @@ test('uses native onoff commands and observed status for a KNX binary actuator',
   const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger);
   const device = actuator();
   const put = vi.spyOn(mockHomeyInstance.api, 'put').mockResolvedValue(undefined);
-  const triggerFlow = vi.fn();
   try {
     await initWithLiveFeed(transport);
     const [snapshot] = await seedTransportDevices(transport, [device]);
@@ -79,9 +78,8 @@ test('uses native onoff commands and observed status for a KNX binary actuator',
     expect(transport.deviceConfigurationStore.get(device.id)).toMatchObject({ controlModel: 'binary_power' });
     expect(device.class).toBe('light');
 
-    await transport.requestBinaryControl(device.id, false, triggerFlow);
+    await transport.requestBinaryControl(device.id, false);
     expect(put).toHaveBeenCalledWith('manager/devices/device/knx-actuator/capability/onoff', pelsCapabilityWrite(false));
-    expect(triggerFlow).not.toHaveBeenCalled();
     expect(transport.getSnapshotByDeviceId(device.id)?.binaryControl).toEqual({ on: true });
 
     await emitCapability(device.id, 'onoff', false);

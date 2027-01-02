@@ -4,8 +4,8 @@
  * planning decision, not capacity pressure, so it must NOT stamp the capacity
  * cooldown markers — it routes through the diagnostic-only release recorder.
  *
- * Both the direct (non-flow-backed) executor path and the deferred
- * (flow-backed, confirmed-after-the-fact) path resolve through these helpers so
+ * Both the direct executor path and the deferred (confirmed-after-the-fact)
+ * path resolve through these helpers so
  * the two paths cannot drift.
  */
 import type { ActuationRecorder, ExecutorCommandContext } from './executorCommandContext';

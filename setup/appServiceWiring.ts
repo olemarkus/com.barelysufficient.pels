@@ -248,7 +248,7 @@ export class AppServiceWiring {
     await runStartupStep('initDailyBudgetService', () => this.initDailyBudgetService(), logStartupStepFailure);
     await runStartupStep(
       'loadPersistedState',
-      () => ctx.flowBacked.loadPersistedState(),
+      () => ctx.powerFigures.loadPersistedState(),
       logStartupStepFailure,
     );
     await runStartupStep(

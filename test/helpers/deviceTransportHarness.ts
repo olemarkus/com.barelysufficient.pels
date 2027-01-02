@@ -39,7 +39,6 @@ import type { ChargingCurrentParseRead } from '../../lib/device/chargingCurrentC
 import { DEVICES_API_PATH, setRestClient } from '../../lib/device/transport/managerHomeyApi';
 import type {
   DeviceTransportOptions,
-  FlowBackedRead,
   NativeWiringRead,
   SnapshotRefreshOptions,
 } from '../../lib/device/transport/transportTypes';
@@ -70,7 +69,8 @@ const emitterByTransport = new WeakMap<DeviceTransport, ObservedStateEmitter>();
 export type TestTransportInputs = {
   settings?: Partial<DeviceTransportOptions['settings']>;
   nativeWiring?: Partial<NativeWiringRead>;
-  flowBacked?: Partial<FlowBackedRead>;
+  flowBattery?: Partial<DeviceTransportOptions['flowBattery']>;
+  powerFigures?: Partial<DeviceTransportOptions['powerFigures']>;
   batteryManaged?: Partial<BatteryManagedRead>;
   chargingCurrent?: ChargingCurrentParseRead;
 };
@@ -119,11 +119,12 @@ const testTransportOwners = (inputs: TestTransportInputs) => ({
     steppedLoadFlowSetup: () => 'ready' as const,
     ...inputs.nativeWiring,
   },
-  flowBacked: {
-    getFlowReportedCapabilitiesForDevice: () => ({}),
-    persistLearnedPeaks: () => undefined,
-    ...inputs.flowBacked,
+  flowBattery: {
+    lastReport: () => undefined,
+    report: (_chargerId: string, percent: number, now: number) => ({ percent, reportedAt: now }),
+    ...inputs.flowBattery,
   },
+  powerFigures: { persistLearnedPeaks: () => undefined, ...inputs.powerFigures },
   batteryManaged: { isManaged: () => true, ...inputs.batteryManaged },
   chargingCurrent: inputs.chargingCurrent ?? {
     requiresManualControl: () => false,
@@ -141,11 +142,11 @@ const testTransportOwners = (inputs: TestTransportInputs) => ({
  * above, with no device detected as a battery or solar device.
  */
 export const testParseSources = (inputs: TestTransportInputs = {}): DeviceParseSources => {
-  const { settings, nativeWiring, flowBacked, batteryManaged, chargingCurrent } = testTransportOwners(inputs);
+  const { settings, nativeWiring, flowBattery, batteryManaged, chargingCurrent } = testTransportOwners(inputs);
   return {
     settings,
     nativeWiring,
-    flowBacked,
+    flowBattery,
     chargingCurrent,
     chargingPhases: { profile: () => undefined },
     management: new DeviceManagement(

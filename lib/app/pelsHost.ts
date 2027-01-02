@@ -84,7 +84,7 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   | 'getTimeZone'
   | 'getPvForecastSourceUiStatus'
   | 'steppedCommandStore'
-  | 'flowBacked'
+  | 'powerFigures'
 > & {
   readUserObjectiveStore(): UserObjectiveRepository;
   readonly gridTariffOwner: Pick<GridTariffOwner, 'readOptions'>;

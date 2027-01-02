@@ -30,8 +30,8 @@ const buildContext = () => {
   const priceRefresh = vi.fn();
   const timers = new TimerRegistry();
   // Deliberate partial of the broad AppContext surface — this suite exercises the
-  // settings-handler wiring, not the full context, so the unrelated flow-backed
-  // capability methods are intentionally absent.
+  // settings-handler wiring, not the full context, so the unrelated
+  // members are intentionally absent.
   const ctx = {
     homey: {
       settings: {

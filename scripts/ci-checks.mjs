@@ -32,7 +32,6 @@ await runChecks([
   { label: 'control-model:vocab', command: 'npm', args: ['run', 'control-model:vocab'] },
   { label: 'device-kind:vocab', command: 'npm', args: ['run', 'device-kind:vocab'] },
   { label: 'binary:vocab', command: 'npm', args: ['run', 'binary:vocab'] },
-  { label: 'binary:seam', command: 'npm', args: ['run', 'binary:seam'] },
   { label: 'setup:stateless', command: 'npm', args: ['run', 'setup:stateless'] },
   { label: 'setup:boundaries', command: 'npm', args: ['run', 'setup:boundaries'] },
   { label: 'params:no-bundles', command: 'npm', args: ['run', 'params:no-bundles'] },

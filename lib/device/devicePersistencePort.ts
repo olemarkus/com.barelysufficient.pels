@@ -1,10 +1,8 @@
 import type { DeviceExpectedPowerOverrides } from '../../packages/contracts/src/types';
 import type { ExpectedPowerOverridesRead } from './devicePowerPeak';
-import type { FlowReportedCapabilitiesByDevice } from './transport/flowReportedCapabilities';
-import type { FlowReportedCapabilitiesRead } from './flowReportedCapabilitiesSetting';
 
 /**
- * The settings-persisted device state this layer owns, as the four calls that
+ * The settings-persisted device state this layer owns, as the two calls that
  * touch it. The learned peaks live in the userdata store instead
  * (`lib/device/learnedPowerPeakStore.ts`).
  *
@@ -17,8 +15,6 @@ import type { FlowReportedCapabilitiesRead } from './flowReportedCapabilitiesSet
  * from unavailable settings. An unavailable read leaves accepted state intact.
  */
 export type DevicePersistencePort = {
-  loadFlowReportedCapabilities(): FlowReportedCapabilitiesRead;
-  saveFlowReportedCapabilities(state: FlowReportedCapabilitiesByDevice): void;
   loadExpectedPowerOverrides(): ExpectedPowerOverridesRead;
   saveExpectedPowerOverrides(overrides: DeviceExpectedPowerOverrides): void;
 };

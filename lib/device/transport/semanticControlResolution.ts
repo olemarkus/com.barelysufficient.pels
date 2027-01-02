@@ -41,15 +41,13 @@ function allowsCurrentLastResortSwitch(
         && (observation.observedValue === false || !hasObservedMeasuredPower(snapshot));
 }
 
-/** Resolve the switch from the current binding at dispatch, including its accepted Flow routing. */
-// eslint-disable-next-line max-params -- Preserve optional authority values on the existing transport seam.
+/** Resolve the switch from the current binding at dispatch. */
 export async function requestBinaryControl(
     store: TransportSnapshotStore,
     writes: DeviceWriteService,
     producers: Pick<ObservationProducers, 'noteChargingCommand'>,
     deviceId: string,
     desired: boolean,
-    triggerFlow: (id: string, capabilityId: string, desired: boolean) => Promise<void>,
     binarySwitchGeneration?: number,
     lastResortMaximumW?: number,
 ): Promise<NativeRelayOffResult | void | false> {
@@ -63,11 +61,6 @@ export async function requestBinaryControl(
     if (!capabilityId) throw new Error(`No binary control binding for device ${deviceId}`);
     // Even a stop routed to a current limit is PELS's stop when matching a later car-link event.
     producers.noteChargingCommand(deviceId, desired ? 'start' : 'stop', Date.now());
-    if (snapshot.flowBackedCapabilityIds?.includes(capabilityId)) {
-        if (desired && !writes.canTurnOnDevice(deviceId)) throw new Error('Device is not ready to start.');
-        await triggerFlow(deviceId, capabilityId, desired);
-        return undefined;
-    }
     const write = () => writes.setCapability(deviceId, capabilityId, desired);
     const relay = desired ? undefined : resolveNativeRelayBinding(snapshot, store.getLastAcceptedRawDevice(deviceId));
     if (relay) return writeNativeRelayOff(relay, write);

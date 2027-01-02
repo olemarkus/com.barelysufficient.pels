@@ -1,7 +1,6 @@
 import type Homey from 'homey';
 import { mockHomeyInstance, resetMockHomey } from '../mocks/homey';
-import type { FlowBackedDeviceState } from '../../lib/device/flowBackedDeviceState';
-import { createFlowBackedDeviceState } from '../../setup/flowBackedCardAccess';
+import { DevicePowerFigures } from '../../lib/device/devicePowerFigures';
 import { SettingsRepository } from '../../setup/settingsRepository';
 import { DEVICE_EXPECTED_POWER_OVERRIDES } from '../../lib/utils/settingsKeys';
 import { createLearnedPowerPeakRepository } from '../../lib/device/learnedPowerPeakStore';
@@ -20,18 +19,16 @@ const NOW = Date.UTC(2026, 7, 9, 12, 0, 0);
 describe('expected power override persistence', () => {
   let overrides: DeviceExpectedPowerOverrides;
 
-  const buildFlowBacked = (
+  const buildPowerFigures = (
     homey: Homey.App['homey'] = mockHomeyInstance as unknown as Homey.App['homey'],
-  ): FlowBackedDeviceState => createFlowBackedDeviceState(homey, {
-    savedDevicePowerSources: {}, hasSavedPowerSource: () => false, managedDevices: {}, controllableDevices: {},
-    lastResortDevices: {}, grantLastResortDevices: () => false,
-  }, {
+  ): DevicePowerFigures => new DevicePowerFigures({
+    deviceControl: {
+      savedDevicePowerSources: {}, hasSavedPowerSource: () => false, managedDevices: {}, controllableDevices: {},
+      lastResortDevices: {}, grantLastResortDevices: () => false,
+    },
     persistence: new SettingsRepository(homey),
     getStructuredLogger: () => testLogger,
-    getFlowReportedCapabilities: () => ({}),
-    setFlowReportedCapabilities: () => {},
     getDeviceManager: () => undefined,
-    getDeviceConfiguration: () => [],
     getSteppedLoadProfile: () => undefined,
     getExpectedPowerKwOverrides: () => overrides,
     getLearnedPowerPeaks: () => ({}),
@@ -55,10 +52,10 @@ describe('expected power override persistence', () => {
   });
 
   it('persists the figure the owner typed', () => {
-    const flowBacked = buildFlowBacked();
-    flowBacked.loadPersistedState();
+    const powerFigures = buildPowerFigures();
+    powerFigures.loadPersistedState();
 
-    expect(flowBacked.setExpectedOverride('heater', 2.4)).toBe(true);
+    expect(powerFigures.setExpectedOverride('heater', 2.4)).toBe(true);
 
     expect(mockHomeyInstance.settings.get(DEVICE_EXPECTED_POWER_OVERRIDES))
       .toEqual({ heater: { kw: 2.4, ts: NOW, origin: 'flow' } });
@@ -80,34 +77,34 @@ describe('expected power override persistence', () => {
       },
       flow: {},
     } as unknown as Homey.App['homey'];
-    const flowBacked = buildFlowBacked(flakyHomey);
-    flowBacked.loadPersistedState();
+    const powerFigures = buildPowerFigures(flakyHomey);
+    powerFigures.loadPersistedState();
 
-    expect(flowBacked.setExpectedOverride('heater', 2.4)).toBe(true);
+    expect(powerFigures.setExpectedOverride('heater', 2.4)).toBe(true);
     expect(mockHomeyInstance.settings.get(DEVICE_EXPECTED_POWER_OVERRIDES)).toBeNull();
 
     failWrite = false;
-    expect(flowBacked.setExpectedOverride('heater', 2.4)).toBe(true);
+    expect(powerFigures.setExpectedOverride('heater', 2.4)).toBe(true);
     expect(mockHomeyInstance.settings.get(DEVICE_EXPECTED_POWER_OVERRIDES))
       .toEqual({ heater: { kw: 2.4, ts: NOW, origin: 'flow' } });
   });
 
   it('records a Flow as the writer of a figure it sets to the value already typed', () => {
     overrides.heater = { kw: 2.4, ts: NOW - 1000, origin: 'settings' };
-    const flowBacked = buildFlowBacked();
-    flowBacked.loadPersistedState();
+    const powerFigures = buildPowerFigures();
+    powerFigures.loadPersistedState();
     overrides.heater = { kw: 2.4, ts: NOW - 1000, origin: 'settings' };
 
-    expect(flowBacked.setExpectedOverride('heater', 2.4)).toBe(false);
+    expect(powerFigures.setExpectedOverride('heater', 2.4)).toBe(false);
     expect(overrides.heater).toEqual({ kw: 2.4, ts: NOW - 1000, origin: 'flow' });
   });
 
   it('still reports an unchanged figure as unchanged once it is persisted', () => {
-    const flowBacked = buildFlowBacked();
-    flowBacked.loadPersistedState();
+    const powerFigures = buildPowerFigures();
+    powerFigures.loadPersistedState();
 
-    expect(flowBacked.setExpectedOverride('heater', 2.4)).toBe(true);
-    expect(flowBacked.setExpectedOverride('heater', 2.4)).toBe(false);
+    expect(powerFigures.setExpectedOverride('heater', 2.4)).toBe(true);
+    expect(powerFigures.setExpectedOverride('heater', 2.4)).toBe(false);
   });
 
   it('refuses to write over figures the boot read could not see', () => {
@@ -124,17 +121,17 @@ describe('expected power override persistence', () => {
       },
       flow: {},
     } as unknown as Homey.App['homey'];
-    const flowBacked = buildFlowBacked(flakyHomey);
-    flowBacked.loadPersistedState();
+    const powerFigures = buildPowerFigures(flakyHomey);
+    powerFigures.loadPersistedState();
 
-    flowBacked.setExpectedOverride('charger', 7);
+    powerFigures.setExpectedOverride('charger', 7);
     expect(mockHomeyInstance.settings.get(DEVICE_EXPECTED_POWER_OVERRIDES))
       .toEqual({ heater: { kw: 2.4, ts: NOW - 1000 } });
 
     // Once the key reads again, the retry keeps both: the heater figure the
     // owner typed on an earlier run and the charger figure typed on this one.
     readable = true;
-    flowBacked.setExpectedOverride('charger', 7);
+    powerFigures.setExpectedOverride('charger', 7);
     expect(mockHomeyInstance.settings.get(DEVICE_EXPECTED_POWER_OVERRIDES)).toEqual({
       heater: { kw: 2.4, ts: NOW - 1000, origin: 'settings' },
       charger: { kw: 7, ts: NOW, origin: 'flow' },

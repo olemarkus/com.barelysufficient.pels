@@ -243,7 +243,6 @@ describe('stepped-load restore drives the switch on', () => {
     expect(snapshot.controlModel).toBe('stepped_load');
     expect(snapshot.binaryCapabilityId).toBe('onoff');
     expect(snapshot.reportedStepId).toBe('low');
-    expect(snapshot.flowBacked).toBeUndefined();
     expect(snapshot.steppedLoadProfile?.steps.map((step) => step.id))
       .toEqual(['off', 'low', 'medium', 'max']);
 

@@ -41,7 +41,7 @@ test('lists a Philips Air fan heater as a heater and switches it with onoff', as
     });
     expect(device.class).toBe('fan');
 
-    await transport.requestBinaryControl(device.id, false, vi.fn());
+    await transport.requestBinaryControl(device.id, false);
     expect(put).toHaveBeenCalledWith('manager/devices/device/philips-heater/capability/onoff', pelsCapabilityWrite(false));
     await emitCapability(device.id, 'onoff', false);
     expect(transport.getSnapshotByDeviceId(device.id)?.binaryControl).toEqual({ on: false });

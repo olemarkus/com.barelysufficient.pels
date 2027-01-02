@@ -274,7 +274,7 @@ const buildSettingsUiDeviceList = (
       ...(controlContest ? { controlContest } : {}),
       ...(levelUnconfirmed ? { levelUnconfirmed: true as const } : {}),
       // Absent from the served JSON while PELS does not doubt the figure.
-      powerFigureCheck: host.flowBacked.powerFigureChecks.read(device, Date.now()),
+      powerFigureCheck: host.powerFigures.powerFigureChecks.read(device, Date.now()),
       ...(stateOfCharge ? { stateOfCharge } : {}),
       chargeSession: host.deviceManager?.readChargeSession(device.id),
       ...zoneNameField(zoneTree, device.zoneId),

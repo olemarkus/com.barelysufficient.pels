@@ -2,10 +2,6 @@ import { CAR_CHARGE_LIMIT_CAPABILITY_ID, readConfiguredCarChargeLimit } from '..
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
 import { isEvChargingState, isEvPlugStateConnected } from '../../../packages/shared-domain/src/evPlugState';
 import type {
-  FlowReportedCapabilitiesForDevice,
-  FlowReportedCapabilityEntry,
-} from './flowReportedCapabilities';
-import type {
   DeviceStateOfChargeSnapshot,
   EvChargingState,
 } from '../../../packages/contracts/src/types';
@@ -87,7 +83,6 @@ export function withRetainedEvSessionState(
 export function resolveStateOfChargeSnapshot(
   deviceClassKey: string,
   capabilityObj: DeviceCapabilityMap,
-  reportedCapabilities: FlowReportedCapabilitiesForDevice,
   retained: DeviceStateOfChargeSnapshot | undefined,
   eligibleCarIds: readonly string[],
 ): DeviceStateOfChargeSnapshot | undefined {
@@ -103,7 +98,7 @@ export function resolveStateOfChargeSnapshot(
   // car-sourced reading with no car id representable in the first place.
   return buildStateOfChargeSnapshot(
     candidate,
-    resolveEvSessionBoundary(capabilityObj, reportedCapabilities, retained),
+    resolveEvSessionBoundary(capabilityObj, retained),
   );
 }
 
@@ -194,7 +189,6 @@ function applyLiveStateOfChargeReading(
         lastUpdated: previous?.sessionStartedAtMs ?? reading.observedAtMs,
       },
     },
-    {},
     previous,
   ), flowCarChargeLimitPercent);
   const invalidatedAtMs = maxPositive([
@@ -233,23 +227,6 @@ export function updateStateOfChargeFromCarObservation(
   });
   return hasCarStateOfChargeChanged(previous, stored, carId);
 }
-
-/* eslint-disable functional/immutable-data, no-param-reassign --
-   In-place update avoids another state or accumulator copy. */
-export function updateStateOfChargeObservationFreshness(
-  snapshot: TransportDeviceSnapshot,
-  reportedAt: number,
-): boolean {
-  if (!snapshot.stateOfCharge) return false;
-  const previous = snapshot.stateOfCharge;
-  const observedAtMs = Math.max(previous.report.observedAtMs, reportedAt);
-  snapshot.stateOfCharge = withLevel({
-    ...previous,
-    report: { ...previous.report, observedAtMs },
-  }, snapshot.flowCarChargeLimitPercent);
-  return true;
-}
-/* eslint-enable functional/immutable-data, no-param-reassign */
 
 export function updateStateOfChargeFromRealtimeCapability(
   snapshot: TransportDeviceSnapshot,
@@ -470,16 +447,13 @@ function withLevel(
 
 function resolveEvSessionBoundary(
   capabilityObj: DeviceCapabilityMap,
-  reportedCapabilities: FlowReportedCapabilitiesForDevice,
   retainedSession: RetainedStateOfChargeSession | undefined,
 ): RetainedStateOfChargeSession {
   const chargingState = getStringCapabilityValue(capabilityObj.evcharger_charging_state?.value);
   const chargingStateObservedAt = getCapabilityLastUpdatedMs(capabilityObj, 'evcharger_charging_state');
-  const flowConnected = getBooleanFlowEntry(reportedCapabilities['alarm_generic.car_connected']);
 
   const invalidatedAtCandidates = [
     isDisconnectedEvState(chargingState) ? chargingStateObservedAt : undefined,
-    flowConnected?.value === false ? flowConnected.reportedAt : undefined,
     retainedSession?.invalidatedAtMs,
   ].filter(isFinitePositiveNumber);
   const invalidatedAtMs = maxPositive(invalidatedAtCandidates);
@@ -495,7 +469,7 @@ function resolveEvSessionBoundary(
     invalidatedAtMs,
   });
   const reconnectAtMs = reconnectPending && invalidatedAtMs !== undefined
-    ? resolveReconnectAtMs(chargingState, chargingStateObservedAt, flowConnected, invalidatedAtMs)
+    ? resolveReconnectAtMs(chargingState, chargingStateObservedAt, invalidatedAtMs)
     : undefined;
 
   return {
@@ -518,22 +492,11 @@ function resolveEvSessionBoundary(
 function resolveReconnectAtMs(
   chargingState: string | undefined,
   chargingStateObservedAt: number | undefined,
-  flowConnected: { value: boolean; reportedAt: number } | undefined,
   invalidatedAtMs: number,
 ): number | undefined {
-  const candidates = [
-    isConnectedCapabilityValue(chargingState) ? chargingStateObservedAt : undefined,
-    flowConnected?.value === true ? flowConnected.reportedAt : undefined,
-  ].filter(isFinitePositiveNumber).filter((ms) => ms > invalidatedAtMs);
-  return maxPositive(candidates);
-}
-
-function getBooleanFlowEntry(
-  entry: FlowReportedCapabilityEntry | undefined,
-): { value: boolean; reportedAt: number } | undefined {
-  return typeof entry?.value === 'boolean' && isFinitePositiveNumber(entry.reportedAt)
-    ? { value: entry.value, reportedAt: entry.reportedAt }
-    : undefined;
+  return isConnectedCapabilityValue(chargingState)
+    && chargingStateObservedAt !== undefined && chargingStateObservedAt > invalidatedAtMs
+    ? chargingStateObservedAt : undefined;
 }
 
 function getStringCapabilityValue(value: unknown): string | undefined {

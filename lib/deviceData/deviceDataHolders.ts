@@ -2,7 +2,7 @@ import type { BatteryEfficiencyLearner } from '../battery/batteryEfficiencyLearn
 import type { DeviceControlSettings } from '../device/deviceControlSettings';
 import type { PowerCalibrationStore } from '../device/devicePowerCalibrationStore';
 import type { EvCarOfferLimitStore } from '../device/evCarOfferLimitStore';
-import type { FlowBackedDeviceState } from '../device/flowBackedDeviceState';
+import type { DevicePowerFigures } from '../device/devicePowerFigures';
 import { createAreaProfilesHolder } from '../home/homeDataHolders';
 import { createSmartTaskDataHolder } from '../objectives/deferredObjectives/smartTaskDataHolder';
 import type { DeviceDataHolder } from '../ports/deviceDataHolder';
@@ -18,7 +18,7 @@ type UnnamedHolder = Omit<DeviceDataHolder, 'name'>;
 export type DeviceDataOwners = Parameters<typeof createSmartTaskDataHolder>[0] & {
   readonly homey: { readonly settings: SettingsPort };
   readonly deviceControlSettings: DeviceControlSettings;
-  readonly flowBacked: Pick<FlowBackedDeviceState, 'dataHolders'>;
+  readonly powerFigures: Pick<DevicePowerFigures, 'dataHolders'>;
   readonly mainTracker: Pick<HomeTrackerPersistence, 'deviceProfiles'>;
   /** Built while the app starts. */
   readonly capacityGuard?: { readonly phaseLearner: { readonly dataHolder: UnnamedHolder } };
@@ -58,7 +58,7 @@ export const createDeviceDataHolders = (
       mainModes.reload();
       getAreas()?.reloadModeCatalogs();
     }),
-    ...app.flowBacked.dataHolders,
+    ...app.powerFigures.dataHolders,
     createLateDataHolder('power_calibration_devices', () => getLearningStores().powerCalibration?.dataHolder),
     createLateDataHolder('ev_car_link_state', () => getLearningStores().ev?.carLink.dataHolder),
     createLateDataHolder('ev_car_offer_limits', () => getLearningStores().ev?.offerLimits.dataHolder),

@@ -3,12 +3,12 @@ import {
   toCapabilityTimestampMs,
   type DeviceCapabilityMap,
 } from '../managerControl';
-import type { resolveFlowCapabilityOverlay } from '../managerNativeEv';
+import type { resolveCapabilityOverlay } from '../managerNativeEv';
 import type { resolveMeasuredPowerKw } from '../managerMeasuredPower';
 import type { DeviceSnapshotControl } from './managerParseSnapshot';
 
 export function resolveLastFreshDataMs(
-  overlay: ReturnType<typeof resolveFlowCapabilityOverlay>,
+  overlay: ReturnType<typeof resolveCapabilityOverlay>,
   control: DeviceSnapshotControl,
   hasTemperature: boolean,
   measuredPower: ReturnType<typeof resolveMeasuredPowerKw>,

@@ -515,36 +515,9 @@ const manifestFlow = (
   JSON.parse(readFileSync(resolve(__dirname, '../../app.json'), 'utf8')) as { flow: ManifestFlow }
 ).flow;
 
-const noExtraCards = (): ManifestFlow => ({ triggers: [], conditions: [], actions: [] });
-let extraCards = noExtraCards();
-
-/**
- * Declare the flow-backed device cards, which the shipped manifest leaves out,
- * so a spec can exercise the code behind them. `resetMockHomey` drops them.
- */
-export const declareFlowBackedCards = (): void => {
-  const withArgs = (names: string[]) => (id: string): ManifestFlowCard => ({ id, args: names.map((name) => ({ name })) });
-  extraCards = {
-    ...noExtraCards(),
-    triggers: [
-      'flow_backed_device_refresh_requested',
-      'flow_backed_device_turn_on_requested',
-      'flow_backed_device_turn_off_requested',
-      'flow_backed_device_start_charging_requested',
-      'flow_backed_device_stop_charging_requested',
-    ].map(withArgs(['device'])),
-    actions: [
-      'report_flow_backed_device_onoff',
-      'report_flow_backed_device_evcharger_charging',
-      'report_flow_backed_device_evcharger_car_connected',
-      'report_flow_backed_device_evcharger_resumable',
-    ].map(withArgs(['device', 'state'])),
-  };
-};
-
 /** The app's declared card; the SDK throws for an id the manifest does not declare. */
 const findManifestCard = (kind: keyof ManifestFlow, cardId: string): ManifestFlowCard => {
-  const card = [...manifestFlow[kind], ...extraCards[kind]].find(({ id }) => id === cardId);
+  const card = manifestFlow[kind].find(({ id }) => id === cardId);
   if (!card) throw new Error(`Invalid Flow Card ID: ${cardId}`);
   return card;
 };
@@ -947,7 +920,6 @@ export const resetMockHomey = (): void => {
   flow._actionCardAutocompleteListeners = {};
   flow._conditionCardAutocompleteListeners = {};
   flow._triggerCardAutocompleteListeners = {};
-  extraCards = noExtraCards();
   mockHomeyInstance.api._userFlows = null;
   mockHomeyInstance.api.clearRealtimeEvents();
 };

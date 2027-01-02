@@ -237,7 +237,7 @@ describe('resolved device control composition and command lifecycle', () => {
     dateNow.mockRestore();
   });
 
-  it('finalizes a refused Flow-backed probe from repeated exact feedback', () => {
+  it('finalizes a refused Flow-driven probe from repeated exact feedback', () => {
     const baseConfig: TargetPowerSteppedLoadConfig = {
       enabled: true,
       preset: 'ev_charger_1_phase',

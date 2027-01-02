@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { resolveFlowAugmentedDeviceType } from '../../lib/device/transport/flowReportedCapabilities';
 import { resolveDeviceClassKey } from '../../lib/device/transport/managerHelpers';
 import { shouldDropAfterControlState, type ManagedFilterDecision } from '../../lib/device/transport/managerManagedFilter';
 import type { HomeyDeviceLike } from '../../lib/utils/types';
@@ -31,27 +30,6 @@ describe('resolveDeviceClassKey — solar normalization (detection == survival)'
 
   it('leaves a non-solar supported class unchanged', () => {
     expect(resolveDeviceClassKey({ ...HOMEY_DEVICE_FIELDS, id: 'h', name: 'Heater', class: 'heater' })).toBe('heater');
-  });
-});
-
-describe('resolveFlowAugmentedDeviceType — solar exclusion', () => {
-  it('returns "unsupported" for a solarpanel class-key (never "binary")', () => {
-    expect(resolveFlowAugmentedDeviceType({ deviceClassKey: 'solarpanel', targetCapabilityIds: [] }))
-      .toBe('unsupported');
-  });
-
-  it('returns "unsupported" for a class:solarpanel device via its normalized class-key', () => {
-    const classSolar: HomeyDeviceLike = { ...HOMEY_DEVICE_FIELDS,
-      id: 's1', name: 'Solar', class: 'solarpanel', capabilities: ['measure_power'],
-    };
-    const deviceClassKey = resolveDeviceClassKey(classSolar);
-    expect(deviceClassKey).toBe('solarpanel');
-    expect(resolveFlowAugmentedDeviceType({ deviceClassKey: deviceClassKey!, targetCapabilityIds: [] }))
-      .toBe('unsupported');
-  });
-
-  it('leaves a normal binary (non-solar) device UNCHANGED — still "binary"', () => {
-    expect(resolveFlowAugmentedDeviceType({ deviceClassKey: 'socket', targetCapabilityIds: [] })).toBe('binary');
   });
 });
 

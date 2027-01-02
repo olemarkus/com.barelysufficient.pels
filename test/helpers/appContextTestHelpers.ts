@@ -28,8 +28,7 @@ import {
   type AppContext,
   type InitializedAppContext,
 } from '../../lib/app/appContext';
-import type { FlowBackedCapabilityReportOutcome } from '../../lib/device/flowBackedCapabilityReport';
-import type { FlowBackedDeviceState } from '../../lib/device/flowBackedDeviceState';
+import type { DevicePowerFigures } from '../../lib/device/devicePowerFigures';
 import { partialDouble } from './partialDouble';
 import type { BuiltInControlFlowConflicts } from '../../lib/device/builtInControlFlowConflicts';
 import { createDeviceControlHelpersForTest } from './deviceControlHelpers';
@@ -244,8 +243,6 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     getStructuredLogger: () => testLogger,
     getNow: () => new Date('2026-04-16T00:00:00.000Z'),
     logPeriodicStatus: vi.fn(),
-    getFlowReportedDeviceIds: vi.fn(() => []),
-    emitFlowBackedRefreshRequests: vi.fn(async () => undefined),
     recordPowerSample: vi.fn(async () => undefined),
     // Automatic — the fixture has no explicit whole-home meter selection.
     resolveMainMeterSelection: () => ({ state: 'resolved', meterDeviceId: null }),
@@ -408,18 +405,11 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     handleOperatingModeChange: vi.fn(async () => undefined),
     getFlowSnapshot: vi.fn(async () => []),
     updateDailyBudgetState: vi.fn(),
-    flowBacked: partialDouble<FlowBackedDeviceState>({
-      areFlowBackedCardsAvailable: vi.fn(() => false),
+    powerFigures: partialDouble<DevicePowerFigures>({
       setExpectedOverride: vi.fn(() => false),
       reloadExpectedPowerOverrides: vi.fn(),
       convertTypedPowerFigures: vi.fn(),
-      getFlowReportedCapabilitiesForDevice: vi.fn(() => ({})),
-      getFlowReportedDeviceIds: vi.fn(() => []),
-      reportFlowBackedCapability: vi.fn(() => defaultFlowBackedCapabilityReportOutcome),
-      getHomeyDevicesForFlow: vi.fn(async () => []),
-      getHomeyDeviceForFlow: vi.fn(async () => undefined),
-      emitFlowBackedRefreshRequests: vi.fn(async () => undefined),
-      powerFigureChecks: partialDouble<FlowBackedDeviceState['powerFigureChecks']>({
+      powerFigureChecks: partialDouble<DevicePowerFigures['powerFigureChecks']>({
         recordSoleSwitchOffFall: vi.fn(), read: vi.fn(() => undefined), readAll: vi.fn(() => []),
       }),
     }),
@@ -621,8 +611,3 @@ export function createInitializedAppContextMock(options: AppContextMockOptions =
   requireInitializedAppContext(context);
   return context;
 }
-  const defaultFlowBackedCapabilityReportOutcome: FlowBackedCapabilityReportOutcome = {
-    kind: 'state_changed',
-    valueChanged: true,
-    freshnessAdvanced: true,
-  };

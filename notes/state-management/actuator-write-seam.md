@@ -384,8 +384,7 @@ intent union + injected transport surface), so it became the natural seed.
 - New `lib/actuator/`: `deviceCommand.ts` (the `DeviceCommand` union +
   `ActuatorTransport` injected write surface + `ActuatorOutcome`) and
   `deviceActuator.ts` (`createDeviceActuator` → `Actuator.apply`, mapping
-  intent → transport method; binary routed on a producer-resolved `flowBacked`
-  flag at the time, since moved into transport's `flowBackedCapabilityIds`).
+  intent → transport method).
 - The former terminal-shed leaf was first relocated behind `actuator.apply()`;
   it was later retired when lifecycle fallback adopted the executor's shared
   binary/target/stepped convergence paths.
@@ -410,11 +409,8 @@ Split into sub-PRs so each is independently shippable and behavior-preserving:
   `setCapability` setpoint path through the actuator, adding the
   capability-addressed `target` variant (`target.capabilityId`) to `DeviceCommand`
   for the per-capability setpoint write.
-- **PR1b-3 — binary.** *Shipped (#1490).* Re-point `binaryControlDispatch` through
-  the actuator; move the flow-vs-native binary decision
-  (`isFlowBackedBinaryControl`) to the producer so the command carries a resolved
-  `flowBacked`, matching the terminal-shed path; hoist the flow-log and delete the
-  now-redundant `isFlowBackedBinaryControl` recompute on the dispatch path.
+- **PR1b-3 — binary.** *Shipped (#1490).* Re-point `binaryControlDispatch`
+  through the actuator.
 - **PR1b-final — close out.** *Shipped.* Removed the now-dead transport
   write members from the executor's transport view: `PlanExecutorDeviceTransport`
   is now `= DeviceObservation` (read-only; both since deleted by stage 5 of the
@@ -427,21 +423,8 @@ Split into sub-PRs so each is independently shippable and behavior-preserving:
 - Keep logging/pending/retry where they are unless a clean home emerges — this
   train is about the write seam, not relocating the executor's bookkeeping.
 
-  **Consumer-side recompute — *Shipped.*** The binary path used to *re-resolve* the
-  flow-vs-native decision after the write: `isFlowBackedBinaryControl(...)` was
-  recomputed at three post-write consumer sites (`turnOffDevice` in
-  `binaryExecutor.ts`; `applyBinaryRestoreWithSnapshot` and the
-  capacity-control-off restore, since folded into `applyUncontrolledBinaryRestore`)
-  to decide whether the command was flow-backed when recording confirmation. PR1b-3
-  hoisted the *dispatch-path* recompute but left these consumer-side re-resolutions.
-  The decide-and-dispatch wrapper then returned a `BinaryControlOutcome`
-  carrying the producer-resolved `flowBacked` flag, so the three sites read
-  `outcome.flowBacked` and no longer called `isFlowBackedBinaryControl`. Transport
-  has since taken over Flow routing, and the outcome is now
-  `{ applied: false } | { applied: true }`. The symbol is
-  gone from `lib/executor/**` entirely; the `binary:seam` guard
-  (`scripts/check-binary-seam.mjs`, in `ci:checks`) keeps it that way. This finished
-  the planner/executor/device-transport state boundary split.
+  The executor's binary outcome is `{ applied: false } | { applied: true }`; it
+  carries nothing about how transport delivered the command.
 
 **PR 2 — move the read model to observer.** Split into PR2a (shipped) and PR2b
 (deferred by decision) once the two halves were found to have very different

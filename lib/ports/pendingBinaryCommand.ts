@@ -19,7 +19,7 @@ export type PendingBinaryCommand = {
   /**
    * True for a planned off that is not capacity pressure: a smart-task
    * lifecycle-end disable or a charging-phase hand-back pause. `handleConfirmedBinaryCommand` reads it so
-   * a deferred flow-backed off-confirmation routes through the diagnostic-only
+   * a deferred off-confirmation routes through the diagnostic-only
    * release recorder and does NOT stamp the capacity cooldown markers
    * (`lastInstabilityMs` / `lastDeviceShedMs`). A lifecycle disable is a planning
    * decision, not capacity pressure.

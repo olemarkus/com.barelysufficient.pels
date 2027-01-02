@@ -68,7 +68,7 @@ import type { HomeyEnergyPollSource } from '../power/sources/homeyEnergyPoll';
 import type { PlanRebuildThrottle } from '../plan/rebuildScheduler/throttle';
 import type { SnapshotRefreshOptions } from '../ports/snapshotRefresh';
 import type { TimerRegistry } from '../utils/timerRegistry';
-import type { FlowBackedDeviceState } from '../device/flowBackedDeviceState';
+import type { DevicePowerFigures } from '../device/devicePowerFigures';
 import type { SettingsUiPlanSnapshot } from '../../packages/contracts/src/settingsUi/plan';
 import type { PvForecastSourceUiStatus } from '../../packages/contracts/src/settingsUi/prices';
 import type { PowerCalibrationSnapshot } from '../../packages/contracts/src/powerCalibration';
@@ -161,11 +161,11 @@ export type AppContext = {
     trigger: PlanRebuildTrigger,
   ) => Promise<unknown>;
   /**
-   * Flow-backed device state (`lib/device/flowBackedDeviceState.ts`): the
-   * capability values Flow cards report, the manual expected-power figures, and
-   * the learned power peaks.
+   * Each device's manual expected-power figure and learned power peak
+   * (`lib/device/devicePowerFigures.ts`).
    */
-  readonly flowBacked: FlowBackedDeviceState;
+  readonly powerFigures: DevicePowerFigures;
+  /** The car battery levels Flows report for chargers that publish none. */
   resolveManagedState: (deviceId: string) => boolean;
   /**
    * Observer-owned maintained observed truth, fed by the dispatcher push

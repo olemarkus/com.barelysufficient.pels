@@ -55,7 +55,7 @@ const runSnapshotPrePass = (
   ctx.deviceReads.pruneToHomeyDevices((homeyDeviceIds) => {
     options.pruneCommandability(homeyDeviceIds);
     // Once per boot, on the first accepted device read (`typedPowerFigureConversion.ts`).
-    ctx.flowBacked.convertTypedPowerFigures();
+    ctx.powerFigures.convertTypedPowerFigures();
   });
   return snapshot;
 };

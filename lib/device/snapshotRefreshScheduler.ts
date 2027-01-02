@@ -95,8 +95,7 @@ export class SnapshotRefreshScheduler {
    *
    * Only queued requests share a read scope. Repeating the completed poll
    * for an early step report could take writes still awaiting confirmation.
-   * Keep the cycle's sampling policy. A re-run clears
-   * `emitFlowBackedRefresh` so the Flow-backed refresh is emitted once per drain.
+   * Keep the cycle's sampling policy.
    */
   private readonly loop = createSingleFlightLoop<SnapshotRefreshRequest>({
     run: (request) => this.runCycle(request.transport, request.options),
@@ -111,7 +110,6 @@ export class SnapshotRefreshScheduler {
         targeted: queued.options.targeted === true,
         reportedDeviceIds: queued.options.reportedDeviceIds,
         writtenDevicesOnly: queued.options.writtenDevicesOnly === true,
-        emitFlowBackedRefresh: false,
       },
     }),
     mayContinue: () => !this.stopped,
@@ -170,11 +168,7 @@ export class SnapshotRefreshScheduler {
     // Every snapshot cycle; the poll, post-actuation and stuck-confirmation
     // counters above say which of them the scheduler started itself.
     countRefreshCaller('snapshot_cycle');
-    await this.loop.request({
-      transport,
-      // Normalized here so the re-run policy above only has to clear it.
-      options: { ...options, emitFlowBackedRefresh: options.emitFlowBackedRefresh !== false },
-    });
+    await this.loop.request({ transport, options });
   }
 
   /**

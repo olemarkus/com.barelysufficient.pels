@@ -31,7 +31,6 @@ test('reads a Heatit TF thermostat mode as on/off and switches it through the mo
   const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger);
   const device = tfThermostat('Energy Save Heat');
   const put = vi.spyOn(mockHomeyInstance.api, 'put').mockResolvedValue(undefined);
-  const triggerFlow = vi.fn();
   try {
     await initWithLiveFeed(transport);
     const [snapshot] = await seedTransportDevices(transport, [device]);
@@ -39,18 +38,17 @@ test('reads a Heatit TF thermostat mode as on/off and switches it through the mo
       binaryControllable: true, binaryCapabilityId: 'onoff', binaryControl: { on: true },
     });
 
-    await transport.requestBinaryControl(device.id, false, triggerFlow);
+    await transport.requestBinaryControl(device.id, false);
     expect(put).toHaveBeenCalledWith(
       'manager/devices/device/tf-thermostat/capability/thermofloor_mode', pelsCapabilityWrite('Off'),
     );
     expect(put).not.toHaveBeenCalledWith('manager/devices/device/tf-thermostat/capability/onoff', expect.anything());
-    expect(triggerFlow).not.toHaveBeenCalled();
 
     await emitCapability(device.id, 'thermofloor_mode', 'Off');
     expect(transport.getSnapshotByDeviceId(device.id)?.binaryControl).toEqual({ on: false });
 
     put.mockClear();
-    await transport.requestBinaryControl(device.id, true, triggerFlow);
+    await transport.requestBinaryControl(device.id, true);
     expect(put).toHaveBeenCalledWith(
       'manager/devices/device/tf-thermostat/capability/thermofloor_mode', pelsCapabilityWrite('Heat'),
     );

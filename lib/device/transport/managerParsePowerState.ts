@@ -6,14 +6,14 @@ import { getCurrentTemperature } from './managerParse';
 import {
   hasHomeyEnergySettingsWithoutDraw, readHomeyEnergyDeviceWatts, type LiveDevicePowerWatts,
 } from '../managerEnergy';
-import type { resolveFlowCapabilityOverlay } from '../managerNativeEv';
+import type { resolveCapabilityOverlay } from '../managerNativeEv';
 import type { DeviceTransportParseDeps } from './managerParseTypes';
 import type { ParsedDeviceIdentity } from './managerParseIdentity';
 
 export function resolveDevicePowerState(
   identity: ParsedDeviceIdentity,
   deps: DeviceTransportParseDeps,
-  overlay: ReturnType<typeof resolveFlowCapabilityOverlay>,
+  overlay: ReturnType<typeof resolveCapabilityOverlay>,
   livePowerWByDeviceId: LiveDevicePowerWatts,
   now: number,
 ): {

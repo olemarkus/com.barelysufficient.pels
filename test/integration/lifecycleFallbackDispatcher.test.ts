@@ -871,7 +871,7 @@ describe('LifecycleFallbackDispatcher', () => {
     }));
   });
 
-  it('dispatches a flow-backed binary fallback from observer ON despite stale transport OFF', async () => {
+  it('dispatches a binary fallback from observer ON despite stale transport OFF', async () => {
     const state = createPlanEngineState();
     const actuator = createTestActuator();
     const device = {

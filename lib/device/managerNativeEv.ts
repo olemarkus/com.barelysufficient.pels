@@ -11,17 +11,8 @@ import type {
   TargetPowerSteppedLoadConfig,
 } from '../../packages/contracts/src/types';
 import type { HomeyDeviceLike, Logger } from '../utils/types';
-import {
-  augmentCapabilitiesWithFlowReports,
-  getFlowEffectiveRequiredCapabilitiesForType,
-  resolveFlowAugmentedDeviceType,
-  type FlowReportedCapabilitiesForDevice,
-  type FlowReportedCapabilityId,
-} from './transport/flowReportedCapabilities';
-import {
-  applyNativeEvWiringOverlay,
-  hasOfficialEvChargerCapabilities,
-} from './nativeEvWiring';
+import { withFlowBatteryLevel } from './transport/flowBatteryReport';
+import { applyNativeEvWiringOverlay } from './nativeEvWiring';
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from './managerControl';
 import { resolveDeviceCapabilities } from './transport/managerParse';
 import type { DeviceParseSources } from './transport/managerParseTypes';
@@ -54,15 +45,7 @@ import { resolveDeviceCompatibilityTargetPowerConfig } from './compatibility';
 import { withoutTargetPowerReachability } from './targetPowerReachability';
 import { isBatteryOrSolarClassKey } from '../../packages/shared-domain/src/batteryOrSolarRole';
 
-export type FlowEffectiveRequiredCapabilityId =
-  'onoff'
-  | 'measure_power'
-  | 'evcharger_charging'
-  | 'alarm_generic.car_connected'
-  | 'pels_evcharger_resumable'
-  | 'evcharger_charging_state';
-
-export function resolveFlowCapabilityOverlay(
+export function resolveCapabilityOverlay(
   identity: Pick<ParsedDeviceIdentity, 'effectiveDevice' | 'deviceClassKey' | 'deviceId'>,
   rawCapabilities: string[],
   rawCapabilityObj: DeviceCapabilityMap,
@@ -74,10 +57,6 @@ export function resolveFlowCapabilityOverlay(
   controlAdapter?: DeviceControlAdapterSnapshot;
   binaryWriteCapabilityId?: string;
   binaryObservationCapabilityId?: string;
-  flowAugmentedDeviceType: ReturnType<typeof resolveFlowAugmentedDeviceType>;
-  flowBackedCapabilityIds: FlowReportedCapabilityId[];
-  requiredFlowCapabilityIds: readonly FlowEffectiveRequiredCapabilityId[];
-  reportedCapabilities: FlowReportedCapabilitiesForDevice;
   reportedStepId?: string;
   reportedStepPowerW?: number;
   reportedStepObservedAtMs?: number;
@@ -87,7 +66,6 @@ export function resolveFlowCapabilityOverlay(
   nativeWriteCapabilities?: string[];
   targetPowerConfig?: TargetPowerSteppedLoadConfig;
   automaticPowerControl?: AutomaticPowerControl;
-  allReportedCapabilities: FlowReportedCapabilitiesForDevice;
 } {
   const { effectiveDevice: device, deviceClassKey, deviceId } = identity;
   const nativeEvOverlay = applyNativeEvWiringOverlay(device, rawCapabilities, rawCapabilityObj);
@@ -104,29 +82,10 @@ export function resolveFlowCapabilityOverlay(
   }: SteppedLoadOverlays = steppedLoad
     ? applySteppedLoadOverlays(device, deviceId, nativeEvOverlay, sources, logger)
     : { targetPowerOverlay: nativeEvOverlay, nativeSteppedOverlay: {} };
-  const targetCapabilityIds = targetPowerOverlay.capabilities
-    .filter((capabilityId) => capabilityId === 'target_temperature');
-  const flowAugmentedDeviceType = resolveFlowAugmentedDeviceType({
-    deviceClassKey,
-    targetCapabilityIds,
-  });
-  const requiredFlowCapabilityIds = getFlowEffectiveRequiredCapabilitiesForType(flowAugmentedDeviceType);
-  const allReportedCapabilities = sources.flowBacked.getFlowReportedCapabilitiesForDevice(deviceId);
-  const reportedCapabilities = shouldIgnoreFlowReports({
-    rawCapabilities,
-    controlAdapter: nativeEvOverlay.controlAdapter,
-  })
-    ? pickSupplementalFlowReports(allReportedCapabilities)
-    : allReportedCapabilities;
-  const {
-    capabilities,
-    capabilityObj,
-    flowBackedCapabilityIds,
-  } = augmentCapabilitiesWithFlowReports(
-    flowAugmentedDeviceType,
+  const { capabilities, capabilityObj } = withFlowBatteryLevel(
     targetPowerOverlay.capabilities,
     targetPowerOverlay.capabilityObj,
-    reportedCapabilities,
+    deviceClassKey === 'evcharger' ? sources.flowBattery.lastReport(deviceId) : undefined,
   );
   const controlAdapter = resolveOverlayControlAdapter(nativeEvOverlay, nativeSteppedOverlay.controlAdapter);
   const activeNativeSteppedProfile = resolveActiveNativeSteppedProfile(nativeSteppedOverlay);
@@ -154,10 +113,6 @@ export function resolveFlowCapabilityOverlay(
     controlAdapter,
     binaryWriteCapabilityId: nativeEvOverlay.binaryWriteCapabilityId,
     binaryObservationCapabilityId: nativeEvOverlay.binaryObservationCapabilityId,
-    flowAugmentedDeviceType,
-    flowBackedCapabilityIds,
-    requiredFlowCapabilityIds,
-    reportedCapabilities,
     ...resolveReportedStep(chargingPhaseProfile, nativeSteppedOverlay, targetPowerOverlay),
     acknowledgedStep: targetPowerOverlay.acknowledgedStep,
     suggestedSteppedLoadProfile: nativeSteppedOverlay.suggestedSteppedLoadProfile,
@@ -167,7 +122,6 @@ export function resolveFlowCapabilityOverlay(
     // Saved nominal phase presets cannot rescale producer-resolved physical geometry.
     targetPowerConfig: chargingPhaseProfile ? undefined : targetPowerOverlay.targetPowerConfig,
     automaticPowerControl,
-    allReportedCapabilities,
   };
 }
 
@@ -227,15 +181,6 @@ function applySteppedLoadOverlays(
   const nativeSteppedOverlay = manualNativeWatts ? {}
     : resolveNativeSteppedLoadOverlay(device, deviceId, targetPowerOverlay, sources, automaticPowerControl);
   return { targetPowerOverlay, nativeSteppedOverlay, automaticPowerControl };
-}
-
-function shouldIgnoreFlowReports(params: {
-  rawCapabilities: readonly string[];
-  controlAdapter?: DeviceControlAdapterSnapshot;
-}): boolean {
-  const { rawCapabilities, controlAdapter } = params;
-  return hasOfficialEvChargerCapabilities(rawCapabilities)
-    || controlAdapter?.activationEnabled === true;
 }
 
 function resolveOverlayControlAdapter(
@@ -498,18 +443,10 @@ function resolveNativeSteppedLoadObservedAtMs(
   );
 }
 
-function pickSupplementalFlowReports(
-  reportedCapabilities: FlowReportedCapabilitiesForDevice,
-): FlowReportedCapabilitiesForDevice {
-  return reportedCapabilities.measure_battery
-    ? { measure_battery: reportedCapabilities.measure_battery }
-    : {};
-}
-
 export function resolveCandidateCapabilities(
   identity: Pick<ParsedDeviceIdentity, 'deviceClassKey' | 'deviceId' | 'deviceLabel'>,
   overlay: Pick<
-    ReturnType<typeof resolveFlowCapabilityOverlay>,
+    ReturnType<typeof resolveCapabilityOverlay>,
     'capabilities' | 'controlAdapter' | 'steppedLoadProfile' | 'pendingSteppedLoad'
   >,
   selectedBinaryCapability?: string,

@@ -1,7 +1,7 @@
 // The normalized class-keys that `resolveDeviceClassKey` assigns to the two energy
 // ROLES (battery → 'battery', solar → 'solarpanel'). Neither is a load PELS limits
 // the way it limits a heater or a charger: it has no on/off, temperature or step
-// axis, is never flow-backed, and its measured power is never a managed load's
+// axis, and its measured power is never a managed load's
 // draw. A home battery is commanded only through the actuator's storage intents
 // (`lib/battery/`); a solar device is never commanded. Consumers that only have a
 // `deviceClassKey` string in hand (the capability branch, the managed filter, the

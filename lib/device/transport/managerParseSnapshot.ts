@@ -1,7 +1,7 @@
 import type { EvChargingState, TargetDeviceSnapshot } from '../../../packages/contracts/src/types';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { ParsedDeviceIdentity } from './managerParseIdentity';
-import type { resolveFlowCapabilityOverlay } from '../managerNativeEv';
+import type { resolveCapabilityOverlay } from '../managerNativeEv';
 import { getDebugEmitter } from '../../logging/logger';
 import {
   toCapabilityTimestampMs,
@@ -22,7 +22,7 @@ export type DeviceSnapshotControl = {
 };
 
 export function resolveBinaryControlObservation(
-  overlay: ReturnType<typeof resolveFlowCapabilityOverlay>,
+  overlay: ReturnType<typeof resolveCapabilityOverlay>,
   binaryCapabilityId: TransportDeviceSnapshot['binaryCapabilityId'],
 ): TargetDeviceSnapshot['binaryControlObservation'] {
   const { capabilityObj, binaryObservationCapabilityId } = overlay;

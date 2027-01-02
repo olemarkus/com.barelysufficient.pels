@@ -3,7 +3,7 @@ import type { ExpectedPowerOverridesRead } from './devicePowerPeak';
 
 /**
  * Two manual figures this close together are the same figure. Guards the
- * change-gate on both writers (`FlowBackedDeviceState.setExpectedOverride` and the
+ * change-gate on both writers (`DevicePowerFigures.setExpectedOverride` and the
  * adoption below) so a re-persist of an unchanged record is not reported as a
  * change.
  */

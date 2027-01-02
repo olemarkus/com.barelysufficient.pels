@@ -30,7 +30,7 @@ export type SupportReportApp = Pick<PelsHost,
   | 'getLatestPlanSnapshotForUi' | 'getCapacityScalars' | 'capacityGuard'
   | 'getDailyBudgetUiPayload' | 'readPriceSetup' | 'readExportPriceSetup' | 'readContinuousBatteryPlan'
   | 'getPriceTimelineForUi' | 'getUserdataDatabase' | 'readSchedules' | 'mainTracker'
-  | 'flowBacked' | 'getSettingsUiManagedDevices'>
+  | 'powerFigures' | 'getSettingsUiManagedDevices'>
   & Pick<PelsHost,
     'readDeviceDiagnosticConfiguration' | 'readPriceOptimizationSettings' | 'deviceControlHelpers'
     | 'deviceControlSettings'>
@@ -103,7 +103,7 @@ export const createSupportReportReads = (
   readSolarForecastDaily,
   readHeatingShadowDaily: (capturedAtMs) => heatingShadow.readDaily(capturedAtMs),
   readPowerFigureChecks: (nowMs) => (
-    app.flowBacked.powerFigureChecks.readAll(app.getSettingsUiManagedDevices(), nowMs)
+    app.powerFigures.powerFigureChecks.readAll(app.getSettingsUiManagedDevices(), nowMs)
   ),
   readWriteAnswerTimes: (nowMs) => {
     const transport = requireDeviceManager(app);

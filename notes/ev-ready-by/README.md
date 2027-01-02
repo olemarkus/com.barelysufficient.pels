@@ -524,7 +524,6 @@ deferred-objective admission/status logic for urgency.
 - Multi-charger UI coordination beyond per-charger automation. Per-charger plans already give
   the right runtime behavior.
 - EV current or phase control. Pause / resume actuation only for v1.
-- Generic flow-backed objective cards. Not user-facing for v1.
 - Recurrence and calendar integration.
 
 ## Sequencing

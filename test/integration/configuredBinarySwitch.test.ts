@@ -34,7 +34,6 @@ const spa = (nowMs = BASE, heating = true) => homeyDevice({ id: ID, name: 'Spa',
 let settings: DeviceControlSettings;
 let lastResortDevices: Record<string, number>;
 let transport: DeviceTransport;
-const noFlow = vi.fn().mockRejectedValue(new Error('Unexpected Flow-backed switch'));
 
 const configure = (switchId: string | undefined) => {
   mockHomeyInstance.settings.set(DEVICE_BINARY_SWITCHES, switchId ? { [ID]: switchId } : {});
@@ -103,9 +102,9 @@ describe('configured binary switch', () => {
 
     const put = vi.fn().mockResolvedValue(undefined);
     setRestClient({ get: path => mockHomeyInstance.api.get(path), put });
-    await expect(transport.requestBinaryControl(ID, false, noFlow)).resolves.toBe(false);
+    await expect(transport.requestBinaryControl(ID, false)).resolves.toBe(false);
     expect(put).not.toHaveBeenCalled();
-    await transport.requestBinaryControl(ID, false, noFlow, generation);
+    await transport.requestBinaryControl(ID, false, generation);
     expect(put).toHaveBeenCalledExactlyOnceWith('manager/devices/device/spa/capability/onoff.heating', pelsCapabilityWrite(false));
   });
 
@@ -126,14 +125,14 @@ describe('configured binary switch', () => {
     expect(generation).toBeGreaterThan(0);
     const put = vi.fn().mockResolvedValue(undefined);
     setRestClient({ get: (path) => mockHomeyInstance.api.get(path), put });
-    await transport.requestBinaryControl(ID, false, noFlow, generation, 4000);
+    await transport.requestBinaryControl(ID, false, generation, 4000);
     expect(put).toHaveBeenCalledTimes(1);
 
     vi.setSystemTime(BASE + 1000);
     await seedTransportDevices(transport, [relay(false, 0)]);
     expect(transport.getSnapshotByDeviceId(ID)).toHaveProperty('measuredPowerKw', 0);
     setRestClient({ get: (path) => mockHomeyInstance.api.get(path), put });
-    await transport.requestBinaryControl(ID, true, noFlow, generation, 4000);
+    await transport.requestBinaryControl(ID, true, generation, 4000);
     expect(put).toHaveBeenCalledTimes(2);
     expect(put).toHaveBeenLastCalledWith(`manager/devices/device/${ID}/capability/onoff`, pelsCapabilityWrite(true));
 
@@ -141,7 +140,7 @@ describe('configured binary switch', () => {
     await seedTransportDevices(transport, [relay(true, 1500)]);
     setRestClient({ get: (path) => mockHomeyInstance.api.get(path), put });
     expect(transport.getSnapshotByDeviceId(ID)).toHaveProperty('measuredPowerKw', 1.5);
-    await expect(transport.requestBinaryControl(ID, false, noFlow, generation, 4000)).resolves.toBe(false);
+    await expect(transport.requestBinaryControl(ID, false, generation, 4000)).resolves.toBe(false);
     expect(put).toHaveBeenCalledTimes(2);
   });
 
@@ -158,7 +157,7 @@ describe('configured binary switch', () => {
     expect(rejected?.binaryControlObservation).toBeUndefined();
     expect(rejected?.temperature?.target.value).toBe(40);
     expect(rejected?.binarySwitchGeneration).toBeGreaterThan(before);
-    await expect(transport.requestBinaryControl(ID, false, noFlow, before)).resolves.toBe(false);
+    await expect(transport.requestBinaryControl(ID, false, before)).resolves.toBe(false);
 
     vi.setSystemTime(BASE + 2_000);
     await emitCapability(ID, HEATING, true);
@@ -170,7 +169,7 @@ describe('configured binary switch', () => {
     });
     setRestClient({ get: path => mockHomeyInstance.api.get(path), put });
     vi.setSystemTime(BASE + 3_000);
-    await transport.requestBinaryControl(ID, false, noFlow, recovered?.binarySwitchGeneration);
+    await transport.requestBinaryControl(ID, false, recovered?.binarySwitchGeneration);
     expect(transport.getBinaryCommandConfirmationSnapshot()).toContainEqual({
       id: ID, name: 'Spa', binarySwitchGeneration: recovered?.binarySwitchGeneration,
       binaryCommandConfirmation: { state: 'observed', observedValue: false, observedAtMs: BASE + 3_000 },
@@ -195,17 +194,17 @@ describe('configured binary switch', () => {
 
     const put = vi.fn().mockResolvedValue(undefined);
     setRestClient({ get: path => mockHomeyInstance.api.get(path), put });
-    await transport.requestBinaryControl(ID, false, noFlow, before);
+    await transport.requestBinaryControl(ID, false, before);
     const transactionId: string = put.mock.calls[0]?.[1].transactionId;
 
     configure(PUMP);
-    await expect(transport.requestBinaryControl(ID, false, noFlow, before)).resolves.toBe(false);
+    await expect(transport.requestBinaryControl(ID, false, before)).resolves.toBe(false);
     configure(HEATING);
     vi.setSystemTime(BASE + 2_000);
     emitDeviceUpdate(spa(BASE + 2_000));
     const after = transport.getSnapshotByDeviceId(ID)?.binarySwitchGeneration;
     expect(after).toBeGreaterThan(before);
-    await expect(transport.requestBinaryControl(ID, false, noFlow, before)).resolves.toBe(false);
+    await expect(transport.requestBinaryControl(ID, false, before)).resolves.toBe(false);
     await emitCapability(ID, HEATING, false, transactionId);
     expect(transport.getSnapshotByDeviceId(ID)).toMatchObject({
       binaryCapabilityId: HEATING, binaryControl: { on: true },

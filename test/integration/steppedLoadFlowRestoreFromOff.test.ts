@@ -4,7 +4,7 @@ import { createTestPlanExecutor } from '../utils/planEngineStateFixture';
 import { NO_INVERTER_EXECUTION } from '../../lib/ports/inverterControl';
 import { withDeviceConfiguration } from '../utils/planTestUtils';
 /**
- * Flow-boundary integration coverage for flow-backed stepped-load
+ * Flow-boundary integration coverage for Flow-driven stepped-load
  * restore-from-off ordering ("Elbillader" Easee EV charger, 1-phase
  * target-power stepping).
  *
@@ -116,7 +116,7 @@ const buildParseDeps = (logger: Logger, profile: SteppedLoadProfile): DeviceTran
 
 // An Easee-style charger: official `evcharger_charging` control capability
 // (trusted off), NOT a Zaptec native-wiring candidate, and no native stepped
-// capability — the stepped axis is purely flow-backed via the stored profile.
+// capability — the stepped axis is purely Flow-driven via the stored profile.
 const buildEaseeDevice = (freshIso: string, charging = false): HomeyDeviceLike => {
   const capabilitiesObj: Record<string, CapabilityValue<unknown> | undefined> = {
     measure_power: { value: charging ? 1_380 : 0, lastUpdated: freshIso },
@@ -252,10 +252,6 @@ const buildHarness = (
 
   const triggerCards = {
     desired_stepped_load_changed: { trigger: vi.fn().mockResolvedValue(true) },
-    flow_backed_device_turn_on_requested: { trigger: vi.fn().mockResolvedValue(true) },
-    flow_backed_device_turn_off_requested: { trigger: vi.fn().mockResolvedValue(true) },
-    flow_backed_device_start_charging_requested: { trigger: vi.fn().mockResolvedValue(true) },
-    flow_backed_device_stop_charging_requested: { trigger: vi.fn().mockResolvedValue(true) },
   } as const;
   const state = createPlanEngineState();
   const deviceManager = withGetSnapshotByDeviceId({
@@ -347,7 +343,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('flow-backed stepped restore-from-off — binary activation before step reassertion', () => {
+describe('Flow-driven stepped restore-from-off — binary activation before step reassertion', () => {
   it('initializes an unknown running level once, then ramps higher without an echo', async () => {
     const logger = createLogger();
     const cycle1Iso = '2026-07-29T08:00:00.000Z';
@@ -547,7 +543,7 @@ describe('flow-backed stepped restore-from-off — binary activation before step
     const snapshot = parseEaseeSnapshot({ freshIso: cycle1Iso, nowMs: cycle1Ms, logger }, EV_PROFILE);
 
     // Pin the prod-observed parsed state: trusted-off binary via
-    // evcharger_charging, no native stepped wiring, flow-backed profile only.
+    // evcharger_charging, no native stepped wiring, Flow-driven profile only.
     expect(snapshot.binaryControl?.on).toBe(false);
     expect(snapshot.binaryCapabilityId).toBe('evcharger_charging');
     expect(snapshot.reportedStepId).toBeUndefined();

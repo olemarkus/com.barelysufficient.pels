@@ -101,7 +101,7 @@ const applyShedReleaseBinaryOff = async (
   if (!observed || observed.observedBinaryAxis !== 'on') return false;
   // Lifecycle-end disable, not a capacity shed: it records via the diagnostic-only
   // recorder and bypasses the capacity precheck / pendingSheds bookkeeping, for both
-  // the direct write here and any deferred flow-backed confirmation in
+  // the direct write here and the later confirmation in
   // handleConfirmedBinaryCommand.
   const generation = intent.binarySwitchGeneration;
   return generation === undefined

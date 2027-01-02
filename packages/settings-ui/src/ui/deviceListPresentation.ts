@@ -73,18 +73,9 @@ const buildBudgetExemptChip = (device: SettingsUiDeviceListItem): HTMLElement | 
   return buildStateChip(PLAN_CARD_BUDGET_EXEMPT_CHIP_LABEL, 'This device is excluded from daily budget limits.');
 };
 
-const buildFlowBackedChip = (device: SettingsUiDeviceListItem): HTMLElement | null => {
-  if (device.flowBacked !== true) return null;
-  return buildStateChip(
-    'Flow-backed',
-    'PELS is using flow-reported state to support this existing Homey device.',
-  );
-};
-
 export const appendDeviceStateChips = (container: HTMLElement, device: SettingsUiDeviceListItem) => {
   const chips = [
     buildDeviceAvailabilityChip(device),
-    buildFlowBackedChip(device),
     buildBudgetExemptChip(device),
   ];
   chips.forEach((chip) => {

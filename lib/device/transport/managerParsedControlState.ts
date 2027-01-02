@@ -8,7 +8,7 @@ import {
   type DeviceCapabilityMap,
 } from '../managerControl';
 import { logSnapshotControlStateFallback } from './managerParseSnapshot';
-import type { resolveFlowCapabilityOverlay } from '../managerNativeEv';
+import type { resolveCapabilityOverlay } from '../managerNativeEv';
 import type { ParsedDeviceIdentity } from './managerParseIdentity';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 
@@ -29,12 +29,12 @@ type ResolvedControlFallback = {
 export function resolveDeviceParsedControlState(
   identity: ParsedDeviceIdentity,
   logger: Logger,
-  overlay: ReturnType<typeof resolveFlowCapabilityOverlay>,
+  overlay: ReturnType<typeof resolveCapabilityOverlay>,
   binaryCapabilityId: TransportDeviceSnapshot['binaryCapabilityId'],
   previousSnapshot: TransportDeviceSnapshot | undefined,
   suppressDropLog = false,
 ): ParsedControlStateResult {
-  const { capabilityObj, binaryWriteCapabilityId, flowBackedCapabilityIds } = overlay;
+  const { capabilityObj, binaryWriteCapabilityId } = overlay;
   const evCharging = getEvCharging(capabilityObj);
   // The device-read contract validated a declared plug state before parsing.
   const evChargingState = getEvChargingState(capabilityObj);
@@ -49,9 +49,7 @@ export function resolveDeviceParsedControlState(
   logSnapshotControlStateFallback(
     identity, deviceName, capabilityObj, binaryCapabilityId, evCharging, evChargingState, resolvedCurrentOn.currentOn,
   );
-  const canSetControl = binaryCapabilityId && flowBackedCapabilityIds.some((id) => id === binaryCapabilityId)
-    ? true
-    : getCanSetControl(binaryCapabilityId, binaryWriteCapabilityId, capabilityObj);
+  const canSetControl = getCanSetControl(binaryCapabilityId, binaryWriteCapabilityId, capabilityObj);
   // An observation withheld at the read boundary is expected here and already
   // reported there. It is not another malformed payload or a dropped device.
   if (!suppressDropLog && binaryCapabilityId && invalidControlPayload) {

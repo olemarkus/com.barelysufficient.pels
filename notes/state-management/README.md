@@ -98,8 +98,7 @@ Executor boundary:
   needs observed current state and desired future state together. Execution reads current state from
   `ExecutableObservedDeviceState`, not from planner output carried into execution.
 - `lib/plan` owns desired state, planner reasons, and admission decisions. A finalized plan should
-  say what state PELS wants for each device; it should not encode whether the command is native,
-  flow-backed, or otherwise transported.
+  say what state PELS wants for each device; it should not encode how the command is transported.
 - `DeviceTransport` translates device observations and owns device-specific actuation transport;
   Observer retains accepted current truth. Native binary/stepped capabilities, Flow requests,
   synthetic capability reporting, and Homey write details belong behind the transport boundary.
@@ -641,19 +640,18 @@ When merging snapshot refreshes with local/runtime state:
 3. Treat "no confirmation yet" as pending/unknown, not success.
 4. Keep `measure_power`-derived observations separate from estimated/planning power.
 
-## Flow-Reported Observations
+## Flow-Reported Battery Level
 
-Flow-backed reports are observed state, not commanded state.
+"Report EV charger battery level" is the one Flow card that fills in a capability
+the device lacks (Flow-reported steps are described above). The report is observed
+state, not commanded state.
 
-Rules:
-
-1. Store flow-backed values under the real canonical capability ids such as `onoff`,
-   `measure_power`, `evcharger_charging`, and `evcharger_charging_state`.
-2. Apply flow-backed values as an overlay during parse/snapshot building; do not introduce a
-   parallel device model.
-3. Treat flow-backed values as freshness-bearing observed state for snapshot admission and live
-   status, but not as proof that PELS issued a command.
-4. Do not infer binary or EV charging state from flow-reported power alone.
+1. `FlowBatteryReports` (`lib/device/flowBatteryReports.ts`) keeps the last report
+   of each charger across restarts.
+2. Parsing adds it as `measure_battery` to a charger that publishes no battery
+   level of its own. There is no parallel device model.
+3. A report that repeats the percentage still counts: its new date can put the
+   level in the current charging session.
 
 ## Open Problem Areas
 

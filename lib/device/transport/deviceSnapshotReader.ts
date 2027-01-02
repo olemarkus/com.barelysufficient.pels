@@ -38,7 +38,7 @@ import type { DeviceWriteService } from './deviceWrites';
  * own detected roles.
  */
 export function createDeviceParseSources(
-  owners: Pick<DeviceTransportOptions, 'settings' | 'nativeWiring' | 'flowBacked' | 'batteryManaged'>,
+  owners: Pick<DeviceTransportOptions, 'settings' | 'nativeWiring' | 'flowBattery' | 'batteryManaged'>,
   roles: DeviceRoleMembership,
   chargingCurrent: ChargingCurrentParseRead,
   chargingPhases: Pick<ChargingPhaseTransport, 'profile'>,
@@ -48,7 +48,7 @@ export function createDeviceParseSources(
     nativeWiring: owners.nativeWiring,
     chargingCurrent,
     chargingPhases,
-    flowBacked: owners.flowBacked,
+    flowBattery: owners.flowBattery,
     management: new DeviceManagement(roles, owners.batteryManaged, owners.settings),
   };
 }

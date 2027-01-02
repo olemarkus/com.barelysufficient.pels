@@ -14,91 +14,27 @@ import {
   EXPECTED_OVERRIDE_EQUALS_EPSILON_KW,
   type ExpectedOverrideAuthority,
 } from './expectedPowerOverrideState';
-import {
-  collectFlowInventory,
-  type FlowInventoryDevice,
-  getFlowRefreshRequestedDeviceIds,
-  getFlowReportedDeviceIds,
-  isFlowReportedObservationCapabilityId,
-  readFlowReportedCapabilitiesForDevice,
-  upsertFlowReportedCapability,
-  type FlowReportedCapabilityId,
-  type FlowReportedCapabilitiesByDevice,
-  type FlowReportedCapabilitiesForDevice,
-  type FlowReportedCapabilityUpdateResult,
-} from './transport/flowReportedCapabilities';
-import {
-  EV_SOC_CAPABILITY_ID,
-  updateStateOfChargeObservationFreshness,
-} from './transport/stateOfCharge';
-import { hasObservedStateOfCharge } from '../../packages/shared-domain/src/stateOfChargeObservedState';
 import { normalizeError } from '../utils/errorUtils';
 import { withoutEntries } from '../utils/settingsHolder';
 import { DEVICE_EXPECTED_POWER_OVERRIDES } from '../utils/settingsKeys';
 import type { TimerRegistry } from '../utils/timerRegistry';
 import type { Logger as PinoLogger } from '../logging/logger';
 import type { DeviceTransport } from './deviceTransport';
-import type { DeviceConfigurationRead } from '../ports/deviceConfigurationRead';
 import type { SoleSwitchOffFallRecording } from '../ports/soleSwitchOffFalls';
 import type { DeviceDataHolder } from '../ports/deviceDataHolder';
 import type { DevicePersistencePort } from './devicePersistencePort';
 import type { DeviceControlSettings } from './deviceControlSettings';
-import type { FlowBackedRefreshTrigger } from './flowBackedRefreshTrigger';
-import type {
-  DeviceExpectedPowerOverrides,
-  StateOfChargeObservedProbe,
-  TargetDeviceSnapshot,
-} from '../../packages/contracts/src/types';
-import type { FlowBackedCapabilityReportOutcome } from './flowBackedCapabilityReport';
-
-const FLOW_DEVICE_AUTOCOMPLETE_CACHE_MS = 15 * 1000;
-
-function resolveFlowBackedCapabilityReportOutcome(
-  update: FlowReportedCapabilityUpdateResult,
-): FlowBackedCapabilityReportOutcome {
-  if (update.stateChanged) {
-    return {
-      kind: 'state_changed',
-      valueChanged: update.valueChanged,
-      freshnessAdvanced: update.freshnessAdvanced,
-    };
-  }
-  if (update.freshnessAdvanced) {
-    return {
-      kind: 'freshness_only',
-      valueChanged: false,
-      freshnessAdvanced: true,
-    };
-  }
-  return {
-    kind: 'noop',
-    valueChanged: false,
-    freshnessAdvanced: false,
-  };
-}
+import type { DeviceExpectedPowerOverrides } from '../../packages/contracts/src/types';
 
 /**
- * Dependencies for {@link FlowBackedDeviceState}. Flow-reported capability state stays
- * on `PelsApp` (read by the snapshot/UI seams) and flows in via getter/setter;
- * `expectedPowerKwOverrides` is shared with `DeviceTransport`, so the helper
- * mutates the same object via the getter.
+ * Dependencies for {@link DevicePowerFigures}. `expectedPowerKwOverrides` is
+ * shared with `DeviceTransport`, so the helper mutates the same object via the
+ * getter.
  */
-export type FlowBackedDeviceStateDeps = {
-  persistence: DevicePersistencePort;
-  /**
-   * Whether a Flow card this state depends on exists in THIS Homey
-   * environment. The wiring layer owns the SDK lookup and its failure modes
-   * (an absent `homey.flow`, an absent method, a throwing call); a missing card
-   * is an ordinary environment fact, so it arrives as a plain boolean.
-   */
-  isFlowCardAvailable: (kind: 'action' | 'trigger', cardId: string) => boolean;
-  /** The refresh-request trigger card, resolved: `available` carries the call. */
-  getFlowBackedRefreshTrigger: () => FlowBackedRefreshTrigger;
+export type DevicePowerFiguresDeps = {
+  persistence: Pick<DevicePersistencePort, 'loadExpectedPowerOverrides' | 'saveExpectedPowerOverrides'>;
   getStructuredLogger: (component: string) => PinoLogger;
-  getFlowReportedCapabilities: () => FlowReportedCapabilitiesByDevice;
-  setFlowReportedCapabilities: (state: FlowReportedCapabilitiesByDevice) => void;
   getDeviceManager: () => DeviceTransport | undefined;
-  getDeviceConfiguration: () => DeviceConfigurationRead[];
   getSteppedLoadProfile: (deviceId: string) => unknown;
   getExpectedPowerKwOverrides: () => DeviceExpectedPowerOverrides;
   getLearnedPowerPeaks: () => LearnedPeaksByDeviceId;
@@ -116,11 +52,7 @@ export type FlowBackedDeviceStateDeps = {
   syncHeadroomUsageObservation: (deviceId: string, usageKw: number) => void;
 }
 
-export class FlowBackedDeviceState {
-  private flowBackedCardsAvailable?: boolean;
-  private flowDeviceAutocompleteCache?: { devices: FlowInventoryDevice[]; fetchedAtMs: number };
-  private flowDeviceAutocompleteRequest?: Promise<FlowInventoryDevice[]>;
-
+export class DevicePowerFigures {
   /** True until a settings read has told us which figures are already stored. */
   private expectedPowerOverridesUnread = true;
 
@@ -166,7 +98,7 @@ export class FlowBackedDeviceState {
     },
   };
 
-  constructor(private readonly deps: FlowBackedDeviceStateDeps) {
+  constructor(private readonly deps: DevicePowerFiguresDeps) {
     this.learnedPowerPeakState = createLearnedPowerPeakState({
       getStore: () => deps.getLearnedPowerPeakStore(),
       getPeaks: () => deps.getLearnedPowerPeaks(),
@@ -217,16 +149,6 @@ export class FlowBackedDeviceState {
       this.unpersistedExpectedOverrideDeviceIds.delete(deviceId);
     }
     return true;
-  }
-
-  /** The capability values Flow cards reported for one device. */
-  getFlowReportedCapabilitiesForDevice(deviceId: string): FlowReportedCapabilitiesForDevice {
-    return readFlowReportedCapabilitiesForDevice(this.deps.getFlowReportedCapabilities(), deviceId);
-  }
-
-  /** Every device a Flow card has reported a capability for. */
-  getFlowReportedDeviceIds(): string[] {
-    return getFlowReportedDeviceIds(this.deps.getFlowReportedCapabilities());
   }
 
   /** Where a device's power reading comes from: its assigned socket, or the device itself. */
@@ -411,13 +333,11 @@ export class FlowBackedDeviceState {
   }
 
   /**
-   * Restore every persisted record this helper owns: flow-reported capabilities,
-   * the owner's manual expected-power figures, and the peaks PELS observed for
-   * itself. One entry point because they are all restored in the same startup
-   * step, each keeping its own transient-miss rule.
+   * Restore both persisted records this helper owns: the owner's manual
+   * expected-power figures and the peaks PELS observed for itself. Each keeps
+   * its own transient-miss rule.
    */
   loadPersistedState(): void {
-    this.loadFlowReportedCapabilities();
     void this.loadExpectedPowerOverrides({
       authority: 'held',
       onOverrideChanged: () => {
@@ -426,209 +346,5 @@ export class FlowBackedDeviceState {
       },
     });
     this.learnedPowerPeakState.load();
-  }
-
-  private loadFlowReportedCapabilities(): void {
-    const read = this.deps.persistence.loadFlowReportedCapabilities();
-    if (read.state === 'unavailable') return;
-    const parsed = read.capabilities;
-    const filtered = this.filterAvailableFlowReportedCapabilities(parsed);
-    this.deps.setFlowReportedCapabilities(filtered);
-    if (JSON.stringify(parsed) === JSON.stringify(filtered)) {
-      return;
-    }
-    this.deps.persistence.saveFlowReportedCapabilities(filtered);
-    this.deps.getStructuredLogger('devices').info({
-      event: 'flow_backed_state_cleared',
-      reasonCode: 'cards_unavailable',
-      previousDeviceCount: Object.keys(parsed).length,
-      remainingDeviceCount: Object.keys(filtered).length,
-    });
-  }
-
-  reportFlowBackedCapability(
-    deviceId: string,
-    capabilityId: FlowReportedCapabilityId,
-    value: boolean | number | string,
-    reportedAt?: number,
-  ): FlowBackedCapabilityReportOutcome {
-    if (!this.isFlowReportedCapabilityAvailable(capabilityId)) {
-      return {
-        kind: 'noop',
-        valueChanged: false,
-        freshnessAdvanced: false,
-      };
-    }
-    const update = upsertFlowReportedCapability(
-      this.deps.getFlowReportedCapabilities(), deviceId, capabilityId, value, reportedAt ?? Date.now(),
-    );
-    if (update.stateChanged || (capabilityId === EV_SOC_CAPABILITY_ID && update.freshnessAdvanced)) {
-      this.deps.persistence.saveFlowReportedCapabilities(this.deps.getFlowReportedCapabilities());
-    }
-    if (update.stateChanged) {
-      this.deps.getDeviceManager()?.reprojectFlowReport(deviceId, capabilityId, update.entry);
-    } else if (update.freshnessAdvanced) {
-      this.syncFlowBackedObservationFreshness(deviceId, capabilityId, update.entry.reportedAt);
-    }
-    return resolveFlowBackedCapabilityReportOutcome(update);
-  }
-
-  private syncFlowBackedObservationFreshness(
-    deviceId: string,
-    capabilityId: FlowReportedCapabilityId,
-    reportedAt: number,
-  ): void {
-    // Resolved once. Every use below was `getDeviceManager()?.…`, and each of
-    // those optional chains is a branch this method is charged for.
-    const transport = this.deps.getDeviceManager();
-    const snapshot = transport?.getSnapshot();
-    if (!transport || !snapshot) return;
-    // Probe-widened: the stored snapshot physically carries the observed SoC bag
-    // the base type omits, and this seam mutates its freshness in place.
-    const device: (TargetDeviceSnapshot & StateOfChargeObservedProbe) | undefined = snapshot
-      .find((entry) => entry.id === deviceId);
-    if (!device || device.flowBacked !== true) return;
-    if (!isFlowReportedObservationCapabilityId(capabilityId)) {
-      return;
-    }
-    if (capabilityId === EV_SOC_CAPABILITY_ID) {
-      if (transport.isFlowBackedCapability(deviceId, capabilityId) !== true) return;
-      // A car-sourced level is NOT the flow card's to keep alive. This helper
-      // spreads the previous reading forward, so without this guard a flow card
-      // that keeps firing would re-stamp the CAR's percentage as this charger's
-      // own observation — laundering one device's reading into another's, and
-      // outliving the association that justified adopting it.
-      if (hasObservedStateOfCharge(device) && device.stateOfCharge.source.kind === 'car') return;
-      updateStateOfChargeObservationFreshness(device, reportedAt);
-      // Dispatched since stage 6 of the snapshot decomposition. This branch
-      // advances `stateOfCharge` freshness AND re-resolves `level`
-      // (`withLevel`), so a heartbeat can give a charger a level it did
-      // not have. The reader an earlier comment here said did not exist is
-      // `toPlanDevice`, which reads `stateOfCharge` off the observer's record
-      // now — and the objectives layer behind it, which drops samples whose
-      // `level.observedAtMs` is older than 30 minutes and reports
-      // `objective_progress_stale` for a level that never became `known`.
-      //
-      // The plan rebuild that non-dispatch avoided is no longer reachable: an
-      // observation never rebuilds the plan (root `AGENTS.md` § Control Flow),
-      // and the realtime EV-SoC rebuild gate it named is gone.
-      transport.dispatchObservedStateForDevice(deviceId, capabilityId);
-      return;
-    }
-    const nextFreshDataMs = Math.max(device.lastFreshDataMs ?? 0, reportedAt);
-    if (nextFreshDataMs <= (device.lastFreshDataMs ?? 0)) return;
-    device.lastFreshDataMs = nextFreshDataMs;
-    device.lastUpdated = nextFreshDataMs;
-    // Steady (no value change) flow-backed reports only advance freshness in
-    // place; dispatch so the projection-fed freshness reader stays faithful
-    // instead of marking the device stale until the next value change/refresh.
-    transport.dispatchObservedStateForDevice(deviceId, capabilityId);
-  }
-
-  async getHomeyDeviceForFlow(deviceId: string): Promise<FlowInventoryDevice | undefined> {
-    return this.deps.getDeviceManager()?.readFlowInventoryDevice(deviceId);
-  }
-
-  async getHomeyDevicesForFlow(): Promise<FlowInventoryDevice[]> {
-    const nowMs = Date.now();
-    const cached = this.flowDeviceAutocompleteCache;
-    if (cached && nowMs - cached.fetchedAtMs < FLOW_DEVICE_AUTOCOMPLETE_CACHE_MS) {
-      return cached.devices;
-    }
-    if (this.flowDeviceAutocompleteRequest) {
-      return this.flowDeviceAutocompleteRequest;
-    }
-    this.flowDeviceAutocompleteRequest = (async () => {
-      const devices = await (this.deps.getDeviceManager()?.readDeviceInventory(collectFlowInventory) ?? []);
-      this.flowDeviceAutocompleteCache = {
-        devices,
-        fetchedAtMs: Date.now(),
-      };
-      return this.flowDeviceAutocompleteCache.devices;
-    })().finally(() => {
-      this.flowDeviceAutocompleteRequest = undefined;
-    });
-    return this.flowDeviceAutocompleteRequest;
-  }
-
-  async emitFlowBackedRefreshRequests(deviceIds: string[]): Promise<void> {
-    if (deviceIds.length === 0) return;
-    if (!this.areFlowBackedCardsAvailable()) return;
-    const refreshTrigger = this.deps.getFlowBackedRefreshTrigger();
-    if (refreshTrigger.state === 'unavailable') return;
-    const devices = await this.getHomeyDevicesForFlow();
-    const deviceById = new Map(devices.map((device) => [device.id, device]));
-    const flowReportedCapabilities = this.deps.getFlowReportedCapabilities();
-    const ignoredNativeEvFlowIds = new Set(
-      this.deps.getDeviceConfiguration()
-        .filter((device) => (
-          device.controlAdapter !== undefined && !flowReportedCapabilities[device.id]?.measure_battery
-        ))
-        .map((device) => device.id),
-    );
-    const eligibleDeviceIds = getFlowRefreshRequestedDeviceIds(flowReportedCapabilities, devices, deviceIds)
-      .filter((deviceId) => !ignoredNativeEvFlowIds.has(deviceId));
-    if (eligibleDeviceIds.length === 0) return;
-    const seen = new Set<string>();
-    const triggers: Array<{ deviceId: string; trigger: Promise<unknown> }> = [];
-    for (const rawDeviceId of eligibleDeviceIds) {
-      const deviceId = rawDeviceId.trim();
-      if (!deviceId || seen.has(deviceId)) continue;
-      seen.add(deviceId);
-      const device = deviceById.get(deviceId);
-      this.deps.getStructuredLogger('devices').info({
-        event: 'flow_backed_refresh_requested',
-        deviceId,
-        deviceName: device?.name,
-      });
-      triggers.push({
-        deviceId,
-        trigger: refreshTrigger.trigger({ deviceId }),
-      });
-    }
-    if (triggers.length > 0) {
-      const results = await Promise.allSettled(triggers.map(({ trigger }) => trigger));
-      for (const [index, result] of results.entries()) {
-        if (result.status === 'fulfilled') continue;
-        this.deps.getStructuredLogger('devices').warn({
-          event: 'flow_backed_refresh_request_failed',
-          deviceId: triggers[index]?.deviceId,
-          err: normalizeError(result.reason),
-        });
-      }
-    }
-  }
-
-  areFlowBackedCardsAvailable(): boolean {
-    if (typeof this.flowBackedCardsAvailable === 'boolean') {
-      return this.flowBackedCardsAvailable;
-    }
-    this.flowBackedCardsAvailable = this.deps.isFlowCardAvailable('action', 'report_flow_backed_device_onoff')
-      && this.deps.isFlowCardAvailable('trigger', 'flow_backed_device_refresh_requested');
-    return this.flowBackedCardsAvailable;
-  }
-
-  private isFlowReportedCapabilityAvailable(capabilityId: FlowReportedCapabilityId): boolean {
-    if (capabilityId === EV_SOC_CAPABILITY_ID) {
-      return this.deps.isFlowCardAvailable('action', 'report_evcharger_battery_level');
-    }
-    return this.areFlowBackedCardsAvailable();
-  }
-
-  private filterAvailableFlowReportedCapabilities(
-    state: FlowReportedCapabilitiesByDevice,
-  ): FlowReportedCapabilitiesByDevice {
-    const next: FlowReportedCapabilitiesByDevice = {};
-    for (const [deviceId, entries] of Object.entries(state)) {
-      const filteredEntries = Object.fromEntries(
-        Object.entries(entries).filter(([capabilityId]) => (
-          this.isFlowReportedCapabilityAvailable(capabilityId as FlowReportedCapabilityId)
-        )),
-      ) as FlowReportedCapabilitiesForDevice;
-      if (Object.keys(filteredEntries).length > 0) {
-        next[deviceId] = filteredEntries;
-      }
-    }
-    return next;
   }
 }

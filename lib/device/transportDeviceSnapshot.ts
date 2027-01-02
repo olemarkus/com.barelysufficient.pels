@@ -23,7 +23,6 @@ export type TransportControlBindingProbe = {
   binaryCapabilityId?: BinaryControlCapabilityId;
   binaryWriteCapabilityId?: string;
   binaryObservationCapabilityId?: string;
-  flowBackedCapabilityIds?: string[];
   /** The selected ladder depends on verified manual Flow wiring for command authority. */
   manualFlowSteppedLoad?: true;
 };
