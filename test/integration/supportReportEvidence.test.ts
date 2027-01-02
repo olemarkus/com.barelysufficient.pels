@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PelsHost } from '../../lib/app/pelsHost';
 import { SupportReportEvidenceSource } from '../../lib/diagnostics/supportReportEvidence';
 import { createSupportReportReads, type SupportReportApp } from '../../setup/appInit/createSupportReports';
+import { HOMEY_MEMORY_REPORT_TITLE } from '../../lib/diagnostics/homeyMemoryReport';
 import { APP_MEMORY_REPORT_TITLE, readInstalledAppVersions, type InstalledAppVersions } from '../../lib/diagnostics/supportReportHomeyApps';
 import { SUPPORT_REPORT_MAX_HOMEY_DEVICES, type CollectHomeyDeviceInventory } from '../../lib/diagnostics/homeyDeviceSupportSection';
 import type { DailyBudgetDayPayload } from '../../packages/contracts/src/dailyBudgetTypes';
@@ -127,9 +128,13 @@ const source = (
   return new SupportReportEvidenceSource(createSupportReportReads(
     bound, stores.settings, readCycle, heating, appMemory, readAppVersions, reads.readSolarForecastDaily,
   ), {
-    manifest: { version: '9.8.7-running-build' }, version: '12.4.1-running-homey',
+    manifest: { id: 'com.barelysufficient.pels', version: '9.8.7-running-build' }, version: '12.4.1-running-homey',
   }, reads.getInsights ?? noInsights);
 };
+// The on/off history's own reads, among those a report makes of Homey.
+const onOffReads = (get: { mock: { calls: unknown[][] } }) => (
+  get.mock.calls.map(([path]) => String(path)).filter((path) => path.includes(':onoff/'))
+);
 const values = (report: SupportReportEvidence, title: string) => (
   report.sections.find((section) => section.title === title)?.values
 );
@@ -143,7 +148,7 @@ describe('manual device on/off Insights', () => {
 
   it('includes bounded switch history and app or Flow origins without a control contest', async () => {
     const fromMs = now - 2 * hour;
-    const get = vi.fn(async () => ({ values: [
+    const get = vi.fn(async (_path: string) => ({ values: [
       { ...timelineRow(now, true), originUri: 'homey:app:com.example.control', originName: 'Control' },
       { ...timelineRow(now - 1_000, false), originUri: 'homey:flow:evening', originName: 'Evening',
         originUserName: 'Private name', originClientId: 'private-client' },
@@ -153,9 +158,9 @@ describe('manual device on/off Insights', () => {
       timelineRow(now + 1, false),
     ] }));
     const report = await withInsights(get).capture(request, now);
-    expect(get).toHaveBeenCalledExactlyOnceWith(
+    expect(onOffReads(get)).toEqual([
       'manager/insights/log/homey:device:heater/homey:device:heater:onoff/entry?resolution=last24Hours',
-    );
+    ]);
     expect(values(report, title)).toEqual({
       state: 'available', fromMs, toMs: now, coverageFromMs: fromMs, leftOut: 1,
       entries: [
@@ -168,18 +173,18 @@ describe('manual device on/off Insights', () => {
   });
 
   it('queries only manual reports for an owned device', async () => {
-    const get = vi.fn(async () => ({ values: [] }));
+    const get = vi.fn(async (_path: string) => ({ values: [] }));
     const evidence = withInsights(get);
     const appRequest = { ...request, subject: { kind: 'app' as const, homeId: 'main' } };
     expect(values(await evidence.capture(request, now, 'event'), title)).toBeUndefined();
     expect(values(await evidence.capture(appRequest, now, 'daily'), title)).toBeUndefined();
     expect(values(await evidence.capture(appRequest, now), title)).toBeUndefined();
     expect(values(await withInsights(get, currentHost('other')).capture(request, now), title)).toBeUndefined();
-    expect(get).not.toHaveBeenCalled();
+    expect(onOffReads(get)).toEqual([]);
   });
 
   it('reports the available window and preserves capture when Insights fails', async () => {
-    const get = vi.fn(async () => { throw new Error('private Homey error'); });
+    const get = vi.fn(async (_path: string) => { throw new Error('private Homey error'); });
     const report = await withInsights(get).capture({ ...request, historyWindow: 'day' }, now);
     expect(values(report, title)).toEqual({
       state: 'unavailable', reason: 'read_failed', fromMs: now - 25 * hour, toMs: now,
@@ -189,7 +194,7 @@ describe('manual device on/off Insights', () => {
     get.mockClear();
     const older = await withInsights(get).capture({ ...request, occurredAtMs: now - 25 * hour }, now);
     expect(values(older, title)).toMatchObject({ state: 'unavailable', reason: 'incident_outside_history' });
-    expect(get).not.toHaveBeenCalled();
+    expect(onOffReads(get)).toEqual([]);
   });
 });
 
@@ -271,6 +276,90 @@ describe('app memory', () => {
     expect(memory).toMatchObject({ heap: { heapUsedMb: expect.any(Number) } });
     expect(memory).not.toHaveProperty('usage');
     expect(report.omissions).toContain('Homey\'s reading of the app\'s memory is unavailable.');
+  });
+});
+
+describe('Homey memory', () => {
+  const step = 5 * 60_000;
+  const system = {
+    homeyModelId: 'homey5q', homeyModelName: 'Homey Pro (Early 2023)',
+    totalmem: 2_000_000_000, freemem: 300_000_000, uptime: 455_219.7, rebootReason: 'reboot',
+    wifiSsid: 'private-network', hostname: 'private-host', address: '192.0.2.7',
+  };
+  const systemValues = {
+    state: 'available', modelId: 'homey5q', modelName: 'Homey Pro (Early 2023)',
+    totalMb: 2_000, freeMb: 300, uptimeSec: 455_219.7, rebootReason: 'reboot',
+  };
+  const HOMEY_LOG = 'manager/insights/log/homey:manager:system/homey:manager:system:memory/entry';
+  const APP_LOG = 'manager/insights/log/homey:manager:apps/homey:manager:apps:com.barelysufficient.pels-mem/entry';
+  const log = (...rows: [atMs: number, v: number | null][]) => (
+    { step, values: rows.map(([atMs, v]) => ({ t: new Date(atMs).toISOString(), v })) }
+  );
+  // Answers by path; any other path is one this Homey does not have.
+  const homeyAnswering = (answers: Record<string, unknown>) => vi.fn(async (path: string) => {
+    if (path in answers) return answers[path];
+    throw new HomeyHttpStatusError(404, '');
+  });
+  const capture = (get: HomeyInsightsGet, req: SupportReportRequest) => (
+    source(currentHost(), reportStores(), noCycle, noHeating, appMemoryReading(), noAppVersions, { getInsights: get })
+      .capture(req, now, 'daily')
+  );
+  const appRequest = (historyWindow: 'day' | 'two_days'): SupportReportRequest => (
+    { ...request, subject: { kind: 'app', homeId: 'main' }, historyWindow, occurredAtMs: now }
+  );
+
+  it('keeps the hours before a stop, with the stop as a gap, and no network details', async () => {
+    const report = await capture(homeyAnswering({
+      'manager/system': system,
+      [`${HOMEY_LOG}?resolution=last24Hours`]: log(
+        [now - 3 * step, 120.4], [now - 2 * step, 35.2], [now - step, 410], [now, 400],
+      ),
+      [`${APP_LOG}?resolution=last24Hours`]: log([now - 3 * step, 131.6], [now - 2 * step, null], [now, 95]),
+    }), appRequest('day'));
+    expect(values(report, HOMEY_MEMORY_REPORT_TITLE)).toEqual({
+      system: systemValues,
+      homeyMemoryLog: { state: 'available', fromMs: now - 3 * step, stepMs: step, values: [120, 35, 410, 400] },
+      appMemoryLog: { state: 'available', fromMs: now - 3 * step, stepMs: step, values: [132, null, null, 95] },
+    });
+    expect(JSON.stringify(report)).not.toMatch(/private-network|private-host|192\.0\.2\.7/);
+  });
+
+  it('covers the whole window of a two-day report, from its first step', async () => {
+    const report = await capture(homeyAnswering({
+      'manager/system': system,
+      // One value from before the window, then a first step with none.
+      [`${HOMEY_LOG}?resolution=last48Hours`]: log(
+        [now - 48 * hour - step, 1], [now - 48 * hour, null], [now - 47 * hour, 200], [now, 400],
+      ),
+      [`${APP_LOG}?resolution=last48Hours`]: log([now - 48 * hour, 95]),
+    }), appRequest('two_days'));
+    const memory = values(report, HOMEY_MEMORY_REPORT_TITLE);
+    const steps = 48 * hour / step + 1;
+    const historyOf = (known: Record<number, number>) => ({
+      state: 'available', fromMs: now - 48 * hour, stepMs: step,
+      values: Array.from({ length: steps }, (_, index) => known[index] ?? null),
+    });
+    expect(memory?.homeyMemoryLog).toEqual(historyOf({ [hour / step]: 200, [steps - 1]: 400 }));
+    expect(memory?.appMemoryLog).toEqual(historyOf({ 0: 95 }));
+  });
+
+  it('says what an older model does not provide', async () => {
+    const partial = await capture(homeyAnswering({ 'manager/system': { homeyModelName: 'Homey Pro', totalmem: 'n/a' } }), appRequest('day'));
+    expect(values(partial, HOMEY_MEMORY_REPORT_TITLE)).toEqual({
+      system: {
+        state: 'available', modelId: null, modelName: 'Homey Pro', totalMb: null, freeMb: null, uptimeSec: null, rebootReason: null,
+      },
+      homeyMemoryLog: { state: 'unavailable', reason: 'not_provided' },
+      appMemoryLog: { state: 'unavailable', reason: 'not_provided' },
+    });
+    const none = await capture(homeyAnswering({}), appRequest('day'));
+    expect(values(none, HOMEY_MEMORY_REPORT_TITLE)?.system).toEqual({ state: 'unavailable', reason: 'not_provided' });
+  });
+
+  it('leaves the histories out of a report about one device', async () => {
+    const get = homeyAnswering({ 'manager/system': system });
+    expect(values(await capture(get, request), HOMEY_MEMORY_REPORT_TITLE)).toEqual({ system: systemValues });
+    expect(get.mock.calls.map(([path]) => path)).toEqual(['manager/system']);
   });
 });
 
@@ -693,7 +782,7 @@ describe('support report evidence capture', () => {
     });
     host.getDailyBudgetUiPayload = () => ({ kind: 'budget', payload: { todayKey: day.dateKey, days: { [day.dateKey]: day } } });
     const settings = { get: vi.fn(), getKeys: vi.fn(), set: vi.fn() };
-    const homey = { app: host, manifest: { version: '3.21.0', apiKey: 'manifest-secret' }, version: '12.0.0', settings };
+    const homey = { app: host, manifest: { id: 'com.barelysufficient.pels', version: '3.21.0', apiKey: 'manifest-secret' }, version: '12.0.0', settings };
     const report = await new SupportReportEvidenceSource(createSupportReportReads(host, settingsStore(), noCycle, noHeating, appMemoryReading(), noAppVersions), homey, noInsights)
       .capture(request, now);
     expect(values(report, 'Current app-wide prices')).toMatchObject({ importPrice: 42, level: 'cheap' });

@@ -32,9 +32,7 @@ import {
   readHomeyDeviceInventory, reportHomeyDevices, resolveDeviceSupportSubject,
   type CollectHomeyDeviceInventory, type DeviceSupportSubject, type HomeyDeviceInventoryRead,
 } from './homeyDeviceSupportSection';
-import {
-  readAppMemorySection, readInstalledAppVersionsSection, type InstalledAppVersions,
-} from './supportReportHomeyApps';
+import { readInstalledAppVersionsSection, type InstalledAppVersions } from './supportReportHomeyApps';
 import { DEVICE_EVENT_MAX_ENTRIES_PER_DEVICE, DEVICE_EVENT_RETENTION_DAYS } from './deviceEventStore';
 import {
   captureDeviceDiagnosticConfiguration, captureDevicePriceSettings,
@@ -49,6 +47,7 @@ import type { PowerSourceChoiceRead } from '../power/powerSource';
 import { selectSupportReportActivity, supportReportWindow } from './supportReportHistory';
 import { SupportReportInputError } from './supportReportInput';
 import type { HomeyInsightsGet } from './homeyInsightsTimeline';
+import { readMemorySections } from './homeyMemoryReport';
 import { readSupportReportOnOffHistory } from './supportReportOnOffHistory';
 import { LEARNED_RATES_REPORT_TITLE, reportLearnedRates } from './supportReportLearnedRates';
 import { type AppDataSizeReads, reportAppDataSizes } from './supportReportAppData';
@@ -66,7 +65,7 @@ import {
 
 /** Metadata from the running Homey installation. */
 export type SupportReportHomey = {
-  readonly manifest: { readonly version: string };
+  readonly manifest: { readonly id: string; readonly version: string };
   readonly version: string;
 };
 
@@ -513,7 +512,7 @@ export class SupportReportEvidenceSource {
   constructor(
     private readonly host: SupportReportReads,
     private readonly homey: SupportReportHomey,
-    private readonly getInsights: HomeyInsightsGet,
+    private readonly getFromHomey: HomeyInsightsGet,
   ) {}
 
   async capture(
@@ -530,11 +529,11 @@ export class SupportReportEvidenceSource {
     const plan = request.subject.homeId === MAIN_HOME_ID
       ? readOptional(() => host.getLatestPlanSnapshotForUi()) : area?.plan;
     const dailySections = readDailySections(host, request, capturedAtMs, trigger);
-    const [inventory, installedApps, appMemory, onOffHistory] = await Promise.all([
+    const [inventory, installedApps, memory, onOffHistory] = await Promise.all([
       inventoryRead,
       readInstalledAppVersionsSection(() => host.readInstalledAppVersions()),
-      readAppMemorySection(() => host.readAppMemory()),
-      readSupportReportOnOffHistory(this.getInsights, subject.currentDevice?.id, request, capturedAtMs, trigger),
+      readMemorySections(() => host.readAppMemory(), this.getFromHomey, this.homey.manifest.id, request, capturedAtMs),
+      readSupportReportOnOffHistory(this.getFromHomey, subject.currentDevice?.id, request, capturedAtMs, trigger),
     ]);
     const priceSettings: PriceOptimizationConfigMapRead = request.subject.kind === 'device_support'
       ? { state: 'unavailable' }
@@ -564,7 +563,7 @@ export class SupportReportEvidenceSource {
       ...readPriceSections(host, capturedAtMs),
       readHomeyDevicesSection(host, request.subject, inventory, capturedAtMs, priceSettings),
       installedApps,
-      ...appMemory,
+      ...memory,
       // Reads every stored row once: kept to app reports, the daily one among them.
       ...(request.subject.kind === 'app' ? [{ state: 'available' as const, section: reportAppDataSizes(host) }] : []),
     ];
