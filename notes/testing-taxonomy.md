@@ -217,7 +217,9 @@ faulty behaviour. When one fails, the code is wrong. Fix the code, or stop and r
   list each expectation before and after in the PR body.
 - **What a spec may assert.** Drive it through the Homey SDK boundary and assert on what PELS
   writes or saves. The shared mocks and helpers are outside the guard, so keep setup that decides
-  the outcome (prices, load, device limits) in the spec itself.
+  the outcome (prices, load, device limits) in the spec itself or in a helper in `test/approved/`.
+- **Which home a spec runs in.** One that exists: its charger or heater, car, control model, limits
+  and price source, with the capabilities those devices have. Prices, load and levels are made up.
 - **When it runs.** The `approved-behaviour` job runs it on every PR. No local hook does, and
   `npm run test:approved` does not take the shared validation lock, so the specs may be heavier
   than those in `test/e2e/`. A local run uses one worker.
