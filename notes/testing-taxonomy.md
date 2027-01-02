@@ -157,8 +157,9 @@ unaffected.
 
 Every spec lives under `test/unit/`, `test/integration/`, or `test/e2e/` (plus `test/tz/` for
 the timezone harness and `test/approved/` for approved behaviour). Each tier is its own vitest config and uses forks, bounded to at most
-four workers, and the test lock lets one worktree run at a time. Integration and e2e
-spawn an isolated fork per file. The unit lane reuses its forks across files and clears the
+four workers, and the test lock lets one worktree run at a time. Runtime e2e
+spawns an isolated fork per file. Integration specs share a fork and its loaded modules; see
+"Integration specs share modules" below. The unit lane reuses its forks across files and clears the
 module registry before each file (`test/utils/freshModuleRegistry.ts`), so source-module
 state and `vi.mock()` factories stay per file; externalized `node_modules` packages are
 shared. Shared options and aliases live in `vitest.shared.mts`.
@@ -179,6 +180,22 @@ coverage pass once plus the timezone lane; the legacy tier check names mirror th
 result until branch protection is migrated. The push hook uses `vitest related` across
 the unit, integration and timezone specs; runtime e2e runs in CI, and locally only when a spec is
 named. Ordinary commits run lint and typechecks without repeating the test pass.
+
+**Integration specs share modules.** Loading the same few hundred modules again for every file took
+most of the lane's time, so files run in a shared worker and a file starts with whatever the last one
+left. Put back what a spec changes:
+
+- `test/setup.ts` runs `runFileTeardown` after each file. It restores spies, stubbed globals and
+  environment variables, and returns the fake Homey to the state it loaded in, drivers and API routes
+  included. A new shared test double with its own state registers its reset with `afterEachSpecFile`
+  (`test/utils/fileTeardown.ts`).
+- A file that replaces modules (`vi.mock`, `vi.doMock`, `vi.resetModules`) runs in its own process, since
+  a replacement cannot reach code that is already loaded. The config finds these files itself.
+- A file that tests state the whole process has once, such as the HTTP client, starts with an
+  `// @own-process <reason>` comment. Do not use it to hide a missing teardown.
+
+To look for a leak, run the lane in another order:
+`npm run test:integration -- --sequence.shuffle.files --sequence.seed=<n>`.
 
 **jsdom widget specs.** A handful of widget-render specs need a DOM. They are unit-tier and
 self-declare their environment with a `// @vitest-environment jsdom` pragma on line 1, so they

@@ -8,6 +8,7 @@ import { HomeyHttpStatusError } from '../../lib/utils/homeyHttpStatusError';
 import { HOMES_CONFIG } from '../../lib/utils/settingsKeys';
 import { publishCapability, publishDeviceUpdate } from '../helpers/liveFeedSocketHarness';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
+import { afterEachSpecFile } from '../utils/fileTeardown';
 
 type MockCapabilityMutationBehavior = {
   updateActual?: boolean;
@@ -1005,9 +1006,34 @@ const overTheWire = (body: unknown): unknown => (body === undefined ? undefined 
 
 // Set the REST client so production code uses the mock API methods
 // instead of trying real HTTP requests during tests.
-setRestClient({
+const connectMockRestClient = (): void => setRestClient({
   get: async (path: string) => overTheWire(await mockHomeyInstance.api.get(path)),
   put: async (path: string, body: unknown) => overTheWire(await mockHomeyInstance.api.put(path, overTheWire(body))),
+});
+connectMockRestClient();
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> => (
+  typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype
+);
+
+/** Copies the containers of the fake; functions and class instances are kept as they are. */
+const copyContainers = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(copyContainers);
+  if (value instanceof Map) return new Map(value);
+  if (!isPlainObject(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, copyContainers(entry)]));
+};
+
+const homeyAsLoaded = copyContainers(mockHomeyInstance) as typeof mockHomeyInstance;
+
+// Everything a spec can change on the fake Homey, including drivers, API routes
+// and members it assigned over, goes back to how the fake loaded.
+afterEachSpecFile(() => {
+  resetMockHomey();
+  Object.assign(mockHomeyInstance, copyContainers(homeyAsLoaded));
+  mockHomeyEmitter.removeAllListeners();
+  autoEnableMockDevices = false;
+  connectMockRestClient();
 });
 
 const homeyModule = {

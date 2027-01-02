@@ -1,3 +1,4 @@
+// @own-process PELS opens its HTTP client once per process, and only when no spec set one.
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type Homey from 'homey';

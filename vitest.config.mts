@@ -1,5 +1,9 @@
 import { defineConfig } from 'vitest/config';
-import { sharedAlias, coverageAlias, sharedTest } from './vitest.shared.mts';
+import {
+  coverageAlias, ownProcessIntegrationSpecs, sharedAlias, sharedIntegrationTest, sharedTest,
+} from './vitest.shared.mts';
+
+const alias = [...sharedAlias, ...coverageAlias];
 
 // Coverage lane: runs every runtime tier (unit + integration + e2e) in one
 // instrumented pass and enforces the 80% threshold. The fast per-tier lanes
@@ -7,13 +11,26 @@ import { sharedAlias, coverageAlias, sharedTest } from './vitest.shared.mts';
 // single place the gate lives. jsdom widget specs self-declare via a per-file
 // pragma, so they run here too and count toward coverage.
 export default defineConfig({
-  resolve: { alias: [...sharedAlias, ...coverageAlias] },
   test: {
-    ...sharedTest,
-    include: ['test/**/*.test.ts'],
-    // The approved-behaviour suite has its own CI job.
-    exclude: ['test/approved/**'],
-    testTimeout: 30_000,
+    // Reporter options are read from the root config, not from projects.
+    maxWorkers: sharedTest.maxWorkers,
+    silent: sharedTest.silent,
+    projects: [
+      {
+        resolve: { alias },
+        test: { ...sharedIntegrationTest, testTimeout: 30_000 },
+      },
+      {
+        resolve: { alias },
+        test: {
+          ...sharedTest,
+          name: 'own-process',
+          // The approved-behaviour suite has its own CI job.
+          include: ['test/{unit,e2e,tz}/**/*.test.ts', ...ownProcessIntegrationSpecs],
+          testTimeout: 30_000,
+        },
+      },
+    ],
     coverage: {
       enabled: true,
       provider: 'v8',

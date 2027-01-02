@@ -3,6 +3,7 @@ import type { MockInstance } from 'vitest';
 import { installCanvasContextStub } from './utils/canvasContextStub.ts';
 import { resetLiveFeed } from './helpers/liveFeedSocketHarness.ts';
 import { resetHttpRequestStub } from './helpers/httpRequestStub.ts';
+import { runFileTeardown } from './utils/fileTeardown.ts';
 import { fixResourceReadings } from './helpers/fixedResourceReadings.ts';
 
 // Deterministic in-memory socket.io so the device live feed (lib/device/liveFeed.ts)
@@ -103,6 +104,7 @@ afterEach(() => {
 });
 
 afterAll(() => {
+  runFileTeardown();
   consoleErrorSpy.mockRestore();
   consoleLogSpy.mockRestore();
   consoleWarnSpy.mockRestore();
